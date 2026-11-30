@@ -951,16 +951,16 @@
       "tintColor": "F4B33D",
       "category": "lifestyle",
       "screenshots": [
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.74-preview.49%2Bbuild.396/iphone/01-party.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.74-preview.49%2Bbuild.396/iphone/08-add-drink.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.74-preview.49%2Bbuild.396/iphone/09-curve.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.74-preview.49%2Bbuild.396/iphone/03-games.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.74-preview.49%2Bbuild.396/iphone/07-my-stats.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.74-preview.49%2Bbuild.396/iphone/12-history.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.74-preview.49%2Bbuild.396/iphone/11-leaderboard.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.74-preview.49%2Bbuild.396/iphone/04-bars.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.74-preview.49%2Bbuild.396/iphone/05-me.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.74-preview.49%2Bbuild.396/iphone/10-limits.png"
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.75-preview.50%2Bbuild.397/iphone/01-party.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.75-preview.50%2Bbuild.397/iphone/08-add-drink.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.75-preview.50%2Bbuild.397/iphone/09-curve.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.75-preview.50%2Bbuild.397/iphone/03-games.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.75-preview.50%2Bbuild.397/iphone/07-my-stats.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.75-preview.50%2Bbuild.397/iphone/12-history.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.75-preview.50%2Bbuild.397/iphone/11-leaderboard.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.75-preview.50%2Bbuild.397/iphone/04-bars.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.75-preview.50%2Bbuild.397/iphone/05-me.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.75-preview.50%2Bbuild.397/iphone/10-limits.png"
       ],
       "appPermissions": {
         "entitlements": [],
@@ -973,6 +973,28 @@
         }
       },
       "versions": [
+        {
+          "version": "0.2.75",
+          "buildVersion": "397",
+          "marketingVersion": "0.2.75 Preview (397)",
+          "date": "2026-11-30T06:39:23Z",
+          "localizedDescription": "• Bump the other-minors group with 2 updates\n• Bump the other-patches group with 4 updates (#47)",
+          "downloadURL": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.75-preview.50%2Bbuild.397/soiree-crew-unsigned.ipa",
+          "size": 25942084,
+          "minOSVersion": "16.4",
+          "screenshots": [
+            "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.75-preview.50%2Bbuild.397/iphone/01-party.png",
+            "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.75-preview.50%2Bbuild.397/iphone/08-add-drink.png",
+            "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.75-preview.50%2Bbuild.397/iphone/09-curve.png",
+            "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.75-preview.50%2Bbuild.397/iphone/03-games.png",
+            "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.75-preview.50%2Bbuild.397/iphone/07-my-stats.png",
+            "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.75-preview.50%2Bbuild.397/iphone/12-history.png",
+            "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.75-preview.50%2Bbuild.397/iphone/11-leaderboard.png",
+            "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.75-preview.50%2Bbuild.397/iphone/04-bars.png",
+            "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.75-preview.50%2Bbuild.397/iphone/05-me.png",
+            "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.75-preview.50%2Bbuild.397/iphone/10-limits.png"
+          ]
+        },
         {
           "version": "0.2.74",
           "buildVersion": "396",
@@ -2448,26 +2470,37 @@
           ]
         }
       ],
-      "version": "0.2.74",
-      "versionDate": "2026-11-30T06:24:14Z",
-      "versionDescription": "• Bump react-native-qrcode-svg\n• Bump the other-patches group with 4 updates (#47)",
-      "downloadURL": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.74-preview.49%2Bbuild.396/soiree-crew-unsigned.ipa",
-      "size": 25941882,
+      "version": "0.2.75",
+      "versionDate": "2026-11-30T06:39:23Z",
+      "versionDescription": "• Bump the other-minors group with 2 updates\n• Bump the other-patches group with 4 updates (#47)",
+      "downloadURL": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.75-preview.50%2Bbuild.397/soiree-crew-unsigned.ipa",
+      "size": 25942084,
       "screenshotURLs": [
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.74-preview.49%2Bbuild.396/iphone/01-party.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.74-preview.49%2Bbuild.396/iphone/08-add-drink.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.74-preview.49%2Bbuild.396/iphone/09-curve.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.74-preview.49%2Bbuild.396/iphone/03-games.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.74-preview.49%2Bbuild.396/iphone/07-my-stats.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.74-preview.49%2Bbuild.396/iphone/12-history.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.74-preview.49%2Bbuild.396/iphone/11-leaderboard.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.74-preview.49%2Bbuild.396/iphone/04-bars.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.74-preview.49%2Bbuild.396/iphone/05-me.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.74-preview.49%2Bbuild.396/iphone/10-limits.png"
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.75-preview.50%2Bbuild.397/iphone/01-party.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.75-preview.50%2Bbuild.397/iphone/08-add-drink.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.75-preview.50%2Bbuild.397/iphone/09-curve.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.75-preview.50%2Bbuild.397/iphone/03-games.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.75-preview.50%2Bbuild.397/iphone/07-my-stats.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.75-preview.50%2Bbuild.397/iphone/12-history.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.75-preview.50%2Bbuild.397/iphone/11-leaderboard.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.75-preview.50%2Bbuild.397/iphone/04-bars.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.75-preview.50%2Bbuild.397/iphone/05-me.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.75-preview.50%2Bbuild.397/iphone/10-limits.png"
       ]
     }
   ],
   "news": [
+    {
+      "identifier": "preview-0.2.75-397",
+      "title": "Soirée Crew Preview 0.2.75 (397)",
+      "caption": "• Bump the other-minors group with 2 updates\n• Bump the other-patches group with 4 updates (#47)",
+      "date": "2026-11-30T06:39:23Z",
+      "tintColor": "F4B33D",
+      "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.75-preview.50%2Bbuild.397/iphone/banner.png",
+      "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.75-preview.50%2Bbuild.397/soiree-crew-unsigned.ipa",
+      "appID": "app.soireecrew.mobile.preview",
+      "notify": false
+    },
     {
       "identifier": "preview-0.2.73-395",
       "title": "Soirée Crew Preview 0.2.73 (395)",
@@ -2674,17 +2707,6 @@
       "tintColor": "F4B33D",
       "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.42-preview.42%2Bbuild.347/iphone/banner.png",
       "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.42-preview.42%2Bbuild.347/soiree-crew-unsigned.ipa",
-      "appID": "app.soireecrew.mobile.preview",
-      "notify": false
-    },
-    {
-      "identifier": "preview-0.2.41-345",
-      "title": "Soirée Crew Preview 0.2.41 (345)",
-      "caption": "• Search drink typos dynamically and add crew drink trends\n• Import branded drinks across all catalogue families\n• Bump vitest (#40)\n• Update settings and changelog UX (OTA) (#38)\n• Reorganise Settings: groups, icons, search, text size, gentler haptics (#36)\n• Show the OTA state in Settings (#35)",
-      "date": "2026-11-25T08:36:13Z",
-      "tintColor": "F4B33D",
-      "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.41-preview.42%2Bbuild.345/iphone/banner.png",
-      "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.41-preview.42%2Bbuild.345/soiree-crew-unsigned.ipa",
       "appID": "app.soireecrew.mobile.preview",
       "notify": false
     }
@@ -3111,6 +3133,13 @@
       "buildVersion": "2",
       "date": "2026-10-27T00:43:05Z",
       "localizedDescription": ""
+    },
+    {
+      "bundleIdentifier": "app.soireecrew.mobile.preview",
+      "version": "0.2.75",
+      "buildVersion": "397",
+      "date": "2026-11-30T06:39:23Z",
+      "localizedDescription": "• Bump the other-minors group with 2 updates\n• Bump the other-patches group with 4 updates (#47)"
     },
     {
       "bundleIdentifier": "app.soireecrew.mobile.preview",
