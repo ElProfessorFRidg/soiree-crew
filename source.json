@@ -996,6 +996,28 @@
           ]
         },
         {
+          "version": "0.2.73",
+          "buildVersion": "395",
+          "marketingVersion": "0.2.73 Preview (395)",
+          "date": "2026-11-30T06:29:19Z",
+          "localizedDescription": "• Bump the expo-sdk group with 11 updates\n• Bump the other-patches group with 4 updates (#47)",
+          "downloadURL": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.73-preview.48%2Bbuild.395/soiree-crew-unsigned.ipa",
+          "size": 25964754,
+          "minOSVersion": "16.4",
+          "screenshots": [
+            "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.73-preview.48%2Bbuild.395/iphone/01-party.png",
+            "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.73-preview.48%2Bbuild.395/iphone/08-add-drink.png",
+            "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.73-preview.48%2Bbuild.395/iphone/09-curve.png",
+            "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.73-preview.48%2Bbuild.395/iphone/03-games.png",
+            "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.73-preview.48%2Bbuild.395/iphone/07-my-stats.png",
+            "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.73-preview.48%2Bbuild.395/iphone/12-history.png",
+            "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.73-preview.48%2Bbuild.395/iphone/11-leaderboard.png",
+            "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.73-preview.48%2Bbuild.395/iphone/04-bars.png",
+            "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.73-preview.48%2Bbuild.395/iphone/05-me.png",
+            "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.73-preview.48%2Bbuild.395/iphone/10-limits.png"
+          ]
+        },
+        {
           "version": "0.2.72",
           "buildVersion": "394",
           "marketingVersion": "0.2.72 Preview (394)",
@@ -2447,6 +2469,17 @@
   ],
   "news": [
     {
+      "identifier": "preview-0.2.73-395",
+      "title": "Soirée Crew Preview 0.2.73 (395)",
+      "caption": "• Bump the expo-sdk group with 11 updates\n• Bump the other-patches group with 4 updates (#47)",
+      "date": "2026-11-30T06:29:19Z",
+      "tintColor": "F4B33D",
+      "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.73-preview.48%2Bbuild.395/iphone/banner.png",
+      "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.73-preview.48%2Bbuild.395/soiree-crew-unsigned.ipa",
+      "appID": "app.soireecrew.mobile.preview",
+      "notify": false
+    },
+    {
       "identifier": "preview-0.2.74-396",
       "title": "Soirée Crew Preview 0.2.74 (396)",
       "caption": "• Bump react-native-qrcode-svg\n• Bump the other-patches group with 4 updates (#47)",
@@ -2652,17 +2685,6 @@
       "tintColor": "F4B33D",
       "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.41-preview.42%2Bbuild.345/iphone/banner.png",
       "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.41-preview.42%2Bbuild.345/soiree-crew-unsigned.ipa",
-      "appID": "app.soireecrew.mobile.preview",
-      "notify": false
-    },
-    {
-      "identifier": "preview-0.2.40-344",
-      "title": "Soirée Crew Preview 0.2.40 (344)",
-      "caption": "• Import branded drinks across all catalogue families\n• Bump vitest (#40)\n• Update settings and changelog UX (OTA) (#38)\n• Reorganise Settings: groups, icons, search, text size, gentler haptics (#36)\n• Show the OTA state in Settings (#35)",
-      "date": "2026-11-25T08:23:52Z",
-      "tintColor": "F4B33D",
-      "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.40-preview.41%2Bbuild.344/iphone/banner.png",
-      "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.40-preview.41%2Bbuild.344/soiree-crew-unsigned.ipa",
       "appID": "app.soireecrew.mobile.preview",
       "notify": false
     }
@@ -3096,6 +3118,13 @@
       "buildVersion": "396",
       "date": "2026-11-30T06:24:14Z",
       "localizedDescription": "• Bump react-native-qrcode-svg\n• Bump the other-patches group with 4 updates (#47)"
+    },
+    {
+      "bundleIdentifier": "app.soireecrew.mobile.preview",
+      "version": "0.2.73",
+      "buildVersion": "395",
+      "date": "2026-11-30T06:29:19Z",
+      "localizedDescription": "• Bump the expo-sdk group with 11 updates\n• Bump the other-patches group with 4 updates (#47)"
     },
     {
       "bundleIdentifier": "app.soireecrew.mobile.preview",

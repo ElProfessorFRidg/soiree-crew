@@ -982,6 +982,68 @@
           ]
         },
         {
+          "version": "0.2.73",
+          "buildVersion": "395",
+          "marketingVersion": "0.2.73 Preview (395)",
+          "date": "2026-11-30T06:29:19Z",
+          "localizedDescription": "• Bump the expo-sdk group with 11 updates\n• Bump the other-patches group with 4 updates (#47)",
+          "downloadURL": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.73-preview.48%2Bbuild.395/soiree-crew-ipad-unsigned.ipa",
+          "size": 25964804,
+          "minOSVersion": "16.4",
+          "screenshots": [
+            {
+              "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.73-preview.48%2Bbuild.395/ipad/01-party.png",
+              "width": 2064,
+              "height": 2752
+            },
+            {
+              "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.73-preview.48%2Bbuild.395/ipad/08-add-drink.png",
+              "width": 2064,
+              "height": 2752
+            },
+            {
+              "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.73-preview.48%2Bbuild.395/ipad/09-curve.png",
+              "width": 2064,
+              "height": 2752
+            },
+            {
+              "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.73-preview.48%2Bbuild.395/ipad/03-games.png",
+              "width": 2064,
+              "height": 2752
+            },
+            {
+              "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.73-preview.48%2Bbuild.395/ipad/07-my-stats.png",
+              "width": 2064,
+              "height": 2752
+            },
+            {
+              "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.73-preview.48%2Bbuild.395/ipad/12-history.png",
+              "width": 2064,
+              "height": 2752
+            },
+            {
+              "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.73-preview.48%2Bbuild.395/ipad/11-leaderboard.png",
+              "width": 2064,
+              "height": 2752
+            },
+            {
+              "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.73-preview.48%2Bbuild.395/ipad/04-bars.png",
+              "width": 2064,
+              "height": 2752
+            },
+            {
+              "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.73-preview.48%2Bbuild.395/ipad/05-me.png",
+              "width": 2064,
+              "height": 2752
+            },
+            {
+              "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.73-preview.48%2Bbuild.395/ipad/10-limits.png",
+              "width": 2064,
+              "height": 2752
+            }
+          ]
+        },
+        {
           "version": "0.2.72",
           "buildVersion": "394",
           "marketingVersion": "0.2.72 Preview (394)",
@@ -5033,6 +5095,17 @@
   ],
   "news": [
     {
+      "identifier": "preview-0.2.73-395",
+      "title": "Soirée Crew Preview 0.2.73 (395)",
+      "caption": "• Bump the expo-sdk group with 11 updates\n• Bump the other-patches group with 4 updates (#47)",
+      "date": "2026-11-30T06:29:19Z",
+      "tintColor": "F4B33D",
+      "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.73-preview.48%2Bbuild.395/ipad/banner.png",
+      "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.73-preview.48%2Bbuild.395/soiree-crew-ipad-unsigned.ipa",
+      "appID": "app.soireecrew.mobile.preview",
+      "notify": false
+    },
+    {
       "identifier": "preview-0.2.74-396",
       "title": "Soirée Crew Preview 0.2.74 (396)",
       "caption": "• Bump react-native-qrcode-svg\n• Bump the other-patches group with 4 updates (#47)",
@@ -5240,17 +5313,6 @@
       "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.41-preview.42%2Bbuild.345/soiree-crew-ipad-unsigned.ipa",
       "appID": "app.soireecrew.mobile.preview",
       "notify": false
-    },
-    {
-      "identifier": "preview-0.2.40-344",
-      "title": "Soirée Crew Preview 0.2.40 (344)",
-      "caption": "• Import branded drinks across all catalogue families\n• Bump vitest (#40)\n• Update settings and changelog UX (OTA) (#38)\n• Reorganise Settings: groups, icons, search, text size, gentler haptics (#36)\n• Show the OTA state in Settings (#35)",
-      "date": "2026-11-25T08:23:52Z",
-      "tintColor": "F4B33D",
-      "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.40-preview.41%2Bbuild.344/ipad/banner.png",
-      "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.40-preview.41%2Bbuild.344/soiree-crew-ipad-unsigned.ipa",
-      "appID": "app.soireecrew.mobile.preview",
-      "notify": false
     }
   ],
   "otaChangelog": [
@@ -5395,6 +5457,13 @@
       "buildVersion": "396",
       "date": "2026-11-30T06:24:14Z",
       "localizedDescription": "• Bump react-native-qrcode-svg\n• Bump the other-patches group with 4 updates (#47)"
+    },
+    {
+      "bundleIdentifier": "app.soireecrew.mobile.preview",
+      "version": "0.2.73",
+      "buildVersion": "395",
+      "date": "2026-11-30T06:29:19Z",
+      "localizedDescription": "• Bump the expo-sdk group with 11 updates\n• Bump the other-patches group with 4 updates (#47)"
     },
     {
       "bundleIdentifier": "app.soireecrew.mobile.preview",
