@@ -24,6 +24,8 @@ const COMMIT_TTL_MS = 90 * DAY_MS;
 const EPOCH_SLACK = 3;
 /** Party chats close a day after the party ends, once the recap is out. */
 const PARTY_OPEN_AFTER_END_MS = DAY_MS;
+// ML-DSA-87 public key (FIPS 204): the signature key of every device (ADR 0005, MLS ciphersuite 0x0057).
+const SIGNATURE_KEY_BYTES = 2592;
 const MAX_BLOB = 6 * 1024 * 1024;
 const MAX_BACKUP = 12 * 1024 * 1024;
 export const DISAPPEAR_CHOICES = [0, 3600, 6 * 3600, 86_400, 7 * 86_400] as const;
@@ -176,8 +178,8 @@ export function chatRoutes(app: FastifyInstance, ctx: Context): void {
   /** Registers this device's MLS client. The signature key never changes for a device. */
   app.put("/v1/chat/device", async (request) => {
     const user = requireUser(request);
-    const input = z.object({ signatureKey: b64(64), reset: z.boolean().optional() }).parse(request.body);
-    if (Buffer.from(input.signatureKey, "base64").length !== 32) throw new HttpError(400, "invalid_key");
+    const input = z.object({ signatureKey: b64(4096), reset: z.boolean().optional() }).parse(request.body);
+    if (Buffer.from(input.signatureKey, "base64").length !== SIGNATURE_KEY_BYTES) throw new HttpError(400, "invalid_key");
     const existing = await deviceOf(ctx, request);
     if (existing) {
       const row = (await ctx.db.query<{ signature_key: string }>("select signature_key from chat_devices where id = $1", [existing.id]))[0]!;
@@ -217,7 +219,7 @@ export function chatRoutes(app: FastifyInstance, ctx: Context): void {
   app.post("/v1/chat/key-packages", async (request, reply) => {
     requireUser(request);
     const device = await requireDevice(ctx, request);
-    const input = z.object({ packages: z.array(z.object({ ref: z.string().regex(/^[A-Za-z0-9_-]{20,100}$/), data: b64(4096) })).min(1).max(50) }).parse(request.body);
+    const input = z.object({ packages: z.array(z.object({ ref: z.string().regex(/^[A-Za-z0-9_-]{20,100}$/), data: b64(32_768) })).min(1).max(50) }).parse(request.body);
     const count = (await ctx.db.query<{ n: number }>("select count(*)::int as n from chat_key_packages where device_id = $1", [device.id]))[0]!.n;
     if (count + input.packages.length > 100) throw new HttpError(409, "too_many");
     for (const p of input.packages) {

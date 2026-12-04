@@ -9,9 +9,11 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
+    "@hpke/hybridkem-x-wing": "0.7.0",
     "@noble/ciphers": "2.4.0",
     "@noble/curves": "2.4.0",
     "@noble/hashes": "2.4.0",
+    "@noble/post-quantum": "0.5.2",
     "ts-mls": "1.6.4"
   }
 }
