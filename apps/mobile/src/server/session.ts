@@ -49,7 +49,9 @@ async function write(key: string, value: string | null): Promise<void> {
     return;
   }
   if (value === null) await SecureStore.deleteItemAsync(key);
-  else await SecureStore.setItemAsync(key, value, { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK });
+  // THIS_DEVICE_ONLY: the session token never leaves the phone in a backup or a device migration (SEC-05),
+  // like the chat keys it goes with (chat/secure.ts).
+  else await SecureStore.setItemAsync(key, value, { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY });
 }
 
 export async function loadSession(): Promise<void> {
@@ -57,6 +59,9 @@ export async function loadSession(): Promise<void> {
     const [token, raw] = await withDeadline("keychain", Promise.all([read(TOKEN_KEY), read(URL_KEY)]), [null, null] as [string | null, string | null]);
     const meta = raw ? (JSON.parse(raw) as Omit<ServerSession, "token">) : null;
     useSession.setState({ ready: true, session: token && meta ? { ...meta, token } : null });
+    // Tokens saved by earlier releases were backup-eligible: write them once more with THIS_DEVICE_ONLY.
+    // Same key, same value; a failure leaves the old item in place.
+    if (token && Platform.OS !== "web") void write(TOKEN_KEY, token).catch(() => undefined);
   } catch {
     useSession.setState({ ready: true, session: null });
   }

@@ -167,7 +167,7 @@ describe("sealed media and backups", () => {
 
   it("restores a backup with the recovery key, typed loosely", () => {
     const key = m.newRecoveryKey();
-    expect(key).toMatch(/^([0-9A-HJKMNP-TV-Z]{4}-){7}[0-9A-HJKMNP-TV-Z]{4}$/);
+    expect(key).toMatch(/^([0-9A-HJKMNP-TV-Z]{4}-){12}[0-9A-HJKMNP-TV-Z]{4}$/);
     const sealed = m.sealBackup(enc("history"), key);
     expect(dec(m.openBackup(sealed, key.toLowerCase().replace(/-/g, " ")))).toBe("history");
     expect(() => m.openBackup(sealed, m.newRecoveryKey())).toThrow();

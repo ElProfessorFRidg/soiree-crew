@@ -103,7 +103,7 @@ describe("email and password (O-01)", () => {
     expect((await signIn("JADE", "long enough pass")).statusCode).toBe(201);
     const stored = await db.query<{ email_sealed: string; email_lookup: string; password_hash: string }>("select * from credentials");
     expect(JSON.stringify(stored)).not.toContain("example.com");
-    expect(stored[0]!.password_hash.startsWith("scrypt$")).toBe(true);
+    expect(stored[0]!.password_hash.startsWith("$argon2id$v=19$m=131072,t=3,p=1$")).toBe(true);
   });
 
   it("answers the same for an unknown login and a wrong password", async () => {

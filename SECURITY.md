@@ -34,7 +34,7 @@ Threat model per major feature (STRIDE), then the checks that run on every chang
 | Messaging | A member poses as another member | S | The MLS sender is read from the authenticated framing, never from the payload; leaf keys must match the device list |
 | Messaging | Someone who left keeps reading | I | Members who leave a crew or party and signed-out phones are removed by a commit; the next epoch has keys they never get (post-compromise security), and each device renews its own keys daily |
 | Messaging | A reporter or moderator sees more than needed | I | Only the reported message and up to 3 around it, decrypted on the reporter's phone by their choice, sealed at rest |
-| Messaging | Lost phone, history exposed | I | History, group state and keys sealed on the phone with a Keychain / Keystore key; the backup opens only with the user's 160-bit recovery key |
+| Messaging | Lost phone, history exposed | I | History, group state and keys sealed on the phone with a Keychain / Keystore key; the backup opens only with the user's recovery key (260 bits since 2026-12; 160-bit keys from before still accepted) |
 | Whole API | Request floods | D | Body size limit 512 KB; per-route limits on auth; the host's proxy for the rest |
 
 ## Route audit (October 2026)

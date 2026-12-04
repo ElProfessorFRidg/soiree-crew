@@ -15,7 +15,8 @@ import { compatibilityRulesFromEnv } from "./apiCompatibility";
 
 // Configuration comes from the environment only.
 //   DATABASE_URL  postgres://... (falls back to an on-disk PGlite database in ./data for local use)
-//   DATA_KEY      32 random bytes, base64: encrypts health data (openssl rand -base64 32)
+//   DATA_KEY      32 random bytes, base64: encrypts health data (openssl rand -base64 32); also the lookup/index key, never remove it
+//   DATA_KEYS, DATA_KEY_ACTIVE   optional key rotation: "id:base64,..." and the id that seals new values (docs/KEY-ROTATION.md)
 //   PUBLIC_URL    https address phones use, for invite links
 //   PORT          default 8787
 //   UPLOAD_DIR    album photos, chat files and backups (default ./data/uploads; /data/uploads in the image)
@@ -55,7 +56,7 @@ const context: Context = {
   apple: appleAuthFromEnv(process.env),
   apiCompatibility: compatibilityRulesFromEnv(process.env.API_COMPATIBILITY),
   ...(process.env.WEB_APP_URL ? { webAppUrl: process.env.WEB_APP_URL } : {}),
-  sealer: new Sealer(dataKey),
+  sealer: new Sealer(dataKey, { keys: process.env.DATA_KEYS, active: process.env.DATA_KEY_ACTIVE }),
   live: new LiveHub(),
   now: () => Date.now(),
   publicUrl: process.env.PUBLIC_URL ?? `http://localhost:${port}`,

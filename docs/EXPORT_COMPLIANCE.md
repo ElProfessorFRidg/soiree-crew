@@ -8,8 +8,8 @@ Working memo for the publisher, to be checked by someone qualified before a publ
 |---|---|---|
 | App | HTTPS (TLS) through the operating system's own network stack | Talking to the crew's server |
 | App | SHA-256 and random identifiers from the OS (`expo-crypto`) | Ids, never secrecy |
-| App | MLS (RFC 9420) via ts-mls, with X25519, AES-128-GCM, SHA-256 and Ed25519 from the noble libraries (ADR 0005) | End-to-end encrypted chats (MSG-02) |
-| App | AES-256-GCM per file, and for the optional history backup under a 160-bit recovery key | Chat media and backup (MSG-03, MSG-08) |
+| App | MLS (RFC 9420) via ts-mls, post-quantum hybrid ciphersuite: X-Wing (ML-KEM-768 + X25519), AES-256-GCM, SHA-512 and ML-DSA-87, from the noble and @hpke libraries (ADR 0005) | End-to-end encrypted chats (MSG-02) |
+| App | AES-256-GCM per file, and for the optional history backup under a 260-bit recovery key (160-bit for keys made before 2026-12) | Chat media and backup (MSG-03, MSG-08) |
 | Server | AES-256-GCM sealing of health and payment fields, key in `DATA_KEY` | Data at rest (SEC-04) |
 | Server | SHA-256 token hashes, HMAC-SHA256 for signed photo links and email lookup, scrypt password hashes | Authentication and integrity |
 | Server | TLS, terminated by the host (Coolify / reverse proxy) | Transport |
@@ -23,7 +23,7 @@ No custom algorithm. End-to-end encrypted messaging (MSG-02) now ships inside th
 
 ## United States (EAR)
 
-The app is mass-market software using standard, published encryption (MLS, AES, X25519, Ed25519) for private messaging, authentication and transport; that is the 5D992.c / mass-market case (License Exception ENC, 740.17(b)(1)), which for publicly available mass-market software usually means a self-classification report rather than a classification request. The server is self-hosted by each crew and not distributed by the publisher as a product.
+The app is mass-market software using standard, published encryption (MLS, AES, ML-KEM, X25519, ML-DSA) for private messaging, authentication and transport; that is the 5D992.c / mass-market case (License Exception ENC, 740.17(b)(1)), which for publicly available mass-market software usually means a self-classification report rather than a classification request. The server is self-hosted by each crew and not distributed by the publisher as a product.
 
 ## France (ANSSI)
 

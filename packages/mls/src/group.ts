@@ -31,10 +31,13 @@ import { unprotectPrivateMessage } from "ts-mls/messageProtection.js";
 import { getSenderLeafNodeIndex } from "ts-mls/sender.js";
 import { fromBase64, toBase64, toBase64Url, utf8 } from "./bytes";
 
-export const CIPHERSUITE = "MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519" as const;
+export const CIPHERSUITE = "MLS_256_XWING_AES256GCM_SHA512_MLDSA87" as const;
 
 let suitePromise: Promise<CiphersuiteImpl> | null = null;
-/** The one ciphersuite every device uses: X25519, AES-128-GCM, SHA-256, Ed25519. */
+/**
+ * The one ciphersuite every device uses, post-quantum hybrid: X-Wing (ML-KEM-768 + X25519) for key
+ * exchange, AES-256-GCM, SHA-512, ML-DSA-87 signatures (FIPS 203 / 204). See ADR 0005.
+ */
 export function suite(): Promise<CiphersuiteImpl> {
   suitePromise ??= getCiphersuiteImpl(getCiphersuiteFromName(CIPHERSUITE), nobleCryptoProvider);
   return suitePromise;
@@ -195,6 +198,16 @@ export class ChatGroup {
 
   save(): string {
     return toBase64(encodeGroupState(this.state));
+  }
+
+  /**
+   * The HPKE public key of this device's own leaf. Every commit this device makes carries an
+   * UpdatePath, so this key changes: that is the periodic key renewal (post-compromise security).
+   */
+  ownLeafKey(): Uint8Array {
+    const node = this.state.ratchetTree[this.state.privatePath.leafIndex * 2];
+    if (node?.nodeType !== "leaf") throw new Error("Own leaf missing");
+    return node.leaf.hpkePublicKey;
   }
 
   get epoch(): number {
