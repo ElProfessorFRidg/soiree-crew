@@ -951,16 +951,16 @@
       "tintColor": "F4B33D",
       "category": "lifestyle",
       "screenshots": [
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.79-preview.52%2Bbuild.401/iphone/01-party.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.79-preview.52%2Bbuild.401/iphone/08-add-drink.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.79-preview.52%2Bbuild.401/iphone/09-curve.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.79-preview.52%2Bbuild.401/iphone/03-games.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.79-preview.52%2Bbuild.401/iphone/07-my-stats.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.79-preview.52%2Bbuild.401/iphone/12-history.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.79-preview.52%2Bbuild.401/iphone/11-leaderboard.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.79-preview.52%2Bbuild.401/iphone/04-bars.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.79-preview.52%2Bbuild.401/iphone/05-me.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.79-preview.52%2Bbuild.401/iphone/10-limits.png"
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.80-preview.52%2Bbuild.402/iphone/01-party.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.80-preview.52%2Bbuild.402/iphone/08-add-drink.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.80-preview.52%2Bbuild.402/iphone/09-curve.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.80-preview.52%2Bbuild.402/iphone/03-games.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.80-preview.52%2Bbuild.402/iphone/07-my-stats.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.80-preview.52%2Bbuild.402/iphone/12-history.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.80-preview.52%2Bbuild.402/iphone/11-leaderboard.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.80-preview.52%2Bbuild.402/iphone/04-bars.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.80-preview.52%2Bbuild.402/iphone/05-me.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.80-preview.52%2Bbuild.402/iphone/10-limits.png"
       ],
       "appPermissions": {
         "entitlements": [],
@@ -973,6 +973,28 @@
         }
       },
       "versions": [
+        {
+          "version": "0.2.80",
+          "buildVersion": "402",
+          "marketingVersion": "0.2.80 Preview (402)",
+          "date": "2026-12-04T13:00:44Z",
+          "localizedDescription": "• Crypto audit: Argon2id, data-key rotation, 260-bit recovery keys, adversarial tests\n• Switch MLS chats to a post-quantum hybrid ciphersuite\n• Bump react-native-qrcode-svg (#49)\n• Bump the other-patches group with 4 updates (#47)",
+          "downloadURL": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.80-preview.52%2Bbuild.402/soiree-crew-unsigned.ipa",
+          "size": 25942068,
+          "minOSVersion": "16.4",
+          "screenshots": [
+            "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.80-preview.52%2Bbuild.402/iphone/01-party.png",
+            "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.80-preview.52%2Bbuild.402/iphone/08-add-drink.png",
+            "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.80-preview.52%2Bbuild.402/iphone/09-curve.png",
+            "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.80-preview.52%2Bbuild.402/iphone/03-games.png",
+            "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.80-preview.52%2Bbuild.402/iphone/07-my-stats.png",
+            "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.80-preview.52%2Bbuild.402/iphone/12-history.png",
+            "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.80-preview.52%2Bbuild.402/iphone/11-leaderboard.png",
+            "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.80-preview.52%2Bbuild.402/iphone/04-bars.png",
+            "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.80-preview.52%2Bbuild.402/iphone/05-me.png",
+            "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.80-preview.52%2Bbuild.402/iphone/10-limits.png"
+          ]
+        },
         {
           "version": "0.2.79",
           "buildVersion": "401",
@@ -2558,26 +2580,37 @@
           ]
         }
       ],
-      "version": "0.2.79",
-      "versionDate": "2026-12-04T12:03:21Z",
-      "versionDescription": "• Switch MLS chats to a post-quantum hybrid ciphersuite\n• Bump react-native-qrcode-svg (#49)\n• Bump the other-patches group with 4 updates (#47)",
-      "downloadURL": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.79-preview.52%2Bbuild.401/soiree-crew-unsigned.ipa",
-      "size": 25941855,
+      "version": "0.2.80",
+      "versionDate": "2026-12-04T13:00:44Z",
+      "versionDescription": "• Crypto audit: Argon2id, data-key rotation, 260-bit recovery keys, adversarial tests\n• Switch MLS chats to a post-quantum hybrid ciphersuite\n• Bump react-native-qrcode-svg (#49)\n• Bump the other-patches group with 4 updates (#47)",
+      "downloadURL": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.80-preview.52%2Bbuild.402/soiree-crew-unsigned.ipa",
+      "size": 25942068,
       "screenshotURLs": [
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.79-preview.52%2Bbuild.401/iphone/01-party.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.79-preview.52%2Bbuild.401/iphone/08-add-drink.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.79-preview.52%2Bbuild.401/iphone/09-curve.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.79-preview.52%2Bbuild.401/iphone/03-games.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.79-preview.52%2Bbuild.401/iphone/07-my-stats.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.79-preview.52%2Bbuild.401/iphone/12-history.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.79-preview.52%2Bbuild.401/iphone/11-leaderboard.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.79-preview.52%2Bbuild.401/iphone/04-bars.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.79-preview.52%2Bbuild.401/iphone/05-me.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.79-preview.52%2Bbuild.401/iphone/10-limits.png"
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.80-preview.52%2Bbuild.402/iphone/01-party.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.80-preview.52%2Bbuild.402/iphone/08-add-drink.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.80-preview.52%2Bbuild.402/iphone/09-curve.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.80-preview.52%2Bbuild.402/iphone/03-games.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.80-preview.52%2Bbuild.402/iphone/07-my-stats.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.80-preview.52%2Bbuild.402/iphone/12-history.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.80-preview.52%2Bbuild.402/iphone/11-leaderboard.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.80-preview.52%2Bbuild.402/iphone/04-bars.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.80-preview.52%2Bbuild.402/iphone/05-me.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.80-preview.52%2Bbuild.402/iphone/10-limits.png"
       ]
     }
   ],
   "news": [
+    {
+      "identifier": "preview-0.2.80-402",
+      "title": "Soirée Crew Preview 0.2.80 (402)",
+      "caption": "• Crypto audit: Argon2id, data-key rotation, 260-bit recovery keys, adversarial tests\n• Switch MLS chats to a post-quantum hybrid ciphersuite\n• Bump react-native-qrcode-svg (#49)\n• Bump the other-patches group with 4 updates (#47)",
+      "date": "2026-12-04T13:00:44Z",
+      "tintColor": "F4B33D",
+      "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.80-preview.52%2Bbuild.402/iphone/banner.png",
+      "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.80-preview.52%2Bbuild.402/soiree-crew-unsigned.ipa",
+      "appID": "app.soireecrew.mobile.preview",
+      "notify": false
+    },
     {
       "identifier": "preview-0.2.79-401",
       "title": "Soirée Crew Preview 0.2.79 (401)",
@@ -2784,17 +2817,6 @@
       "tintColor": "F4B33D",
       "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.53-preview.43%2Bbuild.367/iphone/banner.png",
       "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.53-preview.43%2Bbuild.367/soiree-crew-unsigned.ipa",
-      "appID": "app.soireecrew.mobile.preview",
-      "notify": false
-    },
-    {
-      "identifier": "preview-0.2.46-351",
-      "title": "Soirée Crew Preview 0.2.46 (351)",
-      "caption": "• Exclude non-beverages and reject invalid imported strengths\n• Build new IPAs for drink catalogue and discovery changes\n• Import branded drinks across all catalogue families\n• Bump vitest (#40)\n• Update settings and changelog UX (OTA) (#38)\n• Reorganise Settings: groups, icons, search, text size, gentler haptics (#36)\n• Show the OTA state in Settings (#35)",
-      "date": "2026-11-25T14:13:00Z",
-      "tintColor": "F4B33D",
-      "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.46-preview.41%2Bbuild.351/iphone/banner.png",
-      "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.46-preview.41%2Bbuild.351/soiree-crew-unsigned.ipa",
       "appID": "app.soireecrew.mobile.preview",
       "notify": false
     }
@@ -3221,6 +3243,13 @@
       "buildVersion": "2",
       "date": "2026-10-27T00:43:05Z",
       "localizedDescription": ""
+    },
+    {
+      "bundleIdentifier": "app.soireecrew.mobile.preview",
+      "version": "0.2.80",
+      "buildVersion": "402",
+      "date": "2026-12-04T13:00:44Z",
+      "localizedDescription": "• Crypto audit: Argon2id, data-key rotation, 260-bit recovery keys, adversarial tests\n• Switch MLS chats to a post-quantum hybrid ciphersuite\n• Bump react-native-qrcode-svg (#49)\n• Bump the other-patches group with 4 updates (#47)"
     },
     {
       "bundleIdentifier": "app.soireecrew.mobile.preview",
