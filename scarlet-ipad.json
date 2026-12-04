@@ -258,6 +258,27 @@
     },
     {
       "name": "Soirée Crew Preview",
+      "version": "0.2.79",
+      "icon": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/icon.png",
+      "down": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.79-preview.52%2Bbuild.401/soiree-crew-ipad-unsigned.ipa",
+      "category": "Other",
+      "description": "• Switch MLS chats to a post-quantum hybrid ciphersuite\n• Bump react-native-qrcode-svg (#49)\n• Bump the other-patches group with 4 updates (#47)",
+      "bundleID": "app.soireecrew.mobile.preview",
+      "screenshots": [
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.79-preview.52%2Bbuild.401/ipad/01-party.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.79-preview.52%2Bbuild.401/ipad/08-add-drink.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.79-preview.52%2Bbuild.401/ipad/09-curve.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.79-preview.52%2Bbuild.401/ipad/03-games.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.79-preview.52%2Bbuild.401/ipad/07-my-stats.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.79-preview.52%2Bbuild.401/ipad/12-history.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.79-preview.52%2Bbuild.401/ipad/11-leaderboard.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.79-preview.52%2Bbuild.401/ipad/04-bars.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.79-preview.52%2Bbuild.401/ipad/05-me.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.79-preview.52%2Bbuild.401/ipad/10-limits.png"
+      ]
+    },
+    {
+      "name": "Soirée Crew Preview 0.2.78",
       "version": "0.2.78",
       "icon": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/icon.png",
       "down": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.78-preview.51%2Bbuild.400/soiree-crew-ipad-unsigned.ipa",
