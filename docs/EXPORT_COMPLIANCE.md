@@ -9,7 +9,7 @@ Working memo for the publisher, to be checked by someone qualified before a publ
 | App | HTTPS (TLS) through the operating system's own network stack | Talking to the crew's server |
 | App | SHA-256 and random identifiers from the OS (`expo-crypto`) | Ids, never secrecy |
 | App | MLS (RFC 9420) via ts-mls, post-quantum hybrid ciphersuite: X-Wing (ML-KEM-768 + X25519), AES-256-GCM, SHA-512 and ML-DSA-87, from the noble and @hpke libraries (ADR 0005) | End-to-end encrypted chats (MSG-02) |
-| App | AES-256-GCM per file, and for the optional history backup under a 160-bit recovery key | Chat media and backup (MSG-03, MSG-08) |
+| App | AES-256-GCM per file, and for the optional history backup under a 260-bit recovery key (160-bit for keys made before 2026-12) | Chat media and backup (MSG-03, MSG-08) |
 | Server | AES-256-GCM sealing of health and payment fields, key in `DATA_KEY` | Data at rest (SEC-04) |
 | Server | SHA-256 token hashes, HMAC-SHA256 for signed photo links and email lookup, scrypt password hashes | Authentication and integrity |
 | Server | TLS, terminated by the host (Coolify / reverse proxy) | Transport |

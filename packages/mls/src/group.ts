@@ -200,6 +200,16 @@ export class ChatGroup {
     return toBase64(encodeGroupState(this.state));
   }
 
+  /**
+   * The HPKE public key of this device's own leaf. Every commit this device makes carries an
+   * UpdatePath, so this key changes: that is the periodic key renewal (post-compromise security).
+   */
+  ownLeafKey(): Uint8Array {
+    const node = this.state.ratchetTree[this.state.privatePath.leafIndex * 2];
+    if (node?.nodeType !== "leaf") throw new Error("Own leaf missing");
+    return node.leaf.hpkePublicKey;
+  }
+
   get epoch(): number {
     return Number(this.state.groupContext.epoch);
   }

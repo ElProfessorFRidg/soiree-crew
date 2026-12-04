@@ -17,7 +17,7 @@ A spike ran a full group (create, add, welcome, messages both ways, remove) with
 - Everything MLS lives behind `packages/mls/src/group.ts` (`ChatGroup`, key packages, safety numbers, sealed media and backups). Moving to OpenMLS later means replacing that file's internals, not the app.
 - Each signed-in device is its own leaf with its own ML-DSA-87 signature key (multi-device by design). The leaf credential is `userId:deviceId`; the authentication service checks every leaf key against the server's device list, so a member cannot pose as another device. MSG-05 safety numbers are computed over those keys (Signal's numeric fingerprint, iterated SHA-512), so a server that swapped keys would show up.
 - The server is only the delivery service (`apps/server/src/routes/chat.ts`): it orders commits per epoch (first wins, others get 409 and retry), routes welcomes and key packages, stores ciphertext with a time to live, and never holds a key that opens content. Membership comes from crews, parties and friendships; the group follows it through commits made by a member's phone.
-- Media are encrypted on the phone with a fresh AES-256-GCM key per file; the key travels inside the MLS message. The optional history backup is sealed with AES-256-GCM under a 160-bit recovery key only the user has.
+- Media are encrypted on the phone with a fresh AES-256-GCM key per file; the key travels inside the MLS message. The optional history backup is sealed with AES-256-GCM under a recovery key only the user has (260 bits since 2026-12, see docs/CRYPTO-AUDIT-2026-12.md).
 - Local state (group states, private keys, history) is sealed with a key kept in the Keychain / Keystore (expo-secure-store); AsyncStorage holds only ciphertext.
 
 ## Consequences

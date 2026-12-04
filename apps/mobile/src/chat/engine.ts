@@ -14,7 +14,9 @@ import {
 } from "@crew/mls";
 import { api, ApiError } from "@/server/api";
 import { useSession } from "@/server/session";
-import { newId } from "@/state/store";
+import { createTranslator } from "@/i18n";
+import { newId, useAppStore } from "@/state/store";
+import { showToast } from "@/ui/Toast";
 import { vaultClosed } from "@/vault/vault";
 import { loadSealed, removeAllSealed, removeSealed, saveSealed } from "./secure";
 import { EMPTY_META, useChat, type ChatMessage, type ChatMeta, type Conversation, type HeldMessage } from "./store";
@@ -434,17 +436,29 @@ function noticeKeyChanges(roster: Roster): void {
   const { meta } = useChat.getState();
   const known = { ...meta.knownKeys };
   const changed = { ...meta.keyChanged };
+  let ownKeys = meta.ownDeviceKeys ?? [];
   let dirty = false;
   for (const [userId, keys] of byUser) {
-    if (userId === me()) continue;
     const tag = keySetTag(keys);
+    if (userId === me()) {
+      // A device of my own account that this phone has never seen: the server added a signing key for
+      // me. Signing in on a new phone does this too, so it is a warning, not a block (audit H1).
+      const mine = keys.map((k) => toBase64(k));
+      const seen = new Set(meta.ownDeviceKeys ?? []);
+      if (seen.size && mine.some((k) => !seen.has(k))) showToast({ message: createTranslator(useAppStore.getState().preferences.language).t("account.newDevice") });
+      if (mine.length !== seen.size || mine.some((k) => !seen.has(k))) {
+        ownKeys = mine;
+        dirty = true;
+      }
+      continue;
+    }
     if (known[userId] && known[userId] !== tag) changed[userId] = Date.now();
     if (known[userId] !== tag) {
       known[userId] = tag;
       dirty = true;
     }
   }
-  if (dirty) updateMeta((m) => ({ ...m, knownKeys: known, keyChanged: changed }));
+  if (dirty) updateMeta((m) => ({ ...m, knownKeys: known, keyChanged: changed, ownDeviceKeys: ownKeys }));
 }
 
 /** What a received payload does to the local history. */

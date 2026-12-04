@@ -7,12 +7,13 @@
   "scripts": {
     "dev": "tsx watch src/main.ts",
     "start": "tsx src/main.ts",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "reseal": "tsx src/resealCli.ts"
   },
   "devDependencies": {
+    "@crew/mls": "workspace:*",
     "@types/node": "^26.6.11",
-    "@types/pg": "^8.23.1",
-    "@crew/mls": "workspace:*"
+    "@types/pg": "^8.23.1"
   },
   "dependencies": {
     "@crew/bac": "workspace:*",
@@ -23,6 +24,7 @@
     "@electric-sql/pglite": "^0.5.12",
     "@fastify/cors": "^11.3.1",
     "@fastify/websocket": "^11.3.4",
+    "@node-rs/argon2": "2.0.2",
     "fastify": "^5.12.7",
     "pg": "^8.23.1",
     "tsx": "^4.23.15",

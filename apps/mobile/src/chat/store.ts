@@ -71,6 +71,8 @@ export interface ChatMeta {
   readBy: Record<string, Record<string, string>>;
   /** MSG-05: the key set I last saw for each person, and the one I verified. */
   knownKeys: Record<string, string>;
+  /** Signature keys (base64) of my own account's devices last seen in a roster: a new one raises a warning. */
+  ownDeviceKeys?: string[];
   verified: Record<string, string>;
   keyChanged: Record<string, number>;
   muted: string[];

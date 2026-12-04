@@ -45,19 +45,22 @@ export function openLocal(data: Uint8Array, key: string): Uint8Array {
 // Crockford base32 without the letters people confuse (I, L, O, U).
 const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
+const LEGACY_LENGTH = 32; // 160 bits: recovery keys made before 2026-12, still accepted.
+const LENGTH = 52; // 260 bits: 128-bit security left even against Grover's quantum search.
+
 /**
- * MSG-08: the recovery key, 160 random bits written as 8 groups of 4 characters. Only the user has
+ * MSG-08: the recovery key, 260 random bits written as 13 groups of 4 characters. Only the user has
  * it: the backup on the server cannot be opened without it, by anyone, the server included.
  */
 export function newRecoveryKey(): string {
-  const bytes = random(20);
+  const bytes = random(33);
   let bits = 0;
   let value = 0;
   let out = "";
   for (const byte of bytes) {
-    value = (value << 8) | byte;
+    value = ((value << 8) | byte) & 0xfff;
     bits += 8;
-    while (bits >= 5) {
+    while (bits >= 5 && out.length < LENGTH) {
       bits -= 5;
       out += ALPHABET[(value >> bits) & 31];
     }
@@ -65,17 +68,22 @@ export function newRecoveryKey(): string {
   return out.match(/.{4}/g)!.join("-");
 }
 
-/** Accepts what people type: any case, spaces or dashes, O for 0 and I or L for 1. */
+/** Accepts what people type: any case, spaces or dashes, O for 0 and I or L for 1. Both key sizes. */
 export function normaliseRecoveryKey(input: string): string | null {
   const clean = input.toUpperCase().replace(/[\s-]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");
-  if (clean.length !== 32 || [...clean].some((c) => !ALPHABET.includes(c))) return null;
+  if ((clean.length !== LENGTH && clean.length !== LEGACY_LENGTH) || [...clean].some((c) => !ALPHABET.includes(c))) return null;
   return clean.match(/.{4}/g)!.join("-");
+}
+
+/** True for a 160-bit key from before 2026-12: the app offers to replace it with a new one. */
+export function isLegacyRecoveryKey(key: string): boolean {
+  return normaliseRecoveryKey(key)?.replace(/-/g, "").length === LEGACY_LENGTH;
 }
 
 function backupKey(recoveryKey: string): Uint8Array {
   const normal = normaliseRecoveryKey(recoveryKey);
   if (!normal) throw new Error("Invalid recovery key");
-  // The recovery key is already 160 random bits: a plain HKDF is enough, no password stretching needed.
+  // The recovery key is already 160 or 260 random bits: a plain HKDF is enough, no password stretching needed.
   return hkdf(sha256, utf8.encode(normal), utf8.encode("soiree-crew/backup/v1"), utf8.encode("history"), 32);
 }
 
