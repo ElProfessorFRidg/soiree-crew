@@ -49,4 +49,46 @@ describe("Quick Draw", () => {
     expect(state.order.players[state.order.turn]?.id).toBe("p2");
     expect(state.elapsedMs).toBe(0);
   });
+
+  const drawerOf = (state: QuickDrawState) => state.order.players[state.order.turn]?.id;
+  const timeUp: QuickDrawAction[] = [{ type: "start" }, { type: "tick", deltaMs: QUICK_DRAW_TIME_MS.normal }];
+
+  it("lets everyone still there draw when someone who has drawn leaves", () => {
+    let state = act(start(5), ...timeUp, { type: "next" }, ...timeUp, { type: "next" }, { type: "removePlayer", playerId: "p1" });
+    const drew: (string | undefined)[] = [];
+    while (state.phase !== "end") {
+      drew.push(drawerOf(state));
+      state = act(state, ...timeUp, { type: "next" });
+    }
+    expect(drew).toEqual(["p3", "p4", "p5"]);
+    expect(state.endReason).toBe("completed");
+  });
+
+  it("does not skip anyone when the drawer leaves on the result", () => {
+    const state = act(start(4), ...timeUp, { type: "removePlayer", playerId: "p1" }, { type: "next" });
+    expect(drawerOf(state)).toBe("p2");
+  });
+
+  it("ends when the only player left to draw leaves, instead of giving someone a second turn", () => {
+    let state = start(4);
+    for (let i = 0; i < 3; i++) state = act(state, ...timeUp, { type: "next" });
+    state = act(state, { type: "removePlayer", playerId: "p4" });
+    expect(state.phase).toBe("end");
+    expect(state.endReason).toBe("completed");
+  });
+
+  it("plays two full rounds in seat order", () => {
+    let state = createQuickDraw({ players: players(3), level: "normal", content, turnsEach: 2, rng: seededRandom(4) });
+    const drew: (string | undefined)[] = [];
+    while (state.phase !== "end") {
+      drew.push(drawerOf(state));
+      state = act(state, ...timeUp, { type: "next" });
+    }
+    expect(drew).toEqual(["p1", "p2", "p3", "p1", "p2", "p3"]);
+  });
+
+  it("numbers each turn, so the screen hides the new word when the drawer is replaced", () => {
+    const state = start(4);
+    expect(act(state, { type: "removePlayer", playerId: "p1" }).turnNumber).not.toBe(state.turnNumber);
+  });
 });

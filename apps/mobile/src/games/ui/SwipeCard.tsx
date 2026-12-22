@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
@@ -8,7 +8,6 @@ import { haptic } from "@/motion/haptics";
 import { swipeDecision, swipeLabelOpacity, swipeTilt, type SwipeSide } from "@/motion/math/swipe";
 import { Text } from "@/ui/Text";
 import { useGameUi } from "../hooks";
-import { useGameT } from "../i18n";
 
 export interface SwipeAction {
   label: string;
@@ -26,9 +25,6 @@ interface Props {
   style?: StyleProp<ViewStyle>;
 }
 
-/** Shown under the first swipeable card until a card has been swiped once in this run of the app. */
-let swipedOnce = false;
-
 /**
  * MOT-06: a card swiped off the table. The card follows the finger with a slight tilt, shows the action
  * it is about to take, and on release either leaves (past a third of its width or on a fling) or comes
@@ -38,14 +34,12 @@ let swipedOnce = false;
  */
 export function SwipeCard({ cardKey, left, right, either, children, style }: Props) {
   const ui = useGameUi();
-  const g = useGameT();
   const reduceMotion = useReducedMotion();
   const leftAction = left ?? either;
   const rightAction = right ?? either;
   const canLeft = !!leftAction;
   const canRight = !!rightAction;
   const enabled = !ui.big && (canLeft || canRight);
-  const [hint, setHint] = useState(!swipedOnce);
 
   const x = useSharedValue(0);
   const fade = useSharedValue(1);
@@ -74,8 +68,6 @@ export function SwipeCard({ cardKey, left, right, either, children, style }: Pro
   const commit = (side: SwipeSide) => {
     const action = side === "left" ? leftAction : rightAction;
     haptic.select();
-    swipedOnce = true;
-    setHint(false);
     committedKey.current = keyNow.current;
     action?.onCommit();
     // An action that did not move to another card: bring this one back rather than leave a gap.
@@ -142,11 +134,6 @@ export function SwipeCard({ cardKey, left, right, either, children, style }: Pro
           ) : null}
         </Animated.View>
       </GestureDetector>
-      {enabled && hint ? (
-        <Text variant="small" align="center" style={styles.hint}>
-          {g.t("shell.swipeHint")}
-        </Text>
-      ) : null}
     </View>
   );
 }
@@ -156,5 +143,4 @@ const styles = StyleSheet.create({
   // Dragged right, the label sits on the side the card leaves from.
   stampLeft: { left: 18 },
   stampRight: { right: 18 },
-  hint: { marginTop: 8 },
 });

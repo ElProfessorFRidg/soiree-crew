@@ -9,6 +9,7 @@ import {
   cardFor,
   createHiddenWord,
   hiddenWordReducer,
+  isLastReveal,
   revealPlayer,
   type HiddenWordAction,
   type HiddenWordState,
@@ -72,6 +73,14 @@ describe("Odd One Out", () => {
     let state = act(revealAll(start("impostor", 4, "extreme")), { type: "startVote" });
     state = act(state, { type: "accuse", playerId: withRole(state, "impostor")[0]!.id });
     expect(state.phase).toBe("roundEnd");
+  });
+
+  it("still knows who the intruder was when they leave on the result", () => {
+    let state = act(revealAll(start("impostor", 5)), { type: "startVote" });
+    const impostor = withRole(state, "impostor")[0]!.id;
+    state = act(state, { type: "accuse", playerId: impostor }, { type: "guess", correct: false });
+    expect(state.phase).toBe("roundEnd");
+    expect(act(state, { type: "removePlayer", playerId: impostor }).roles[impostor]).toBe("impostor");
   });
 
   it("redeals without penalty when the intruder leaves", () => {
@@ -139,5 +148,41 @@ describe("Moles", () => {
     const state = act(start("doubleAgent", 5), { type: "removePlayer", playerId: "p1" });
     expect(state.phase).toBe("end");
     expect(state.endReason).toBe("notEnoughPlayers");
+  });
+
+  it("keeps the round going when a mole already voted out leaves", () => {
+    let state = act(revealAll(start("doubleAgent", 7)), { type: "startVote" });
+    const [a] = withRole(state, "agent");
+    state = act(state, { type: "accuse", playerId: a!.id });
+    const before = state.pair;
+    state = act(state, { type: "removePlayer", playerId: a!.id });
+    expect(state.phase).toBe("discuss");
+    expect(state.pair).toBe(before);
+  });
+});
+
+describe("Joining during the reveal", () => {
+  const newcomer = { id: "new", name: "New", noAlcohol: false };
+
+  it("never hands the phone to someone who has no card this round", () => {
+    let state = act(start("impostor", 4), { type: "addPlayer", player: newcomer });
+    const looked: (string | undefined)[] = [];
+    while (state.phase === "reveal") {
+      looked.push(revealPlayer(state)?.id);
+      expect(isLastReveal(state)).toBe(looked.length === 4);
+      state = act(state, { type: "peek" }, { type: "hide" }, { type: "pass" });
+    }
+    expect(looked).toHaveLength(4);
+    expect(looked).not.toContain("new");
+    expect(state.phase).toBe("discuss");
+  });
+
+  it("goes to the discussion when the last player holding the phone leaves", () => {
+    let state = act(start("impostor", 6), { type: "addPlayer", player: newcomer });
+    while (!isLastReveal(state)) state = act(state, { type: "peek" }, { type: "hide" }, { type: "pass" });
+    const holder = revealPlayer(state)!.id;
+    if (state.roles[holder] !== "crew") return;
+    state = act(state, { type: "removePlayer", playerId: holder });
+    expect(state.phase).toBe("discuss");
   });
 });

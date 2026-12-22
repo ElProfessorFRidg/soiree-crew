@@ -1,7 +1,7 @@
 import { useKeepAwake } from "expo-keep-awake";
-import { router } from "expo-router";
-import { useState, type ReactNode } from "react";
-import { ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { router, Stack, useFocusEffect } from "expo-router";
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { BackHandler, Platform, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { duration, radius, size, space } from "@crew/design-tokens";
@@ -11,6 +11,7 @@ import { haptic } from "@/motion/haptics";
 import { useTheme } from "@/theme";
 import { Avatar } from "@/ui/Avatar";
 import { Button, IconButton } from "@/ui/Button";
+import { confirmAction } from "@/ui/confirm";
 import { Row } from "@/ui/controls";
 import { ScalePressable } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
@@ -43,8 +44,16 @@ interface Props {
   onRemovePlayer?: (id: string) => void;
   onAddPlayer?: (player: TablePlayer) => void;
   onStop: () => void;
+  /** Leaving loses nothing: the result is on screen, or the game has none. Otherwise it is asked first. */
+  over?: boolean;
+  /** Where back goes when leaving loses nothing. The previous screen by default. */
+  onBack?: () => void;
+  /** Others play on their own phones: leaving does not end the game for them. */
+  online?: boolean;
   /** Pinned under the content, above the home indicator. */
   footer?: ReactNode;
+  /** The step the footer button acts on. A touch that lands just as it changes was meant for the last one. */
+  step?: string | number;
   /** Off while a gesture owns the screen (drawing), so the page never scrolls under the finger. */
   scroll?: boolean;
   /** Full-bleed games (fingers on the screen) manage their own layout. */
@@ -57,7 +66,7 @@ interface Props {
 }
 
 /** Frame of every game: header with back and "?", players sheet, add-drink button, toasts, and the level-3 way home. */
-export function GameShell({ gameId, status, currentPlayerId, secondPlayerId, helpHidden, fab = "bottom", players, activeIds, ledger, onRemovePlayer, onAddPlayer, onStop, footer, scroll = true, bleed = false, rules, playerNote, children }: Props) {
+export function GameShell({ gameId, status, currentPlayerId, secondPlayerId, helpHidden, fab = "bottom", players, activeIds, ledger, onRemovePlayer, onAddPlayer, onStop, over = false, onBack, online = false, footer, step, scroll = true, bleed = false, rules, playerNote, children }: Props) {
   useKeepAwake();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -68,9 +77,39 @@ export function GameShell({ gameId, status, currentPlayerId, secondPlayerId, hel
   const currentPlayer = currentPlayerId && activeIds.has(currentPlayerId) ? players.find((p) => p.id === currentPlayerId) : null;
   const secondPlayer = secondPlayerId && secondPlayerId !== currentPlayerId && activeIds.has(secondPlayerId) ? players.find((p) => p.id === secondPlayerId) : null;
 
+  const stopLabel = g.t(online ? "games.quickDraw.online.leave" : "shell.stop");
+  const stop = () => {
+    setSheet(null);
+    void confirmAction({
+      title: g.t(online ? "games.quickDraw.online.leaveConfirm" : "shell.stopConfirm"),
+      confirmLabel: stopLabel,
+      cancelLabel: g.t("shell.resume"),
+    }).then((yes) => {
+      if (yes) onStop();
+    });
+  };
+  const back = () => {
+    if (!over) stop();
+    else if (onBack) onBack();
+    else if (router.canGoBack()) router.back();
+    else router.replace("/(tabs)/games");
+  };
+  const systemBack = useRef(back);
+  systemBack.current = sheet ? () => setSheet(null) : back;
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== "android") return;
+      const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+        systemBack.current();
+        return true;
+      });
+      return () => subscription.remove();
+    }, []),
+  );
+
   const header = (
     <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-      <IconButton icon="back" accessibilityLabel={i18n.t("common.back")} onPress={() => (router.canGoBack() ? router.back() : router.replace("/(tabs)/games"))} />
+      <IconButton icon="back" accessibilityLabel={i18n.t("common.back")} onPress={back} />
       <View style={styles.title}>
         <Text variant="h3" numberOfLines={2} accessibilityRole="header">
           {g.t(`games.${gameId}.name`)}
@@ -89,16 +128,23 @@ export function GameShell({ gameId, status, currentPlayerId, secondPlayerId, hel
     </View>
   );
 
-  const body = scroll ? (
-    <ScrollView contentContainerStyle={[styles.content, { paddingBottom: (footer ? 16 : insets.bottom + 24) + (fab === "bottom" ? 72 : 0) }]} keyboardShouldPersistTaps="handled">
+  // One container whether it scrolls or not: swapping it would remount the game (and wipe a drawing) mid-round.
+  const body = bleed ? (
+    <View style={styles.flex}>{children}</View>
+  ) : (
+    <ScrollView
+      scrollEnabled={scroll}
+      contentContainerStyle={[styles.content, { paddingBottom: (footer ? 16 : insets.bottom + 24) + (fab === "bottom" ? 72 : 0) }]}
+      keyboardShouldPersistTaps="handled"
+    >
       {children}
     </ScrollView>
-  ) : (
-    <View style={[styles.flex, !bleed && styles.content]}>{children}</View>
   );
 
   return (
     <View style={[styles.screen, { backgroundColor: theme.bg }]}>
+      {/* A swipe from the edge is a card, a stroke or a finger on the play area before it is a way out. */}
+      <Stack.Screen options={{ gestureEnabled: over && !bleed && !onBack }} />
       {header}
       {currentPlayer ? (
         <Animated.View
@@ -131,7 +177,7 @@ export function GameShell({ gameId, status, currentPlayerId, secondPlayerId, hel
         </Animated.View>
       ) : null}
       {body}
-      {footer ? <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>{footer}</View> : null}
+      {footer ? <Footer step={step}>{footer}</Footer> : null}
       {fab === "none" ? null : (
         <DrinkFab style={fab === "top" ? [styles.fabTop, { top: insets.top + 64 }] : [styles.fabBottom, { bottom: (footer ? 96 : 24) + insets.bottom + (ui.big ? 24 : 0) }]} />
       )}
@@ -153,11 +199,30 @@ export function GameShell({ gameId, status, currentPlayerId, secondPlayerId, hel
         playerNote={playerNote}
         onRemovePlayer={onRemovePlayer}
         onAddPlayer={onAddPlayer}
-        onStop={() => {
-          setSheet(null);
-          onStop();
-        }}
+        stopLabel={stopLabel}
+        onStop={over ? undefined : stop}
       />
+    </View>
+  );
+}
+
+const FOOTER_GUARD_MS = 450;
+
+/**
+ * The main button changes role in place (pass, then next round). A second tap, or one that lands as the
+ * phone changes the step by itself, would act on something nobody has read yet: it goes nowhere.
+ */
+function Footer({ step, children }: { step?: string | number; children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  const [locked, setLocked] = useState(true);
+  useLayoutEffect(() => {
+    setLocked(true);
+    const timer = setTimeout(() => setLocked(false), FOOTER_GUARD_MS);
+    return () => clearTimeout(timer);
+  }, [step]);
+  return (
+    <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]} pointerEvents={locked ? "none" : "auto"}>
+      {children}
     </View>
   );
 }
@@ -171,6 +236,7 @@ function PlayersSheet({
   playerNote,
   onRemovePlayer,
   onAddPlayer,
+  stopLabel,
   onStop,
 }: {
   visible: boolean;
@@ -181,7 +247,8 @@ function PlayersSheet({
   playerNote?: (id: string) => string;
   onRemovePlayer?: (id: string) => void;
   onAddPlayer?: (player: TablePlayer) => void;
-  onStop: () => void;
+  stopLabel: string;
+  onStop?: () => void;
 }) {
   const theme = useTheme();
   const g = useGameT();
@@ -201,7 +268,7 @@ function PlayersSheet({
   };
 
   return (
-    <Sheet visible={visible} title={g.t("shell.players")} onClose={onClose} footer={<Button label={g.t("shell.stop")} variant="secondary" height={ui.secondary} onPress={onStop} />}>
+    <Sheet visible={visible} title={g.t("shell.players")} onClose={onClose} footer={onStop ? <Button label={stopLabel} variant="secondary" height={ui.secondary} onPress={onStop} /> : undefined}>
       {playing.map((player, index) => (
         <Row
           key={player.id}
@@ -266,7 +333,7 @@ const styles = StyleSheet.create({
   pairRow: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12 },
   pairPlayer: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8 },
   pairName: { flex: 1, minWidth: 0 },
-  content: { width: "100%", maxWidth: 980, alignSelf: "center", paddingHorizontal: space.screenX, paddingTop: 8, gap: space.sectionGap },
+  content: { flexGrow: 1, width: "100%", maxWidth: 980, alignSelf: "center", paddingHorizontal: space.screenX, paddingTop: 8, gap: space.sectionGap },
   footer: { width: "100%", maxWidth: 980, alignSelf: "center", paddingHorizontal: space.screenX, paddingTop: 10, gap: 10 },
   fabBottom: { position: "absolute", right: 16 },
   fabTop: { position: "absolute", right: 16 },

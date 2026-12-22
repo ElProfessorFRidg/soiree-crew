@@ -214,6 +214,57 @@ describe("offline replay protection (AC-12)", () => {
     expect((await trustOf(d5.drink.id)).envelope_trust).toBe("stale");
   });
 
+  it("applies an event whole or not at all, so a retry after a failure is accepted and not taken for a replay", async () => {
+    let broken = true;
+    const flaky: Db = {
+      ...db,
+      transaction: (work) =>
+        db.transaction((tx) =>
+          work({
+            ...tx,
+            query: <T>(sql: string, params?: readonly unknown[]): Promise<T[]> => (broken && sql.includes("insert into drinks") ? Promise.reject(new Error("connection lost")) : tx.query<T>(sql, params)),
+          }),
+        ),
+    };
+    await app.close();
+    app = await buildApp({ db: flaky, sealer: new Sealer(randomBytes(32).toString("base64")), live: new LiveHub(), now: () => clock, publicUrl: "https://crew.test", hashSecret: "s" });
+    const jade = await account("jade");
+    const [{ nonce }] = (await nonces(jade)) as [{ nonce: string }];
+    const key = randomUUID();
+    const mutation = { kind: "drink.add", drink: drink(randomUUID()) };
+    const envelope = { installId: "install-jade-1", bootId: "boot-1", prevHash: "", seq: 1, ageMs: 0, hash: eventHash("", key, mutation), nonce };
+
+    const failed = await app.inject({ method: "POST", url: "/v1/mutations", headers: jade, payload: { mutations: [{ key, mutation, envelope }] } });
+    expect(failed.statusCode).toBe(500);
+    for (const table of ["mutation_log", "install_chains", "drinks"]) expect(await db.query(`select 1 from ${table}`)).toHaveLength(0);
+
+    broken = false;
+    expect(await sendWith(jade, key, mutation, envelope)).toMatchObject({ status: "accepted" });
+    expect((await trustOf(mutation.drink.id)).envelope_trust).toBe("ok");
+  });
+
+  it("gives the same answer to an event sent twice at once", async () => {
+    const jade = await account("jade");
+    const key = randomUUID();
+    const mutation = { kind: "drink.add", drink: drink(randomUUID()) };
+    const answers = await Promise.all([send(jade, key, mutation), send(jade, key, mutation), send(jade, key, mutation)]);
+    expect(answers.map((a) => a.status)).toEqual(["accepted", "accepted", "accepted"]);
+    expect(await db.query("select 1 from mutation_log")).toHaveLength(1);
+  });
+
+  it("moves the chain on when the content is refused, so the next event is no gap", async () => {
+    const jade = await account("jade");
+    const book = await nonces(jade);
+    const base = { installId: "install-jade-1", bootId: "boot-1", ageMs: 0 };
+    const [k1, k2] = [randomUUID(), randomUUID()];
+    const future = { kind: "drink.add", drink: { ...drink(randomUUID()), consumedAt: clock + 3_600_000 } };
+    const h1 = eventHash("", k1, future);
+    expect(await sendWith(jade, k1, future, { ...base, seq: 1, prevHash: "", hash: h1, nonce: book[0]!.nonce })).toMatchObject({ reason: "future_drink" });
+    const next = { kind: "drink.add", drink: drink(randomUUID()) };
+    expect(await sendWith(jade, k2, next, { ...base, seq: 2, prevHash: h1, hash: eventHash(h1, k2, next), nonce: book[1]!.nonce })).toMatchObject({ status: "accepted" });
+    expect((await trustOf(next.drink.id)).envelope_trust).toBe("ok");
+  });
+
   it("refuses another person's nonce or install", async () => {
     const jade = await account("jade");
     const malik = await account("malik");

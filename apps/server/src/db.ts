@@ -42,6 +42,10 @@ export async function connectPostgres(url: string): Promise<Db> {
   // bigint columns hold millisecond timestamps, well inside Number's safe range.
   pg.types.setTypeParser(20, (value: string) => Number(value));
   const pool = new pg.Pool({ connectionString: url, max: 10 });
+  // Without a listener, a connection the database drops (a restart, a failover) stops the whole process.
+  // The pool replaces it; a query in flight still fails on its own.
+  const connectionLost = (error: Error) => console.error(`Database connection lost: ${error.message}`);
+  pool.on("error", connectionLost);
 
   const wrap = (run: (sql: string, params?: readonly unknown[]) => Promise<{ rows: unknown[] }>): Db => ({
     async query<T>(sql: string, params?: readonly unknown[]) {
@@ -59,6 +63,8 @@ export async function connectPostgres(url: string): Promise<Db> {
     },
     async transaction<T>(work: (tx: Db) => Promise<T>) {
       const client = await databaseCall(() => pool.connect());
+      // The pool only listens to idle connections, not to one that is lent out.
+      client.on("error", connectionLost);
       try {
         await client.query("begin");
         const result = await work(wrap((sql, params) => client.query(sql, params as unknown[])));
@@ -68,6 +74,7 @@ export async function connectPostgres(url: string): Promise<Db> {
         await client.query("rollback").catch(() => undefined);
         throw classifyDatabaseFailure(error);
       } finally {
+        client.off("error", connectionLost);
         client.release();
       }
     },
@@ -84,15 +91,13 @@ export async function connectPglite(dataDir?: string): Promise<Db> {
       for (const key of Object.keys(row)) if (typeof row[key] === "bigint") row[key] = Number(row[key]);
       return row;
     });
-  let inTransaction = false;
-  const db: Db = {
+  return {
     async query<T>(sql: string, params?: readonly unknown[]) {
       const result = await databaseCall(() => pglite.query<Record<string, unknown>>(sql, params as unknown[]));
       return normalise(result.rows) as T[];
     },
     async transaction<T>(work: (tx: Db) => Promise<T>) {
-      if (inTransaction) return work(db);
-      inTransaction = true;
+      // PGlite runs one transaction at a time and makes the others wait.
       try {
         return await pglite.transaction(async (tx) => {
           const scoped: Db = {
@@ -107,11 +112,8 @@ export async function connectPglite(dataDir?: string): Promise<Db> {
         });
       } catch (error) {
         throw classifyDatabaseFailure(error);
-      } finally {
-        inTransaction = false;
       }
     },
     close: () => pglite.close(),
   };
-  return db;
 }

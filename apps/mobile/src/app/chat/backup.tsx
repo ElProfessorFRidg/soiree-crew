@@ -35,7 +35,9 @@ export default function ChatBackupScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      void hasRecoveryKey().then(setHasKey);
+      void hasRecoveryKey()
+        .then(setHasKey)
+        .catch(() => undefined);
       void fetchFriends()
         .then((f) => setFriends(f.friends))
         .catch(() => undefined);
@@ -121,7 +123,7 @@ export default function ChatBackupScreen() {
         <Text variant="small">{i18n.t("chat.withoutKeyBody")}</Text>
       </Panel>
 
-      <Field label={i18n.t("chat.restoreLabel")} value={typed} onChangeText={setTyped} autoCapitalize="characters" autoCorrect={false} placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" hint={i18n.t("chat.restoreHint")} />
+      <Field label={i18n.t("chat.restoreLabel")} value={typed} onChangeText={setTyped} autoCapitalize="characters" autoCorrect={false} placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" />
       <Button
         label={i18n.t("chat.restore")}
         variant="secondary"
@@ -137,6 +139,7 @@ export default function ChatBackupScreen() {
                 setHasKey(true);
               }
             })
+            .catch((error: unknown) => showToast({ tone: "danger", message: failureMessage(error, i18n) }))
             .finally(() => setBusy(false));
         }}
       />

@@ -456,7 +456,6 @@ export const it: Messages = {
     minutes: "min",
     quietSooner: "Prima",
     quietLater: "Più tardi",
-    quietHint: "Una batteria scarica è segnalata a parte: un telefono spento non è una scomparsa.",
   },
   nightAlerts: {
     dangerTitle: "{name}: stima sopra {value}",
@@ -861,7 +860,6 @@ export const it: Messages = {
     currency: "Valuta",
     currencyInvalid: "3 lettere, come EUR.",
     rate: "Cambio: 1 {from} in {to}",
-    rateHint: "Il cambio a cui hai pagato. I saldi restano in {to}.",
     rateInvalid: "Cambio non valido.",
     inPool: "Conta come {amount} nella cassa comune.",
     tiedParty: "Serata o viaggio",
@@ -2124,7 +2122,6 @@ export const it: Messages = {
     withoutKey: "Senza questa chiave",
     withoutKeyBody: "La tua cronologia non tornerà su un telefono nuovo.",
     restoreLabel: "Chiave di recupero",
-    restoreHint: "Su un telefono nuovo, scrivi la chiave annotata per ritrovare la cronologia.",
     restore: "Ripristina la cronologia",
     restore_ok: "Cronologia ripristinata.",
     restore_badKey: "Questa chiave non apre il backup. Controlla ogni carattere.",

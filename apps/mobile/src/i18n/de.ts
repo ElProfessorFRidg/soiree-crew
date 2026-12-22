@@ -455,7 +455,6 @@ export const de: Messages = {
     minutes: "Min.",
     quietSooner: "Früher",
     quietLater: "Später",
-    quietHint: "Ein schwacher Akku wird extra angezeigt: Ein leeres Handy ist kein Vermisstenfall.",
   },
   nightAlerts: {
     dangerTitle: "{name}: Schätzung über {value}",
@@ -860,7 +859,6 @@ export const de: Messages = {
     currency: "Währung",
     currencyInvalid: "3 Buchstaben, etwa EUR.",
     rate: "Kurs: 1 {from} in {to}",
-    rateHint: "Der Kurs, zu dem du gezahlt hast. Die Salden bleiben in {to}.",
     rateInvalid: "Ungültiger Kurs.",
     inPool: "Zählt als {amount} in der Kasse.",
     tiedParty: "Party oder Reise",
@@ -2123,7 +2121,6 @@ export const de: Messages = {
     withoutKey: "Ohne diesen Schlüssel",
     withoutKeyBody: "Dein Verlauf kommt auf einem neuen Handy nicht zurück.",
     restoreLabel: "Wiederherstellungsschlüssel",
-    restoreHint: "Gib auf einem neuen Handy den notierten Schlüssel ein, um deinen Verlauf zurückzubekommen.",
     restore: "Verlauf wiederherstellen",
     restore_ok: "Verlauf wiederhergestellt.",
     restore_badKey: "Dieser Schlüssel öffnet das Backup nicht. Prüf jedes Zeichen.",

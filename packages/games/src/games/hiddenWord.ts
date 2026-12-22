@@ -164,6 +164,18 @@ function finishRound(state: HiddenWordState, winner: HiddenWordOutcome["winner"]
   return { ...state, phase: "roundEnd", outcome: { winner }, ledger: addPenalties(state.ledger, lines), lastPenalties: lines };
 }
 
+/** Seat of the next player with a card to look at, from `seat` on. Someone who joined during the reveal has none. */
+function nextToLook(state: HiddenWordState, seat: number): number {
+  let next = seat;
+  while (next < state.players.length && state.eliminated.includes((state.players[next] as Player).id)) next += 1;
+  return next;
+}
+
+function passPhone(state: HiddenWordState, seat: number): HiddenWordState {
+  const revealIndex = nextToLook(state, seat);
+  return { ...state, revealIndex, peeking: false, seen: false, phase: revealIndex >= state.players.length ? "discuss" : "reveal" };
+}
+
 /** New word, new roles, the phone goes round again. */
 function redeal(state: HiddenWordState, content: WordPairContent | null, rng: Random, nextRoundNumber: boolean): HiddenWordState {
   const drawn = drawPair(state, content, rng);
@@ -196,9 +208,7 @@ export function hiddenWordReducer(state: HiddenWordState, action: HiddenWordActi
     case "pass": {
       // Nobody passes a card they have not looked at.
       if (state.phase !== "reveal" || !state.seen) return state;
-      const revealIndex = state.revealIndex + 1;
-      if (revealIndex >= state.players.length) return { ...state, phase: "discuss", peeking: false, seen: false, revealIndex };
-      return { ...state, revealIndex, peeking: false, seen: false };
+      return passPhone(state, state.revealIndex + 1);
     }
     case "startVote":
       return state.phase === "discuss" ? { ...state, phase: "vote" } : state;
@@ -235,19 +245,19 @@ export function hiddenWordReducer(state: HiddenWordState, action: HiddenWordActi
       const index = state.players.findIndex((p) => p.id === action.playerId);
       if (index < 0) return state;
       const players = state.players.filter((p) => p.id !== action.playerId);
-      const { [action.playerId]: _role, ...roles } = state.roles;
-      const base = { ...state, players, roles, eliminated: state.eliminated.filter((id) => id !== action.playerId) };
+      // Their role stays known: the result of this round still names them.
+      const base = { ...state, players, eliminated: state.eliminated.filter((id) => id !== action.playerId) };
       if (players.length < HIDDEN_WORD_MIN_PLAYERS[state.mode]) return { ...base, phase: "end", endReason: "notEnoughPlayers" };
       if (state.phase === "roundEnd") return base;
-      const hiddenLeft = state.roles[action.playerId] !== "crew";
+      // A mole already voted out was revealed: their leaving changes nothing.
+      const hiddenLeft = state.roles[action.playerId] !== "crew" && !state.eliminated.includes(action.playerId);
       const noContest = state.mode === "doubleAgent" && countRole(base, "agent") >= countRole(base, "crew");
       // Someone with a hidden role left, or the vote can no longer be fair: the round is dealt again, nobody pays.
       if (hiddenLeft || noContest) return redeal(base, content, rng, false);
       if (state.phase === "reveal") {
-        const revealIndex = index < state.revealIndex ? state.revealIndex - 1 : state.revealIndex;
-        const leftMidPeek = index === state.revealIndex;
-        if (revealIndex >= players.length) return { ...base, revealIndex, phase: "discuss", peeking: false, seen: false };
-        return { ...base, revealIndex, peeking: leftMidPeek ? false : state.peeking, seen: leftMidPeek ? false : state.seen };
+        // The one holding the phone left: it goes to the next player, card face down.
+        if (index === state.revealIndex) return passPhone(base, state.revealIndex);
+        return { ...base, revealIndex: index < state.revealIndex ? state.revealIndex - 1 : state.revealIndex };
       }
       return base;
     }
@@ -270,6 +280,11 @@ export function hiddenWordReducer(state: HiddenWordState, action: HiddenWordActi
 /** The player holding the phone during the reveal. */
 export function revealPlayer(state: HiddenWordState): Player | undefined {
   return state.players[state.revealIndex];
+}
+
+/** Nobody has a card to look at after the player holding the phone. */
+export function isLastReveal(state: HiddenWordState): boolean {
+  return nextToLook(state, state.revealIndex + 1) >= state.players.length;
 }
 
 export function alivePlayers(state: HiddenWordState): Player[] {

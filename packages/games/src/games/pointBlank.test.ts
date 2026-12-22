@@ -86,4 +86,10 @@ describe("Point Blank", () => {
     expect(state.phase).toBe("end");
     expect(state.endReason).toBe("completed");
   });
+
+  it("does not skip a reader when the current one leaves on the result", () => {
+    let state = act(start(), { type: "next" }, { type: "startRecording" }, { type: "done" });
+    state = act(state, { type: "removePlayer", playerId: "p1" }, { type: "next" });
+    expect(state.readerId).toBe("p2");
+  });
 });

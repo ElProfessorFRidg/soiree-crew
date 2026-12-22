@@ -2,7 +2,7 @@ import { AppState, Platform } from "react-native";
 import { lastDrink, logDrink } from "@/drinks/actions";
 import { defaultPreset, presetFromEntry } from "@/drinks/presets";
 import { useCrewData } from "@/server/crewData";
-import { buildWater, useAppStore } from "@/state/store";
+import { buildWater, useAppStore, whenHydrated } from "@/state/store";
 import { submit } from "@/sync/engine";
 import { refreshWidget } from "./handler";
 import { takeQueue } from "./queue";
@@ -12,8 +12,8 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 /** QOL-25: what was tapped on the widget becomes real drinks and water, at the time of each tap. */
 export async function drainWidgetQueue(): Promise<void> {
   if (Platform.OS !== "android") return;
-  // Never before the app's own state is loaded: hydration would overwrite what is added here.
-  if (!useAppStore.persist.hasHydrated()) await new Promise<void>((resolve) => useAppStore.persist.onFinishHydration(() => resolve()));
+  // "Same again" repeats the last drink, so the app's own state comes first.
+  await whenHydrated();
   const taps = await takeQueue();
   for (const tap of taps) {
     if (tap.kind === "water") submit({ kind: "water.add", water: buildWater(tap.at) });

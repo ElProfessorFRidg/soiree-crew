@@ -152,6 +152,47 @@ describe("crew and venue stats (N-12, N-14, JOY-06, JOY-08, RANK-05)", () => {
     expect(again.moments[1]).toMatchObject({ kind: "firstConquest", venueName: "Le Zinc", userId: jade.id });
     expect(again.streak.freezeAvailable).toBe(true);
   });
+
+  it("counts only this season's reigns on the board", async () => {
+    const { users, crewId } = await crewWithParty("jade", "malik");
+    const [jade, malik] = users as [User, User];
+    const venueId = randomUUID();
+    await app.inject({ method: "POST", url: `/v1/crews/${crewId}/venues`, headers: jade.auth, payload: { id: venueId, name: "Le Zinc", kind: "bar", lat: 48.85, lng: 2.35 } });
+    for (const [u, season] of [
+      [jade, "2026-10"],
+      [malik, "2026-11"],
+    ] as const) {
+      await db.query("insert into reigns (id, venue_id, user_id, season, started_at) values ($1, $2, $3, $4, $5)", [randomUUID(), venueId, u.id, season, clock]);
+    }
+    const stats = (await app.inject({ method: "GET", url: `/v1/crews/${crewId}/stats`, headers: jade.auth })).json() as { boards: { userId: string; venuesRuled: number }[] };
+    expect([jade, malik].map((u) => stats.boards.find((b) => b.userId === u.id)?.venuesRuled)).toEqual([0, 1]);
+  });
+
+  it("counts at a venue what was drunk there, not in the days before the next check-in", async () => {
+    const { users, crewId } = await crewWithParty("jade", "malik");
+    const [jade, malik] = users as [User, User];
+    const venueId = randomUUID();
+    await app.inject({ method: "POST", url: `/v1/crews/${crewId}/venues`, headers: jade.auth, payload: { id: venueId, name: "Le Zinc", kind: "bar", lat: 48.85, lng: 2.35 } });
+    await app.inject({ method: "PUT", url: `/v1/venues/${venueId}/prices`, headers: jade.auth, payload: { kind: "pint", amount: 700, currency: "EUR" } });
+    const hour = 3_600_000;
+    const arrived = clock - 5 * 24 * hour;
+    // Jade never checked out: her next check-in, five days later, ended this one. Malik drank nothing.
+    for (const [u, endedAt] of [
+      [jade, clock],
+      [malik, arrived + hour],
+    ] as const) {
+      await db.query(
+        `insert into check_ins (id, user_id, venue_id, at, ended_at, last_proof_at, verdict, risk, signals, config_version, fix_hash, created_at)
+         values ($1, $2, $3, $4, $5, $4, 'accepted', 0, '[]', 1, 'h', $4)`,
+        [randomUUID(), u.id, venueId, arrived, endedAt],
+      );
+    }
+    for (const at of [arrived + hour, arrived + 2 * hour, arrived + 48 * hour, arrived + 72 * hour]) {
+      await db.query("insert into drinks (id, user_id, kind, preset_id, sealed, consumed_at, logged_at, updated_at) values ($1, $2, 'pint', 'm-pint', '', $3, $3, $3)", [randomUUID(), jade.id, at]);
+    }
+    const venue = (await app.inject({ method: "GET", url: `/v1/venues/${venueId}/stats`, headers: jade.auth })).json();
+    expect(venue).toMatchObject({ visits: 2, people: 2, averageDrinks: 1, averageSpend: { amount: 700, currency: "EUR" } });
+  });
 });
 
 describe("shopping list (N-32)", () => {
