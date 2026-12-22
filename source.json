@@ -2733,6 +2733,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51196668081.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• Count drinks and water per evening, and stop shaming people who do not log water",
+      "date": "2026-12-22T23:28:22Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51191074045.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Make the clock follow the app's theme on iPhone\n• Point the update's changelog entry at the branch's own commit",
@@ -2932,20 +2941,17 @@
       "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.72-preview.47%2Bbuild.394/soiree-crew-unsigned.ipa",
       "appID": "app.soireecrew.mobile.preview",
       "notify": false
-    },
-    {
-      "identifier": "preview-0.2.70-388",
-      "title": "Soirée Crew Preview 0.2.70 (388)",
-      "caption": "• Give quiet hours steppers full width",
-      "date": "2026-11-26T20:41:35Z",
-      "tintColor": "F4B33D",
-      "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.70-preview.46%2Bbuild.388/iphone/banner.png",
-      "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.70-preview.46%2Bbuild.388/soiree-crew-unsigned.ipa",
-      "appID": "app.soireecrew.mobile.preview",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-iphone-51196668081.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-22T23:28:22Z",
+      "notes": "• Count drinks and water per evening, and stop shaming people who do not log water"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-iphone-51191074045.1",
       "channel": "preview",

@@ -5839,6 +5839,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51196668081.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• Count drinks and water per evening, and stop shaming people who do not log water",
+      "date": "2026-12-22T23:28:33Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51191074045.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Make the clock follow the app's theme on iPhone\n• Point the update's changelog entry at the branch's own commit",
@@ -6040,20 +6049,17 @@
       "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.70-preview.46%2Bbuild.388/soiree-crew-ipad-unsigned.ipa",
       "appID": "app.soireecrew.mobile.preview",
       "notify": false
-    },
-    {
-      "identifier": "preview-0.2.69-387",
-      "title": "Soirée Crew Preview 0.2.69 (387)",
-      "caption": "• CI: explain a refused release target, remove the probe, correct the notes\n• CI: anchor PR preview releases to the pull request head commit; temporary release-permission probe\n• CI: drop ccache (measured: Xcode makes no cacheable compiler call), keep restore-only PR caches; document the findings\n• Anchor version reservation tags to published main\n• CI: review fixes (helper archive layout guard, prune buffer and legacy keys, image filter covers i18n) and rewritten cache docs\n• CI: HTTPS helper for ccache, server-side read/write split, live release test hooks, image checks on real builders\n• Validate compiler caching, bound cache retention and recover releases safely\n• CI: optional shared compile cache on the VPS (off until configured), docs\n• Server image: copy the manifests one by one so code changes keep the install layer\n• Server image: install from manifests only, so code changes skip the install layer\n• Server image: prefer the shared store, fall back to the network\n• Server image: install over the fetched store without a TTY prompt\n• Server image: do not fail pnpm fetch on ignored build scripts\n• CI: restore-only PR caches, retry GitHub release calls, shared pnpm cache in the server image",
-      "date": "2026-11-26T20:24:08Z",
-      "tintColor": "F4B33D",
-      "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.69-preview.44%2Bbuild.387/ipad/banner.png",
-      "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.69-preview.44%2Bbuild.387/soiree-crew-ipad-unsigned.ipa",
-      "appID": "app.soireecrew.mobile.preview",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-ipad-51196668081.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-22T23:28:33Z",
+      "notes": "• Count drinks and water per evening, and stop shaming people who do not log water"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-ipad-51191074045.1",
       "channel": "preview",
