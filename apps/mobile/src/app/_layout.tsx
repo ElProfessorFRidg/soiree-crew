@@ -14,7 +14,7 @@ import { HeroOverlay } from "@/motion/hero";
 import { AT_LAUNCH_MS, checkAndAnnounce, installLatest, ON_RETURN_MS } from "@/system/updates";
 import { showToast } from "@/ui/Toast";
 import * as SplashScreen from "expo-splash-screen";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AppState as RNAppState, Platform, Settings } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import {
@@ -33,7 +33,7 @@ import { useDriverReminder } from "@/party/driverReminder";
 import { SosAlertNotice } from "@/party/SosAlertNotice";
 import { flush } from "@/sync/engine";
 import { followPhoneHourCycle, isOnboarded, useAppStore } from "@/state/store";
-import { ThemeProvider } from "@/theme";
+import { ThemeProvider, useTheme } from "@/theme";
 import { useEco, watchBattery } from "@/power/eco";
 import { logWater } from "@/drinks/actions";
 import {
@@ -104,6 +104,26 @@ const NAVIGATION_THEME = {
     text: themes.dark.text,
   },
 };
+
+/**
+ * Each native screen has a status bar style of its own, and "auto" follows the phone's appearance:
+ * the clock came out black on the dark theme of a phone in light mode. It follows the app's theme.
+ */
+function RootStack({ reduceMotion, children }: { reduceMotion: boolean; children: ReactNode }) {
+  const theme = useTheme();
+  return (
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        statusBarStyle: theme.name === "light" ? "dark" : "light",
+        contentStyle: { backgroundColor: themes.dark.bg },
+        animation: reduceMotion ? "fade" : "slide_from_right",
+      }}
+    >
+      {children}
+    </Stack>
+  );
+}
 
 // The native window behind every screen: white by default on iOS, visible in screen transitions.
 void SystemUI.setBackgroundColorAsync(themes.dark.bg).catch(() => undefined);
@@ -300,13 +320,7 @@ export default function RootLayout() {
           <NavigationThemeProvider value={NAVIGATION_THEME}>
             <I18nProvider language={language}>
               <SyncFeedback />
-              <Stack
-                screenOptions={{
-                  headerShown: false,
-                  contentStyle: { backgroundColor: themes.dark.bg },
-                  animation: reduceMotion ? "fade" : "slide_from_right",
-                }}
-              >
+              <RootStack reduceMotion={reduceMotion}>
                 <Stack.Screen name="(tabs)" />
                 <Stack.Screen
                   name="onboarding"
@@ -348,6 +362,7 @@ export default function RootLayout() {
                     presentation: "fullScreenModal",
                     animation: reduceMotion ? "none" : "fade",
                     gestureEnabled: false,
+                    statusBarStyle: "light",
                     contentStyle: { backgroundColor: "#7A0010" },
                   }}
                 />
@@ -400,7 +415,7 @@ export default function RootLayout() {
                     animation: "fade",
                   }}
                 />
-              </Stack>
+              </RootStack>
               <ConfirmDialogHost />
               <CompatibilityToastHost />
               <SosAlertNotice />
