@@ -190,14 +190,16 @@ export function gribouilleRoutes(app: FastifyInstance, ctx: Context): void {
     return reply.status(201).send(viewGribouille(room, user.id, ctx.now()));
   });
 
-  /** Lobbies of the crews I am in, so a friend's game is one tap away. */
+  /** Lobbies of the crews I am in, so a friend's game is one tap away, and the room I still have a seat in. */
   app.get("/v1/gribouille/open", async (request) => {
     const user = requireUser(request);
     const mine = await ctx.db.query<{ crew_id: string }>("select crew_id from crew_members where user_id = $1", [user.id]);
     const crews = new Set(mine.map((m) => m.crew_id));
-    const open = [...rooms.values()].filter((room) => room.phase === "lobby" && room.crewId && crews.has(room.crewId) && room.players.length < GRIBOUILLE_MAX_PLAYERS);
+    const seated = (room: GribouilleRoom) => room.phase !== "end" && room.players.some((p) => p.id === user.id && !p.left);
+    const joinable = (room: GribouilleRoom) => room.phase === "lobby" && room.crewId !== null && crews.has(room.crewId) && room.players.length < GRIBOUILLE_MAX_PLAYERS;
+    const open = [...rooms.values()].filter((room) => seated(room) || joinable(room)).sort((a, b) => Number(seated(b)) - Number(seated(a)));
     return {
-      rooms: open.map((room) => ({ id: room.id, code: room.code, crewId: room.crewId, language: room.language, level: room.level, host: room.players.find((p) => p.id === room.hostId)?.name ?? "", players: room.players.length })),
+      rooms: open.map((room) => ({ id: room.id, code: room.code, crewId: room.crewId, language: room.language, level: room.level, host: room.players.find((p) => p.id === room.hostId)?.name ?? "", players: room.players.length, mine: seated(room) })),
     };
   });
 

@@ -162,6 +162,17 @@ describe("Gribouille rooms", () => {
     expect((await call(eve, "POST", "/v1/gribouille", { crewId, language: "fr" })).statusCode).toBe(404);
   });
 
+  it("lists the running room I have a seat in, so a restarted app finds its way back", async () => {
+    const { users, id } = await table(["ann", "bob", "cat"]);
+    const outsider = await account("dan");
+    await call(users[0]!, "POST", `/v1/gribouille/${id}/start`);
+    const rooms = async (user: User) => ((await call(user, "GET", "/v1/gribouille/open")).json() as { rooms: { id: string; mine: boolean }[] }).rooms.map((r) => ({ id: r.id, mine: r.mine }));
+    expect(await rooms(users[1]!)).toEqual([{ id, mine: true }]);
+    expect(await rooms(outsider)).toEqual([]);
+    await call(users[1]!, "POST", `/v1/gribouille/${id}/leave`);
+    expect(await rooms(users[1]!)).toEqual([]);
+  });
+
   it("hides filtered guesses from the feed", async () => {
     const { users, id } = await table(["ann", "bob", "cat"]);
     await call(users[0]!, "POST", `/v1/gribouille/${id}/start`);

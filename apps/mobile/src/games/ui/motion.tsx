@@ -128,12 +128,15 @@ export function useShake(strength: number, enabled: boolean) {
   const phase = useSharedValue(0);
   const loop = useEcoLoop(false);
   const amount = useSharedValue(0);
+  const on = enabled && !reduceMotion && strength > 0;
   useEffect(() => {
-    const on = enabled && !reduceMotion && strength > 0;
     amount.value = withTiming(on ? strength : 0, { duration: duration.toggle });
+  }, [on, strength, amount]);
+  useEffect(() => {
+    // Apart from the strength: starting the loop again at every change of strength would make it stutter.
     if (on) phase.value = withRepeat(withTiming(1, { duration: scaled(250) * loop.slow, easing: Easing.linear }), loop.count, false);
     else phase.value = 0;
-  }, [strength, enabled, reduceMotion, amount, phase, loop.count, loop.slow]);
+  }, [on, phase, loop.count, loop.slow]);
   return useAnimatedStyle(() => {
     const t = phase.value * Math.PI * 2;
     return {

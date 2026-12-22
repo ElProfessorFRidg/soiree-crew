@@ -3,7 +3,7 @@ import { StyleSheet, View, type GestureResponderEvent, type LayoutChangeEvent } 
 import Animated, { ZoomIn } from "react-native-reanimated";
 import Svg, { Polyline } from "react-native-svg";
 import { duration, palette, radius, scaled } from "@crew/design-tokens";
-import { crashReducer, createCrash, mathRandom, stakeAt, stillIn } from "@crew/games";
+import { CRASH_MAX_TILES, crashReducer, createCrash, mathRandom, stakeAt, stillIn } from "@crew/games";
 import { easings } from "@/motion/easing";
 import { haptic } from "@/motion/haptics";
 import { useTheme } from "@/theme";
@@ -59,6 +59,15 @@ export function CrashScreen({ session, content, onAgain }: GameScreenProps) {
   }, [state.phase]);
 
   const running = state.phase === "running";
+  const measureArea = () => area.current?.measureInWindow((x, y) => (areaOffset.current = { x, y }));
+  useEffect(() => {
+    // The table may have scrolled since the tiles were laid out, and touches are matched in window coordinates.
+    if (!running) return;
+    measureArea();
+    // Once more when the page has settled into the room the button left.
+    const settled = setTimeout(measureArea, 250);
+    return () => clearTimeout(settled);
+  }, [running]);
   useTicker(running, (delta) => dispatch({ type: "tick", deltaMs: delta }), 33);
   // The curve and any pending start countdown stop when the app leaves foreground.
   useOnBackground(() => {
@@ -89,15 +98,16 @@ export function CrashScreen({ session, content, onAgain }: GameScreenProps) {
     players: table.all,
     activeIds: ids(state.players),
     ledger: state.ledger,
+    step: state.phase,
     onRemovePlayer: (id: string) => dispatch({ type: "removePlayer", playerId: id }),
-    onAddPlayer: (p: Parameters<typeof table.add>[0]) => dispatch({ type: "addPlayer", player: table.add(p) }),
+    onAddPlayer: state.players.length < CRASH_MAX_TILES ? (p: Parameters<typeof table.add>[0]) => dispatch({ type: "addPlayer", player: table.add(p) }) : undefined,
     onStop: () => dispatch({ type: "stop" }),
   };
 
   if (state.phase === "end") {
     return (
-      <GameShell {...shellProps}>
-        <EndScreen gameId={session.gameId} players={table.all} ledger={state.ledger} endReason={state.endReason} startedAt={session.startedAt} record={topOf(state.bestExit, "records.crash")} onAgain={onAgain} />
+      <GameShell {...shellProps} over onAddPlayer={state.endReason === "notEnoughPlayers" ? shellProps.onAddPlayer : undefined}>
+        <EndScreen session={session} activeIds={shellProps.activeIds} players={table.all} ledger={state.ledger} endReason={state.endReason} record={topOf(state.bestExit, "records.crash")} onAgain={onAgain} />
       </GameShell>
     );
   }
@@ -193,7 +203,7 @@ export function CrashScreen({ session, content, onAgain }: GameScreenProps) {
       <View
         ref={area}
         style={styles.tiles}
-        onLayout={() => area.current?.measureInWindow((x, y) => (areaOffset.current = { x, y }))}
+        onLayout={measureArea}
         onStartShouldSetResponder={() => running}
         onResponderTerminationRequest={() => false}
         onResponderGrant={onTouches}
@@ -255,7 +265,8 @@ export function CrashScreen({ session, content, onAgain }: GameScreenProps) {
 }
 
 const styles = StyleSheet.create({
-  chart: { height: CHART_H + 30, borderRadius: radius.card + 2, overflow: "hidden" },
+  // Eight players leave the curve less room; the tiles never go under the edge of the screen.
+  chart: { flexGrow: 1, flexBasis: 120, minHeight: 120, maxHeight: CHART_H + 30, borderRadius: radius.card + 2, overflow: "hidden" },
   stake: { position: "absolute", left: 18, top: 14, flexDirection: "row", alignItems: "flex-end", gap: 8 },
   center: { alignItems: "center", justifyContent: "center" },
   tiles: { flexDirection: "row", flexWrap: "wrap", gap: 10, justifyContent: "space-between" },
