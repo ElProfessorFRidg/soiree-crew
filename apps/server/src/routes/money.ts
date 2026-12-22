@@ -18,15 +18,10 @@ const MAX_POOL_AMOUNT = 1_000_000_000;
 const RECEIPT_MAX_BYTES = 4 * 1024 * 1024;
 const RECEIPT_LINK_TTL_MS = 60 * 60_000;
 
-const receiptPath = (ctx: Context, id: string) => join(photoDir(ctx), `receipt-${id}.jpg`);
+export const receiptPath = (ctx: Context, id: string) => join(photoDir(ctx), `receipt-${id}.jpg`);
 /** Its own scope, so a party-photo link can never open a receipt and the other way round. */
 const receiptSignature = (ctx: Context, id: string, exp: number) => createHmac("sha256", ctx.hashSecret).update(`receipt:${id}:${exp}`).digest("base64url");
 
-/** N-19, O-07: receipt files of expenses a person created go when that data is erased. */
-export async function deleteReceiptFiles(ctx: Context, userId: string): Promise<void> {
-  const rows = await ctx.db.query<{ receipt_id: string }>("select receipt_id from expenses where created_by = $1 and receipt_id is not null", [userId]);
-  for (const r of rows) await unlink(receiptPath(ctx, r.receipt_id)).catch(() => undefined);
-}
 const splitSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("equal"), members: z.array(uuid).min(1) }),
   z.object({ kind: z.literal("shares"), shares: z.record(uuid, z.number().positive().max(1000)) }),
@@ -42,7 +37,8 @@ interface ExpenseRow {
   description: string;
   split: string;
   created_at: number;
-  created_by: string;
+  /** Null once the person who added it deleted their account (O-07). */
+  created_by: string | null;
   rate: string | null;
   pool_amount: number | null;
   party_id: string | null;
@@ -58,7 +54,7 @@ interface ExpenseRow {
  * the pool shows its members' payment details (N-19, red team AC-10).
  */
 async function poolForMember(ctx: Context, poolId: string, userId: string) {
-  const rows = await ctx.db.query<{ id: string; crew_id: string; party_id: string | null; name: string; currency: string; created_by: string }>(
+  const rows = await ctx.db.query<{ id: string; crew_id: string; party_id: string | null; name: string; currency: string; created_by: string | null }>(
     `select p.id, p.crew_id, p.party_id, p.name, p.currency, p.created_by from pools p
      join crew_members m on m.crew_id = p.crew_id and m.user_id = $2
      join pool_members pm on pm.pool_id = p.id and pm.user_id = $2
@@ -114,6 +110,8 @@ export function moneyRoutes(app: FastifyInstance, ctx: Context): void {
     const valid = await ctx.db.query<{ user_id: string }>("select user_id from crew_members where crew_id = $1 and user_id = any($2::uuid[])", [request.params.id, wanted]);
     // O-70: the member picker only offers crew members; anything else is refused, not dropped.
     if (valid.length !== wanted.length) throw new HttpError(400, "not_in_crew");
+    // A party's pool takes its rounds and its members, so it belongs to the party's own crew.
+    if (input.partyId && !(await ctx.db.query("select 1 from parties where id = $1 and crew_id = $2", [input.partyId, request.params.id])).length) throw new HttpError(400, "not_in_crew");
     const created = await ctx.db.transaction(async (tx) => {
       const inserted = await tx.query(
         "insert into pools (id, crew_id, party_id, name, currency, created_by, created_at) values ($1, $2, $3, $4, $5, $6, $7) on conflict (id) do nothing returning id",
@@ -122,7 +120,7 @@ export function moneyRoutes(app: FastifyInstance, ctx: Context): void {
       // An existing id is a replay of my own request (the id is the idempotency key) or a refusal:
       // members are only added by the call that created the pool.
       if (!inserted.length) {
-        const existing = await tx.query<{ crew_id: string; created_by: string }>("select crew_id, created_by from pools where id = $1", [input.id]);
+        const existing = await tx.query<{ crew_id: string; created_by: string | null }>("select crew_id, created_by from pools where id = $1", [input.id]);
         return existing[0]?.created_by === user.id && existing[0].crew_id === request.params.id;
       }
       for (const member of valid)
@@ -199,7 +197,7 @@ export function moneyRoutes(app: FastifyInstance, ctx: Context): void {
         description: e.description,
         split: JSON.parse(e.split),
         at: e.created_at,
-        createdBy: e.created_by,
+        ...(e.created_by ? { createdBy: e.created_by } : {}),
         party: e.party_id ? { id: e.party_id, name: e.party_name ?? "", kind: e.party_kind ?? "party" } : null,
         venue: e.venue_id ? { id: e.venue_id, name: e.venue_name ?? "" } : null,
         // Only pool members reach this route, so only they ever get a working link.
@@ -379,6 +377,10 @@ export function moneyRoutes(app: FastifyInstance, ctx: Context): void {
     return { ok: true };
   });
 
+  /** N-18: the open pool a party's rounds go to, always one of the party's own crew. */
+  const partyPool = async (partyId: string, crewId: string) =>
+    (await ctx.db.query<{ id: string; currency: string }>("select id, currency from pools where party_id = $1 and crew_id = $2 and closed_at is null limit 1", [partyId, crewId]))[0];
+
   /**
    * N-18: tonight's rounds, who is there, and the fair rotation computed here from the crew's whole
    * round history. The phone only shows it: it never sends a rotation back.
@@ -404,7 +406,7 @@ export function moneyRoutes(app: FastifyInstance, ctx: Context): void {
       present.map((p) => p.user_id),
     );
     // The round's expense lands in this pool, so its amount has to be in the pool's currency.
-    const pool = (await ctx.db.query<{ id: string; currency: string }>("select id, currency from pools where party_id = $1 and closed_at is null limit 1", [request.params.id]))[0];
+    const pool = await partyPool(request.params.id, party.crew_id);
     const confirmed = rounds.length
       ? await ctx.db.query<{ round_id: string; user_id: string }>("select round_id, user_id from round_replies where round_id = any($1::uuid[]) and reply = 'ok'", [
           rounds.map((r) => r.id),
@@ -500,7 +502,7 @@ export function moneyRoutes(app: FastifyInstance, ctx: Context): void {
     // Only people still out tonight: someone home safe does not get a drink added to their night.
     const present = new Set((await presentAt(ctx.db, request.params.id)).map((p) => p.user_id));
     if (!present.has(input.payerId) || memberIds.some((m) => !present.has(m))) throw new HttpError(400, "not_in_party");
-    const pool = (await ctx.db.query<{ id: string; currency: string }>("select id, currency from pools where party_id = $1 and closed_at is null limit 1", [request.params.id]))[0];
+    const pool = await partyPool(request.params.id, party.crew_id);
     if (input.amount > 0 && pool && pool.currency !== input.currency) throw new HttpError(400, "currency_mismatch");
     roundLogs.check(user.id);
 
@@ -556,7 +558,11 @@ export function moneyRoutes(app: FastifyInstance, ctx: Context): void {
           `insert into drinks (id, user_id, party_id, kind, preset_id, sealed, consumed_at, logged_at, updated_at, round_id) values ($1, $2, $3, $4, $5, $6, $7, $7, $7, $8)`,
           [newId(), memberId, request.params.id, input.drink.kind, input.drink.presetId, sealed, now, input.id],
         );
-        await tx.query("update party_members set last_activity_at = $3 where party_id = $1 and user_id = $2", [request.params.id, memberId, now]);
+        await tx.query("update party_members m set last_activity_at = $3 from parties p where p.id = m.party_id and p.ends_at >= $3 and m.party_id = $1 and m.user_id = $2", [
+          request.params.id,
+          memberId,
+          now,
+        ]);
       }
     });
     ctx.live.notify(going, { type: "party.changed", partyId: request.params.id });

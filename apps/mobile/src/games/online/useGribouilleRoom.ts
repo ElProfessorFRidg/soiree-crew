@@ -8,6 +8,10 @@ import { gribouille } from "@/server/gribouilleData";
 const POLL_MS = 2_000;
 const POLL_DRAWING_MS = 1_500;
 
+/** The turn is over or the strokes are not valid: sending them again changes nothing. */
+const isRefusal = (error: unknown) =>
+  error instanceof ApiError && error.failure.kind === "http" && error.failure.status >= 400 && error.failure.status < 500 && error.failure.status !== 429;
+
 export interface RoomLink {
   room: GribouilleView;
   /** The last request failed for lack of network: the screen says so and keeps trying. */
@@ -37,7 +41,7 @@ export function useGribouilleRoom(initial: GribouilleView, me: string): RoomLink
   const busy = useRef(false);
   const again = useRef(false);
   const alive = useRef(true);
-  const transport = useMemo(() => createRemoteTransport({ send: (events) => gribouille.strokes(id, events) }), [id]);
+  const transport = useMemo(() => createRemoteTransport({ send: (events) => gribouille.strokes(id, events), isRefusal }), [id]);
 
   const apply = useCallback(
     (view: GribouilleView) => {

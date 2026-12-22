@@ -5,7 +5,7 @@ import { assertCrewMember, HttpError, requireUser, type Context } from "../conte
 import { priceChange, spendPerVisit } from "../hours";
 import { anniversary, byMonth, byWeekday, calendarNights, crewStreak, milestoneMoments, milestones, nightsBetween, outings, type Moment } from "../stats";
 import { ownNights, personalClock, personalHabits, sharingPeople } from "../habits";
-import { crewTimeZone } from "../territory";
+import { crewTimeZone, currentSeason } from "../territory";
 import { GAME_WINNER_BADGE, gameWins } from "./games";
 import { lastChampions } from "./leaderboards";
 import { dayBoundaryOf, nightOf, offsetMinutes } from "../time";
@@ -193,8 +193,8 @@ export function statsRoutes(app: FastifyInstance, ctx: Context): void {
     const reigns = ids.length
       ? await ctx.db.query<{ user_id: string; n: number }>(
           `select r.user_id, count(*)::int as n from reigns r join venues v on v.id = r.venue_id and v.crew_id = $1
-           where r.ended_at is null and r.user_id = any($2::uuid[]) group by r.user_id`,
-          [crewId, ids],
+           where r.ended_at is null and r.season = $3 and r.user_id = any($2::uuid[]) group by r.user_id`,
+          [crewId, ids, currentSeason(now, timeZone)],
         )
       : [];
     // RANK-05, N-34: games won in the crew; RANK-04: champions of last week and last month.
@@ -478,8 +478,8 @@ export function statsRoutes(app: FastifyInstance, ctx: Context): void {
     const timeZone = await crewTimeZone(ctx.db, venue.crew_id);
     // QOL-02: nights as the person asking counts them.
     const boundary = await dayBoundaryOf(ctx.db, user.id);
-    const checkIns = await ctx.db.query<{ user_id: string; party_id: string | null; at: number; ended_at: number | null; last_proof_at: number }>(
-      "select user_id, party_id, at, ended_at, last_proof_at from check_ins where venue_id = $1 and verdict = 'accepted' and private = false",
+    const checkIns = await ctx.db.query<{ id: string; user_id: string; at: number }>(
+      "select id, user_id, at from check_ins where venue_id = $1 and verdict = 'accepted' and private = false",
       [request.params.id],
     );
     const nights = new Map<string, Set<string>>();
@@ -487,18 +487,18 @@ export function statsRoutes(app: FastifyInstance, ctx: Context): void {
       const night = nightOf(c.at, timeZone, boundary);
       nights.set(night, (nights.get(night) ?? new Set()).add(c.user_id));
     }
-    // Drinks logged while someone was checked in here, per person and night.
-    const perStay: number[] = [];
-    const stayKinds: string[][] = [];
-    for (const c of checkIns) {
-      const until = c.ended_at ?? c.last_proof_at;
-      const rows = await ctx.db.query<{ kind: string }>(
-        "select kind from drinks where user_id = $1 and deleted_at is null and consumed_at between $2 and $3",
-        [c.user_id, c.at, until],
-      );
-      perStay.push(rows.filter((r) => r.kind !== "soft").length);
-      stayKinds.push(rows.map((r) => r.kind));
-    }
+    // Drinks logged while someone was checked in here, per person and night. A check-in left open ends
+    // at the next one, maybe days later, so a stay is capped at 12 hours.
+    const stayDrinks = await ctx.db.query<{ check_in_id: string; kind: string }>(
+      `select c.id as check_in_id, d.kind from check_ins c
+       join drinks d on d.user_id = c.user_id and d.deleted_at is null and d.consumed_at between c.at and least(coalesce(c.ended_at, c.last_proof_at), c.at + 43200000)
+       where c.venue_id = $1 and c.verdict = 'accepted' and c.private = false`,
+      [request.params.id],
+    );
+    const stays = new Map<string, string[]>(checkIns.map((c) => [c.id, []]));
+    for (const d of stayDrinks) stays.get(d.check_in_id)?.push(d.kind);
+    const stayKinds = [...stays.values()];
+    const perStay = stayKinds.map((kinds) => kinds.filter((kind) => kind !== "soft").length);
     // N-12: average spend per visit, the drinks of each stay at the crew's prices here.
     const priceRows = await ctx.db.query<{ kind: string; amount: number; currency: string }>(
       "select kind, amount, currency from venue_prices where venue_id = $1 and at > $2",

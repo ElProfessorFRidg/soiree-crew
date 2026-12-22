@@ -1,5 +1,4 @@
-import { router } from "expo-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View, type GestureResponderEvent } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 import { duration, palette, space, scaled } from "@crew/design-tokens";
@@ -16,6 +15,7 @@ import { DrinkFab } from "../ui/DrinkFab";
 import { GameShell } from "../ui/GameShell";
 import { PenaltyList } from "../ui/PenaltyList";
 import { PlayerGrid } from "../ui/PlayerGrid";
+import { Sheet } from "../ui/Sheet";
 import { ids, useTable, type GameScreenProps } from "./common";
 
 const DISC = 86;
@@ -56,6 +56,9 @@ export function FingerPickScreen({ session, content }: GameScreenProps) {
   const [state, dispatch] = useEngine(() => createFingerPick(session.level), fingerPickReducer);
   const wasted = useWastedIds(table.all);
   const known = useRef(new Set<string>());
+  const [naming, setNaming] = useState(false);
+  const [surfaceHeight, setSurfaceHeight] = useState(0);
+  const chosen = state.fingers.find((f) => f.id === state.chosenId);
 
   useTicker(state.phase === "settling", () => dispatch({ type: "tick", at: Date.now() }), 100);
   useEffect(() => {
@@ -101,56 +104,59 @@ export function FingerPickScreen({ session, content }: GameScreenProps) {
       players={table.all}
       activeIds={ids(table.all)}
       ledger={state.ledger}
-      onStop={() => (router.canGoBack() ? router.back() : router.replace("/(tabs)/games"))}
+      onStop={() => undefined}
+      over
+      onBack={naming ? () => setNaming(false) : undefined}
       fab="none"
       scroll={false}
       bleed
     >
       <View style={styles.screen}>
-        <View
-          style={[styles.surface, { backgroundColor: theme.bg }]}
-          accessible
-          accessibilityLabel={g.t("games.fingerPick.surface")}
-          onStartShouldSetResponder={() => true}
-          onMoveShouldSetResponder={() => true}
-          onResponderTerminationRequest={() => false}
-          onResponderGrant={sync}
-          onResponderStart={sync}
-          onResponderMove={sync}
-          onResponderEnd={sync}
-          onResponderRelease={sync}
-          onResponderTerminate={liftAll}
-        >
-          <View pointerEvents="none" style={styles.overlay}>
-            <Text variant="small">{g.plural("games.fingerPick.fingers", state.fingers.length)}</Text>
-            <Text variant="h2" accessibilityLiveRegion="assertive">
-              {message}
-            </Text>
+        <View style={styles.flex}>
+          <View
+            style={[styles.surface, { backgroundColor: theme.bg }]}
+            accessible
+            accessibilityLabel={g.t("games.fingerPick.surface")}
+            onLayout={(event) => setSurfaceHeight(event.nativeEvent.layout.height)}
+            onStartShouldSetResponder={() => true}
+            onMoveShouldSetResponder={() => true}
+            onResponderTerminationRequest={() => false}
+            onResponderGrant={sync}
+            onResponderStart={sync}
+            onResponderMove={sync}
+            onResponderEnd={sync}
+            onResponderRelease={sync}
+            onResponderTerminate={liftAll}
+          >
+            <View pointerEvents="none" style={styles.overlay}>
+              <Text variant="small">{g.plural("games.fingerPick.fingers", state.fingers.length)}</Text>
+              <Text variant="h2" accessibilityLiveRegion="assertive">
+                {message}
+              </Text>
+            </View>
+            {state.fingers.map((finger) => (
+              <FingerDisc
+                key={finger.id}
+                finger={finger}
+                settling={state.phase === "settling"}
+                chosen={state.phase === "chosen" && finger.id === state.chosenId}
+                lost={state.phase === "chosen" && finger.id !== state.chosenId}
+              />
+            ))}
           </View>
-          {state.fingers.map((finger) => (
-            <FingerDisc
-              key={finger.id}
-              finger={finger}
-              settling={state.phase === "settling"}
-              chosen={state.phase === "chosen" && finger.id === state.chosenId}
-              lost={state.phase === "chosen" && finger.id !== state.chosenId}
+          {/* Over the play area and next to it, never inside: the surface takes every touch that moves. Away from the chosen disc. */}
+          {state.phase === "chosen" && chosen ? (
+            <Button
+              label={g.t("games.fingerPick.whose")}
+              variant="secondary"
+              height={ui.secondary}
+              style={[styles.whose, chosen.y > surfaceHeight / 2 ? styles.whoseTop : styles.whoseBottom]}
+              onPress={() => setNaming(true)}
             />
-          ))}
+          ) : null}
         </View>
 
         <View style={[styles.bar, { borderTopColor: theme.line }]}>
-          {state.phase === "chosen" ? (
-            <>
-              {state.lastPenalties.length === 0 ? (
-                <>
-                  <Text variant="h3">{g.t("games.fingerPick.whose")}</Text>
-                  <PlayerGrid players={table.all} onPress={(id) => dispatch({ type: "assign", playerId: id })} />
-                </>
-              ) : (
-                <PenaltyList lines={state.lastPenalties} players={table.all} wasted={wasted} forfeits={content.forfeits} />
-              )}
-            </>
-          ) : null}
           <View style={styles.barRow}>
             {/* O-32 sits in the bottom bar here: a floating button would catch fingers on the play area. */}
             <DrinkFab />
@@ -162,12 +168,20 @@ export function FingerPickScreen({ session, content }: GameScreenProps) {
               disabled={state.phase !== "chosen"}
               onPress={() => {
                 known.current.clear();
+                setNaming(false);
                 dispatch({ type: "reset" });
               }}
             />
           </View>
         </View>
       </View>
+      <Sheet visible={naming && state.phase === "chosen"} title={table.nameOf(state.lastPenalties[0]?.playerId) || g.t("games.fingerPick.whose")} onClose={() => setNaming(false)}>
+        {state.lastPenalties.length === 0 ? (
+          <PlayerGrid players={table.all} onPress={(id) => dispatch({ type: "assign", playerId: id })} />
+        ) : (
+          <PenaltyList lines={state.lastPenalties} players={table.all} wasted={wasted} forfeits={content.forfeits} />
+        )}
+      </Sheet>
     </GameShell>
   );
 }
@@ -179,6 +193,9 @@ const styles = StyleSheet.create({
   finger: { position: "absolute", width: DISC, height: DISC, alignItems: "center", justifyContent: "center" },
   disc: { width: DISC, height: DISC, borderRadius: DISC / 2, borderWidth: 3 },
   ripple: { position: "absolute", width: DISC, height: DISC, borderRadius: DISC / 2, borderWidth: 3 },
+  whose: { position: "absolute", left: space.screenX, right: space.screenX },
+  whoseTop: { top: 76 },
+  whoseBottom: { bottom: 12 },
   bar: { paddingHorizontal: space.screenX, paddingTop: 12, paddingBottom: 28, gap: 12, borderTopWidth: 1 },
   barRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   flex: { flex: 1 },

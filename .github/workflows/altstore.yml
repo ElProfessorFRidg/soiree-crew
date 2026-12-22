@@ -3,7 +3,7 @@ name: AltStore source
 # Rewrites the AltStore / SideStore / Feather / KSign / ESign source and the Scarlet one from the
 # releases already published on GitHub (docs/ALTSTORE.md). Nothing is compiled: a change to the
 # source's script, pictures, release notes or icon publishes in about a minute. The Build workflow
-# calls it after each release, with that build's screenshots.
+# calls it right after each release, then again with that build's screenshots.
 on:
   push:
     branches: [main]
@@ -17,7 +17,7 @@ on:
   workflow_call:
     inputs:
       screenshots:
-        description: Give the version just released the screenshots of the calling build (its ios-launch artifact)
+        description: Give the version just released the screenshots of the calling build (its ios-launch artifact, made by the ios-screens job)
         type: boolean
         default: false
       release_tag:

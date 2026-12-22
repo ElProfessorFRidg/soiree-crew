@@ -21,6 +21,7 @@ import { Screen } from "@/ui/Screen";
 import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
 import { useDraft } from "@/state/drafts";
+import { useFormId } from "@/state/formId";
 import { showFailure } from "@/server/errors";
 
 /**
@@ -57,6 +58,8 @@ export default function MoneyScreen() {
   const [pools, setPools] = useState<PoolSummary[]>([]);
   const [rounds, setRounds] = useState<RoundsState | null>(null);
   const [poolName, setPoolName, clearPoolName] = useDraft("money:pool-name");
+  const [poolId, renewPoolId] = useFormId();
+  const [creating, setCreating] = useState(false);
   const [budgetInput, setBudgetInput] = useState("");
   // O-70: who the new pool is for. Everyone by default; unticking leaves someone out.
   const [leftOut, setLeftOut] = useState<Set<string>>(new Set());
@@ -145,14 +148,9 @@ export default function MoneyScreen() {
           </>
         ) : (
           <View style={styles.inline}>
-            <Field
-              label={i18n.t("money.amount")}
-              value={budgetInput}
-              onChangeText={setBudgetInput}
-              keyboardType="decimal-pad"
-              placeholder={money(5000)}
-              style={styles.flex}
-            />
+            <View style={styles.flex}>
+              <Field label={i18n.t("money.amount")} value={budgetInput} onChangeText={setBudgetInput} keyboardType="decimal-pad" placeholder={money(5000)} />
+            </View>
             <Button
               label={i18n.t("money.budgetSet")}
               variant="secondary"
@@ -227,20 +225,24 @@ export default function MoneyScreen() {
             variant="secondary"
             height={44}
             disabled={!poolName.trim()}
-            onPress={() =>
-              void createPool(
-                crew.id,
-                poolName.trim(),
-                preferences.currency,
-                crew.members.map((m) => m.id).filter((id) => id === me || !leftOut.has(id)),
-              )
-                .then((id) => {
+            loading={creating}
+            onPress={() => {
+              setCreating(true);
+              void createPool(crew.id, {
+                id: poolId,
+                name: poolName.trim(),
+                currency: preferences.currency,
+                memberIds: crew.members.map((m) => m.id).filter((id) => id === me || !leftOut.has(id)),
+              })
+                .then(() => {
                   clearPoolName();
                   setLeftOut(new Set());
-                  router.push({ pathname: "/pool", params: { id } });
+                  renewPoolId();
+                  router.push({ pathname: "/pool", params: { id: poolId } });
                 })
                 .catch(showFailure(i18n))
-            }
+                .finally(() => setCreating(false));
+            }}
           />
         </Panel>
       ) : null}

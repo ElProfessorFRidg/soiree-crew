@@ -6,7 +6,6 @@ import { useT } from "@/i18n";
 import { haptic } from "@/motion/haptics";
 import { ReportPanel } from "@/moderation/ReportPanel";
 import { addQuote, removeQuote, voteQuote, type Recap } from "@/server/recapData";
-import { newId } from "@/state/store";
 import { useTheme } from "@/theme";
 import { Button } from "@/ui/Button";
 import { Chip, Panel } from "@/ui/controls";
@@ -15,6 +14,7 @@ import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
 import { showFailure } from "@/server/errors";
 import { useDraft } from "@/state/drafts";
+import { useFormId } from "@/state/formId";
 
 const NB = " ";
 /** Each language's own quotation marks. */
@@ -35,6 +35,8 @@ export function Quotes({ recap, me, onChange }: { recap: Recap; me: string | und
   // QOL-07: a half-typed quote survives the app being killed.
   const [text, setText, clearText] = useDraft(`quote:${recap.party.id}`);
   const [saidBy, setSaidBy] = useState<string | null>(null);
+  const [quoteId, renewQuoteId] = useFormId();
+  const [adding, setAdding] = useState(false);
   const offline = showFailure(i18n);
   const quote = (s: string) => {
     const [open, close] = QUOTES[i18n.language];
@@ -88,16 +90,20 @@ export function Quotes({ recap, me, onChange }: { recap: Recap; me: string | und
         variant="secondary"
         height={44}
         disabled={text.trim().length < 2}
-        onPress={() =>
-          void addQuote(recap.party.id, { id: newId(), text: text.trim(), saidBy })
+        loading={adding}
+        onPress={() => {
+          setAdding(true);
+          void addQuote(recap.party.id, { id: quoteId, text: text.trim(), saidBy })
             .then(() => {
               haptic.confirmed();
               clearText();
               setSaidBy(null);
+              renewQuoteId();
               onChange();
             })
             .catch(offline)
-        }
+            .finally(() => setAdding(false));
+        }}
       />
     </View>
   );

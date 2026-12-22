@@ -59,4 +59,11 @@ describe("Short Straw", () => {
     expect(state.fingers).toEqual([]);
     expect(state.round).toBe(2);
   });
+
+  it("gives a new finger the first free colour, and never two fingers the same one", () => {
+    let state = act(createFingerPick("normal"), down("a"), down("b"));
+    for (let i = 0; i < 9; i++) state = act(state, down(`x${i}`), { type: "up", id: `x${i}`, at: 0 });
+    state = act(state, { type: "up", id: "a", at: 0 }, down("c"), down("d"));
+    expect(state.fingers.map((f) => [f.id, f.slot])).toEqual([["b", 1], ["c", 0], ["d", 2]]);
+  });
 });

@@ -28,9 +28,10 @@ function peakOf(points: CurvePoint[]): CurvePoint | null {
 }
 
 /** Tonight's curve, from the start of the night (or the first drink) to back to zero, projected after now. */
-function daySeries(sim: BacSimulation, nightStart: number, now: number): CurveSeries {
-  const first = sim.firstDrinkAt;
-  const start = first !== undefined && first >= nightStart ? Math.min(first, now) : Math.max(nightStart, now - DAY_VIEW_MIN_SPAN_MS);
+function daySeries(sim: BacSimulation, intakes: readonly DrinkIntake[], nightStart: number, now: number): CurveSeries {
+  // Tonight's first drink: `intakes` holds the earlier nights too.
+  const tonight = intakes.map((d) => d.consumedAt).filter((at) => at >= nightStart && at <= now);
+  const start = tonight.length ? Math.min(...tonight) : Math.max(nightStart, now - DAY_VIEW_MIN_SPAN_MS);
   let end = now + HOUR_MS;
   // Extend to where the estimate is back to zero, so the falling side is visible.
   for (const point of sim.sample(now, now + 24 * HOUR_MS, 10 * MINUTE_MS)) {
@@ -76,7 +77,7 @@ export interface SeriesInput {
 export function buildSeries(period: CurvePeriod, input: SeriesInput): CurveSeries {
   const { intakes, profile, now, nightStart, offsetMinutes, boundaryHour } = input;
   const sim = new BacSimulation(intakes, distributionVolume(profile), now);
-  if (period === "day") return daySeries(sim, nightStart, now);
+  if (period === "day") return daySeries(sim, intakes, nightStart, now);
 
   const firstAt = sim.firstDrinkAt ?? now;
   const spans: Record<Exclude<CurvePeriod, "day">, number> = {

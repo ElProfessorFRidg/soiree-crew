@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { router } from "expo-router";
-import { Linking, Platform, Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -14,13 +14,13 @@ import { countryRules } from "@crew/units";
 import { useT } from "@/i18n";
 import { haptic } from "@/motion/haptics";
 import { useLiveParty } from "@/server/crewData";
-import { cancelMySos, refreshSos, sendSos, useRadar } from "@/server/radarData";
+import { cancelMySos, refreshSos, useRadar } from "@/server/radarData";
+import { closeSosAlert, raiseSos, retrySos, useSosAlert } from "@/server/sosAlert";
 import { showFailure } from "@/server/errors";
 import { confirmAction } from "@/ui/confirm";
 import { mapUrl } from "@/party/NightAlerts";
 import { UnwellButton } from "@/party/UnwellBanner";
 import { useSession } from "@/server/session";
-import { currentFix } from "@/server/venueData";
 import { useLiveBac, useNow, useUiLevel } from "@/state/hooks";
 import { useAppStore } from "@/state/store";
 import { useTheme } from "@/theme";
@@ -65,15 +65,22 @@ export default function SosScreen() {
   const primary = rules.emergency.ambulance ?? rules.emergency.primary;
   const session = useSession((state) => state.session);
   const liveParty = useLiveParty();
-  const [sent, setSent] = useState<null | "with" | "without" | "failed">(null);
+  const { status, location } = useSosAlert();
+  const sending = status === "sending";
   const [holding, setHolding] = useState(false);
   const mine = useRadar((state) => state.mine);
   const contact = useAppStore((state) => state.emergencyContact);
-  const [lastFix, setLastFix] = useState<{ lat: number; lng: number } | null>(null);
   useEffect(() => {
     // An alert sent from another of my phones can be called off from here too.
     if (session) void refreshSos().catch(() => undefined);
   }, [session]);
+  // Once read here, "sent" has done its job; a failure stays, and follows the person out (SosAlertNotice).
+  useEffect(
+    () => () => {
+      if (useSosAlert.getState().status === "sent") closeSosAlert();
+    },
+    [],
+  );
 
   /** N-28: the hold alerts the crew (with the location when allowed); without a crew it calls for help. */
   const trigger = () => {
@@ -82,31 +89,7 @@ export default function SosScreen() {
       return;
     }
     haptic.heavy();
-    // Whatever the location does, the alert leaves: a failed fix is just an alert without a position.
-    const fix = Promise.race([
-      currentFix(null),
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), 4_000)),
-    ]).catch(() => null);
-    void fix.then(async (result) => {
-      const location =
-        result && result.ok
-          ? {
-              lat: result.fix.lat,
-              lng: result.fix.lng,
-              accuracy: result.fix.accuracy,
-            }
-          : undefined;
-      if (location) setLastFix(location);
-      // Saying "sent" when nothing left would be the worst lie in the app (ADP-09).
-      const ok = await sendSos({
-        ...(liveParty ? { partyId: liveParty.party.id } : {}),
-        ...(location ? { location } : {}),
-      })
-        .then(() => true)
-        .catch(() => false);
-      if (!ok) haptic.error();
-      setSent(ok ? (location ? "with" : "without") : "failed");
-    });
+    void raiseSos(liveParty?.party.id);
   };
 
   const progress = useSharedValue(0);
@@ -142,6 +125,7 @@ export default function SosScreen() {
   }));
 
   const startHold = () => {
+    if (sending) return;
     setHolding(true);
     progress.value = withTiming(1, {
       duration: HOLD_MS,
@@ -171,7 +155,9 @@ export default function SosScreen() {
       if (!ok) return;
       haptic.confirmed();
       void cancelMySos()
-        .then(() => setSent(null))
+        .then(() => {
+          if (useSosAlert.getState().status === "sent") closeSosAlert();
+        })
         .catch(showFailure(i18n));
     });
 
@@ -192,6 +178,7 @@ export default function SosScreen() {
             }
             onPressIn={startHold}
             onPressOut={endHold}
+            accessibilityState={{ busy: sending }}
             // A shaky thumb can drift well off the ring without cancelling the hold.
             pressRetentionOffset={{ top: 80, bottom: 80, left: 80, right: 80 }}
             style={styles.ringButton}
@@ -228,15 +215,18 @@ export default function SosScreen() {
         ) : countdown === null ? (
           <Button
             label={
-              session
-                ? i18n.t("sosAlert.tapToAlert")
-                : i18n.t("sos.tap", { number: primary })
+              sending
+                ? i18n.t("common.sending")
+                : session
+                  ? i18n.t("sosAlert.tapToAlert")
+                  : i18n.t("sos.tap", { number: primary })
             }
             icon="phone"
             variant="danger"
             height={104}
             fontSize={24}
             iconSize={30}
+            loading={sending}
             style={styles.wide}
             onPress={() => {
               haptic.heavy();
@@ -263,13 +253,21 @@ export default function SosScreen() {
             />
           </View>
         )}
-        {holdMode && !sent ? (
+        {sending && holdMode ? (
+          <View style={styles.sending}>
+            <ActivityIndicator color={theme.text} />
+            <Text variant="h2" accessibilityLiveRegion="assertive">
+              {i18n.t("common.sending")}
+            </Text>
+          </View>
+        ) : null}
+        {holdMode && status === "idle" ? (
           <Text align="center">
             {session ? i18n.t("sosAlert.holdToAlert") : i18n.t("sos.hold")}
           </Text>
         ) : null}
-        {sent === "failed" ? (
-          <View style={styles.wide}>
+        {status === "failed" ? (
+          <View style={[styles.wide, styles.failed]}>
             <Text
               variant="h2"
               align="center"
@@ -284,8 +282,8 @@ export default function SosScreen() {
               height={64}
               fontSize={20}
               onPress={() => {
-                setSent(null);
-                trigger();
+                haptic.heavy();
+                void retrySos();
               }}
             />
             <Button
@@ -296,10 +294,10 @@ export default function SosScreen() {
               onPress={() => call(primary)}
             />
           </View>
-        ) : sent ? (
+        ) : status === "sent" ? (
           <Text variant="h2" align="center" accessibilityLiveRegion="assertive">
             {i18n.t("sosAlert.sent")}{" "}
-            {sent === "with"
+            {location
               ? i18n.t("sosAlert.withLocation")
               : i18n.t("sosAlert.withoutLocation")}
           </Text>
@@ -315,8 +313,8 @@ export default function SosScreen() {
             <Row title={i18n.t("sos.callContact", { name: contact.name })} subtitle={contact.phone} onPress={() => call(contact.phone)} />
             <Row
               title={i18n.t("sos.textContact", { name: contact.name })}
-              subtitle={lastFix ? i18n.t("sos.textWithPlace") : undefined}
-              onPress={() => text(contact.phone, lastFix ? `${i18n.t("sos.textBody")} ${mapUrl(lastFix)}` : i18n.t("sos.textBody"))}
+              subtitle={location ? i18n.t("sos.textWithPlace") : undefined}
+              onPress={() => text(contact.phone, location ? `${i18n.t("sos.textBody")} ${mapUrl(location)}` : i18n.t("sos.textBody"))}
               last
             />
           </Panel>
@@ -387,4 +385,6 @@ const styles = StyleSheet.create({
   wide: { alignSelf: "stretch" },
   mine: { gap: 10 },
   countdown: { gap: 16 },
+  failed: { gap: 12 },
+  sending: { flexDirection: "row", alignItems: "center", gap: 10 },
 });

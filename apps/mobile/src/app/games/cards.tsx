@@ -86,7 +86,6 @@ export default function CrewCardsScreen() {
 
   return (
     <Screen back title={g.t("crewCards.title")} withToasts>
-      <Text variant="small">{g.t("crewCards.intro")}</Text>
       <Text variant="label">{g.t("crewCards.game")}</Text>
       <View style={styles.chips}>
         {CREW_CARD_KINDS.map((k) => (

@@ -31,7 +31,6 @@ export function PenaltyList({ lines, players, wasted, forfeits, showNobody }: Pr
   const g = useGameT();
   const ui = useGameUi();
   const [drawn, setDrawn] = useState<Record<string, string>>({});
-  const key = lines.map((l) => `${l.playerId}:${l.sips}`).join("|");
 
   useEffect(() => {
     // No-alcohol players get their forfeit at once: it is their default, not a second choice.
@@ -42,8 +41,8 @@ export function PenaltyList({ lines, players, wasted, forfeits, showNobody }: Pr
     }
     setDrawn(initial);
     if (lines.length > 0) haptic.error();
-    // Only a new set of penalties redraws the forfeits.
-  }, [key]);
+    // Only a new set of penalties redraws the forfeits. The same people paying the same twice is a new set.
+  }, [lines]);
 
   if (lines.length === 0) {
     return showNobody ? (
@@ -54,7 +53,7 @@ export function PenaltyList({ lines, players, wasted, forfeits, showNobody }: Pr
   }
 
   return (
-    <Tremble trigger={key} calm={ui.calmMotion} style={styles.list}>
+    <Tremble trigger={lines} calm={ui.calmMotion} style={styles.list}>
       {lines.map((line) => {
         const player = players.find((p) => p.id === line.playerId);
         if (!player) return null;

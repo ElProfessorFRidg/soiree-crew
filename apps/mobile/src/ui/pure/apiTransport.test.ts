@@ -93,6 +93,17 @@ describe("client feature failures", () => {
     expect(memory.state.outbox).toEqual([]);
     expect(memory.reverted).toEqual([]);
   });
+  it("holds writes in the queue, not marked saved, until it knows where they go", async () => {
+    memory.state.outbox = []; memory.applied = []; memory.reverted = [];
+    setTransport(null);
+    submit({ kind: "water.add", water: { id: "early-water", at: Date.now(), sync: "pending" } });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(memory.applied).toHaveLength(1);
+    expect(memory.state.outbox).toMatchObject([{ attempts: 0 }]);
+    setTransport(new LocalTransport());
+    await flush();
+    expect(memory.state.outbox).toEqual([]);
+  });
   it("lets a guest keep adding local entries without making any API request", async () => {
     const fetcher = vi.fn(); vi.stubGlobal("fetch", fetcher);
     memory.state.outbox = []; memory.applied = []; memory.reverted = [];

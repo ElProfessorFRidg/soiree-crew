@@ -2,9 +2,11 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { appIconsOf } from "../appIcons";
 import { RateLimiter } from "../ratelimit";
-import { BacSimulation, distributionVolume, type BodyProfile, type DrinkIntake } from "@crew/bac";
+import { BacSimulation, distributionVolume, type BodyProfile } from "@crew/bac";
 import { territoryTitles } from "@crew/territory";
 import { HttpError, requireUser, type Context } from "../context";
+import { intakeOf } from "../nightWatch";
+import { currentReigns } from "../territory";
 import { addExtraSections, hiddenItems } from "../profileExtras";
 import { AUDIENCES, audiencesOf, canSee, PRESETS, SECTIONS, seesDates, STATS, STRANGER, type Relation, type Section } from "../profileRules";
 import { assertPublishable } from "../posting";
@@ -89,13 +91,7 @@ async function buildSections(ctx: Context, ownerId: string, relation: Relation, 
         )
       : [];
   const shown = relation.me ? checkIns : checkIns.filter((c) => !hidden.has(c.venue_id));
-  const reigns =
-    visible("venues") || visible("titles")
-      ? await ctx.db.query<{ venue_id: string; name: string }>(
-          "select r.venue_id, v.name from reigns r join venues v on v.id = r.venue_id where r.user_id = $1 and r.ended_at is null",
-          [ownerId],
-        )
-      : [];
+  const reigns = visible("venues") || visible("titles") ? await currentReigns(ctx, ownerId) : [];
   const ruled = relation.me ? reigns : reigns.filter((r) => !hidden.has(r.venue_id));
 
   if (visible("titles")) {
@@ -181,10 +177,7 @@ async function buildSections(ctx: Context, ownerId: string, relation: Relation, 
         "select id, sealed, consumed_at from drinks where user_id = $1 and deleted_at is null and consumed_at between $2 and $3",
         [ownerId, first - 12 * HOUR_MS, last],
       );
-      const intakes: DrinkIntake[] = rows.map((r) => {
-        const d = ctx.sealer.open<{ volumeMl: number; abv: number; withFood: boolean }>(r.sealed);
-        return { id: r.id, volumeMl: d.volumeMl, abv: d.abv, consumedAt: Number(r.consumed_at), withFood: d.withFood };
-      });
+      const intakes = rows.map((r) => intakeOf(ctx, r));
       const sim = new BacSimulation(intakes, distributionVolume(body), last + 8 * HOUR_MS);
       for (const point of sim.sample(first, last + 8 * HOUR_MS, 5 * 60_000)) highestBac = Math.max(highestBac ?? 0, point.bac);
     }

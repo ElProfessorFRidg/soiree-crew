@@ -1,5 +1,4 @@
 import type { Split } from "@crew/money";
-import { newId } from "@/state/store";
 import { api } from "./api";
 
 export interface PoolSummary {
@@ -52,10 +51,9 @@ export function fetchPool(poolId: string): Promise<PoolDetail> {
   return api(`/v1/pools/${poolId}`);
 }
 
-export async function createPool(crewId: string, name: string, currency: string, memberIds: string[], partyId?: string): Promise<string> {
-  const id = newId();
-  await api(`/v1/crews/${crewId}/pools`, { method: "POST", body: { id, name, currency, memberIds, ...(partyId ? { partyId } : {}) } });
-  return id;
+/** Every `id` below is given by the form and reused on a retry: the server records it once. */
+export function createPool(crewId: string, input: { id: string; name: string; currency: string; memberIds: string[]; partyId?: string }): Promise<unknown> {
+  return api(`/v1/crews/${crewId}/pools`, { method: "POST", body: input });
 }
 
 export interface NewExpense {
@@ -70,10 +68,8 @@ export interface NewExpense {
   venueId?: string;
 }
 
-/** Returns the expense id, so a receipt can follow. */
-export async function addExpense(poolId: string, input: NewExpense, id: string = newId()): Promise<string> {
-  await api(`/v1/pools/${poolId}/expenses`, { method: "POST", body: { id, ...input } });
-  return id;
+export function addExpense(poolId: string, id: string, input: NewExpense): Promise<unknown> {
+  return api(`/v1/pools/${poolId}/expenses`, { method: "POST", body: { id, ...input } });
 }
 
 /** N-19: the receipt photo, already re-encoded as JPEG by the phone (base64). */
@@ -95,8 +91,8 @@ export function deleteExpense(poolId: string, expenseId: string): Promise<unknow
   return api(`/v1/pools/${poolId}/expenses/${expenseId}`, { method: "DELETE" });
 }
 
-export function recordRepayment(poolId: string, input: { fromId: string; toId: string; amount: number; currency: string }): Promise<unknown> {
-  return api(`/v1/pools/${poolId}/repayments`, { method: "POST", body: { id: newId(), ...input } });
+export function recordRepayment(poolId: string, input: { id: string; fromId: string; toId: string; amount: number; currency: string }): Promise<unknown> {
+  return api(`/v1/pools/${poolId}/repayments`, { method: "POST", body: input });
 }
 
 export function savePaymentDetails(input: { iban?: string; link?: string }): Promise<unknown> {
@@ -109,7 +105,7 @@ export function fetchRounds(partyId: string): Promise<RoundsState> {
 
 export function logRound(
   partyId: string,
-  input: { payerId: string; memberIds: string[]; drink: { presetId: string; kind: string; volumeMl: number; abv: number; name?: string }; amount: number; currency: string; description?: string },
+  input: { id: string; payerId: string; memberIds: string[]; drink: { presetId: string; kind: string; volumeMl: number; abv: number; name?: string }; amount: number; currency: string; description?: string },
 ): Promise<unknown> {
-  return api(`/v1/parties/${partyId}/rounds`, { method: "POST", body: { id: newId(), ...input } });
+  return api(`/v1/parties/${partyId}/rounds`, { method: "POST", body: input });
 }

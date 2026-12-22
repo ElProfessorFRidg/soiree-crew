@@ -7,7 +7,7 @@ import { useT } from "@/i18n";
 import { easings } from "@/motion/easing";
 import { haptic } from "@/motion/haptics";
 import { ConsentPanel } from "@/onboarding/ConsentPanel";
-import { ProfileFields } from "@/profile/ProfileFields";
+import { ProfileFields, type ProfileDraft } from "@/profile/ProfileFields";
 import { draftFromProfile, saveProfile } from "@/profile/saveProfile";
 import { useAppStore } from "@/state/store";
 import { Button } from "@/ui/Button";
@@ -21,7 +21,9 @@ import { Text } from "@/ui/Text";
 export default function HealthConsentScreen() {
   const i18n = useT();
   const [health, setHealth] = useState(false);
-  const [draft, setDraft] = useState(() => draftFromProfile(useAppStore.getState().profile));
+  const profile = useAppStore((state) => state.profile);
+  const [edited, setEdited] = useState<ProfileDraft | null>(null);
+  const draft = edited ?? draftFromProfile(profile);
   return (
     <Screen
       back
@@ -33,7 +35,7 @@ export default function HealthConsentScreen() {
           height={56}
           disabled={!health}
           onPress={() => {
-            saveProfile(draft, Date.now());
+            saveProfile(draft, Date.now(), edited !== null);
             haptic.confirmed();
             router.back();
           }}
@@ -45,7 +47,7 @@ export default function HealthConsentScreen() {
         <Animated.View entering={FadeIn.duration(duration.enter).easing(easings.out)} style={styles.profile}>
           <Text variant="h2">{i18n.t("onboarding.profileTitle")}</Text>
           <Text muted>{i18n.t("onboarding.profileBody")}</Text>
-          <ProfileFields draft={draft} onChange={setDraft} />
+          <ProfileFields draft={draft} onChange={setEdited} />
         </Animated.View>
       ) : null}
     </Screen>

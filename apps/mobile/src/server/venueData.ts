@@ -101,7 +101,7 @@ export function fetchVenuePage(venueId: string): Promise<VenuePage> {
 export async function addVenue(crewId: string, input: { name: string; kind: VenueKind; lat: number; lng: number; address?: string; isHq?: boolean }): Promise<string> {
   const id = newId();
   await api(`/v1/crews/${crewId}/venues`, { method: "POST", body: { id, ...input } });
-  await refreshVenues(crewId);
+  await refreshVenues(crewId).catch(() => undefined);
   return id;
 }
 

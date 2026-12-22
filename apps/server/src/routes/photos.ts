@@ -31,8 +31,12 @@ export function signedPhotoUrl(ctx: Context, id: string): string {
   return `${ctx.publicUrl}/v1/photos/${id}?exp=${exp}&sig=${signature(ctx, id, exp)}`;
 }
 
+/** Every photo of the app, whatever it is for: they share one folder, so one id is one photo across the three tables. */
+const ANY_PHOTO = "select 1 from photos where id = $1 union all select 1 from review_photos where id = $1 union all select 1 from profile_photos where id = $1";
+
 /**
- * QOL-09: checks and stores one JPEG sent as base64. Shared by the party album and review photos (COM-02).
+ * QOL-09: checks and stores one JPEG sent as base64. Shared by the party album, review photos (COM-02)
+ * and profile photos (O-04). Phones choose the ids, so a file already there is never written over.
  * Returns the decoded size.
  */
 export async function storeJpeg(ctx: Context, id: string, data: string): Promise<number> {
@@ -40,7 +44,19 @@ export async function storeJpeg(ctx: Context, id: string, data: string): Promise
   const jpeg = bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
   if (!jpeg) throw new HttpError(400, "not_jpeg");
   if (bytes.length > MAX_BYTES) throw new HttpError(413, "too_large");
-  await writeFile(photoPath(ctx, id), bytes);
+  if ((await ctx.db.query(ANY_PHOTO, [id])).length) throw new HttpError(409, "conflict");
+  const path = photoPath(ctx, id);
+  try {
+    await writeFile(path, bytes, { flag: "wx" });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
+      // Half a file (a full disk) would refuse the retry.
+      await unlink(path).catch(() => undefined);
+      throw error;
+    }
+    // The same photo sent again after its row could not be saved is fine; another one is not.
+    if (!bytes.equals(await readFile(path))) throw new HttpError(409, "conflict");
+  }
   return bytes.length;
 }
 
@@ -74,18 +90,14 @@ export function photoRoutes(app: FastifyInstance, ctx: Context): void {
       if (existing[0].user_id !== user.id) throw new HttpError(409, "conflict");
       return reply.status(200).send({ id: input.id });
     }
-    const bytes = Buffer.from(input.data, "base64");
-    const jpeg = bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
-    if (!jpeg) throw new HttpError(400, "not_jpeg");
-    if (bytes.length > MAX_BYTES) throw new HttpError(413, "too_large");
-    await writeFile(photoPath(ctx, input.id), bytes);
+    const bytes = await storeJpeg(ctx, input.id, input.data);
     await ctx.db.query("insert into photos (id, party_id, user_id, width, height, bytes, created_at) values ($1, $2, $3, $4, $5, $6, $7)", [
       input.id,
       request.params.id,
       user.id,
       input.width,
       input.height,
-      bytes.length,
+      bytes,
       ctx.now(),
     ]);
     const members = await ctx.db.query<{ user_id: string }>("select user_id from party_members where party_id = $1 and response = 'going'", [request.params.id]);
@@ -152,7 +164,7 @@ export function photoRoutes(app: FastifyInstance, ctx: Context): void {
     const expected = signature(ctx, id, exp);
     const valid = Number.isFinite(exp) && exp > ctx.now() && sig.length === expected.length && timingSafeEqual(Buffer.from(sig), Buffer.from(expected));
     if (!valid) throw new HttpError(404, "not_found");
-    const exists = await ctx.db.query("select 1 from photos where id = $1 union all select 1 from review_photos where id = $1 union all select 1 from profile_photos where id = $1", [id]);
+    const exists = await ctx.db.query(ANY_PHOTO, [id]);
     if (!exists.length) throw new HttpError(404, "not_found");
     const file = await readFile(photoPath(ctx, id)).catch(() => null);
     if (!file) throw new HttpError(404, "not_found");
@@ -166,10 +178,4 @@ export function photoRoutes(app: FastifyInstance, ctx: Context): void {
     await unlink(photoPath(ctx, request.params.id)).catch(() => undefined);
     return reply.status(204).send();
   });
-}
-
-/** O-07: files of a deleted account go with it. Called before the rows are removed. */
-export async function deletePhotoFiles(ctx: Context, userId: string): Promise<void> {
-  const rows = await ctx.db.query<{ id: string }>("select id from photos where user_id = $1 union all select id from review_photos where user_id = $1 union all select id from profile_photos where user_id = $1", [userId]);
-  for (const r of rows) await unlink(photoPath(ctx, r.id)).catch(() => undefined);
 }

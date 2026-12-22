@@ -21,7 +21,7 @@ On every push to a PR or to `main`, the **Build** workflow picks the route and r
    - public: the newest public IPA.
 3. **New IPA** otherwise, with the reason: native code, dependencies, configuration, the certificate, or no IPA with OTA yet.
 
-The `main` ruleset requires `checks` and `build-gate`. The `ios` jobs only report when an IPA is built, so `build-gate` stands in for them: it passes when the route was carried out (IPA built and launched, OTA update published, or checks only).
+The `main` ruleset requires `checks` and `build-gate`. The `ios` jobs only report when an IPA is built, so `build-gate` stands in for them: it passes when the route was carried out (IPA built, launched and its screens and diagnostics checked, OTA update published, or checks only).
 
 A needed IPA builds on its own. An OTA update publishes on its own. To get a full Preview IPA when an OTA update would do, comment `/ipa` on the PR. `ipa-command.yml` checks the author has write access, starts **Build** for that PR and reacts with 🚀.
 

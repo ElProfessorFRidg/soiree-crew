@@ -8,7 +8,7 @@ import { easings } from "@/motion/easing";
 import { haptic } from "@/motion/haptics";
 import { AccountStep } from "@/onboarding/AccountStep";
 import { ConsentPanel } from "@/onboarding/ConsentPanel";
-import { ageFromBirthDate, freshDraft, nextStep, previousStep, progress, visibleSteps, type FlowContext, type OnboardingDraft, type Step } from "@/onboarding/flow";
+import { ageFromBirthDate, bodyDraft, freshDraft, nextStep, previousStep, progress, visibleSteps, type FlowContext, type OnboardingDraft, type Step } from "@/onboarding/flow";
 import { CrewStep } from "@/onboarding/CrewStep";
 import { BacStep, BirthStep, commitBirthDate, PhotoStep } from "@/onboarding/IdentitySteps";
 import { removeProfilePhoto, uploadProfilePhoto } from "@/onboarding/profilePhoto";
@@ -102,6 +102,8 @@ export default function Onboarding() {
     ...freshDraft(draftFromProfile(null), false),
     ...(stored ?? initialDraft()),
   };
+  const profile = useAppStore((state) => state.profile);
+  const body = bodyDraft(draft, profile && draftFromProfile(profile));
 
   useEffect(() => {
     // Opening the route (including a remount during navigation) must never revoke
@@ -299,7 +301,7 @@ export default function Onboarding() {
             label={next}
             height={56}
             onPress={() => {
-              saveProfile(draft.profile, draft.consentAt ?? Date.now());
+              saveProfile(body, draft.consentAt ?? Date.now(), draft.profileEdited ?? false);
               advance();
             }}
           />
@@ -425,7 +427,7 @@ export default function Onboarding() {
             <ConsentPanel value={draft.health} onChange={(health) => update({ health })} />
           </>
         ) : null}
-        {step === "bac" ? <BacStep draft={draft.profile} onChange={(profile) => update({ profile })} birthDate={draft.birthDate} /> : null}
+        {step === "bac" ? <BacStep draft={body} onChange={(profile) => update({ profile, profileEdited: true })} birthDate={draft.birthDate} /> : null}
         {step === "region" ? <RegionStep /> : null}
         {isVisibilityKey(step) ? (
           <VisibilityStep
