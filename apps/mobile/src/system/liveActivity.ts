@@ -5,6 +5,7 @@ import { BacSimulation, distributionVolume, estimateBac, estimateDriving } from 
 import { avatarColor, themes } from "@crew/design-tokens";
 import { bacFractionDigits, breathRatio, convertBac, countryRules, drivingLimit, formatBacValue } from "@crew/units";
 import { bacColor } from "@/drinks/display";
+import { lastEveningOf, tonightOf } from "@/drinks/evening";
 import { createTranslator, type Translator } from "@/i18n";
 import { formatClock } from "@/i18n/format";
 import { moodColour } from "@/party/mood";
@@ -152,11 +153,11 @@ export function buildNightPayload(input: {
   const limit = drivingLimit(rules, preferences.driverCategory);
   const value = (bac: number) => formatBacValue(bac, preferences.bacUnit, ratio, i18n.locale);
 
-  // Tonight's glasses: since the start of the party, or the last 12 hours when alone.
-  const since = party ? Math.min(party.startsAt, now) - 3 * 3_600_000 : now - 12 * 3_600_000;
-  const tonight = drinks.filter((d) => d.consumedAt >= since && d.consumedAt <= now);
-  const alcohol = tonight.filter((d) => d.abv > 0);
-  const waterN = water.filter((w) => w.at >= since && w.at <= now).length;
+  // This evening's glasses alone, the same ones as on the Party screen; the morning after, those the level comes from.
+  const evening = tonightOf({ drinks, water }, now, preferences.dayBoundaryHour, party?.startsAt ?? null);
+  const tonight = party || evening.drinks.some((d) => d.abv > 0) ? evening : lastEveningOf({ drinks, water }, preferences.dayBoundaryHour);
+  const alcohol = tonight.drinks.filter((d) => d.abv > 0 && d.consumedAt <= now);
+  const waterN = tonight.water.filter((w) => w.at <= now).length;
   const intakes = drinks
     .filter((d) => d.abv > 0)
     .map((d) => ({ id: d.id, volumeMl: d.volumeMl, abv: d.abv, consumedAt: d.consumedAt, withFood: d.withFood, ...(d.food ? { food: d.food } : {}) }));

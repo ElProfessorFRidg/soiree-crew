@@ -5,6 +5,7 @@ import { Platform, StyleSheet, View } from "react-native";
 import { captureRef } from "react-native-view-shot";
 import { radius } from "@crew/design-tokens";
 import { useT, type Translator } from "@/i18n";
+import { glassesText } from "@/drinks/display";
 import { api } from "@/server/api";
 import { useCrewData } from "@/server/crewData";
 import { useTheme } from "@/theme";
@@ -123,7 +124,7 @@ export default function WrappedScreen() {
           {data.busiestWeekday ? <Text variant="h3">{i18n.t("wrapped.weekday", { day: weekday(data.busiestWeekday) })}</Text> : null}
           {data.homeSafe > 0 ? <Text>{i18n.plural("wrapped.homeSafe", data.homeSafe)}</Text> : null}
           {typeof data.water === "number" && typeof data.drinks === "number" && data.drinks > 0 ? (
-            <Text>{i18n.t("wrapped.drinksWater", { drinks: i18n.number(data.drinks), water: i18n.number(data.water) })}</Text>
+            <Text>{glassesText(data.drinks, data.water, i18n)}</Text>
           ) : null}
           {data.quote ? (
             <View style={styles.quote}>

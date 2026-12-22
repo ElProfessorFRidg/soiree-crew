@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { drinkLabel } from "@/drinks/display";
 import { DRINK_FAMILIES, myStats, nightsByWeek, type DrinkFamily } from "@/drinks/myStats";
-import { nightKey } from "@crew/units";
+import { eveningOf } from "@/drinks/evening";
 import { useCrewNames } from "@/crew/names";
 import { useT } from "@/i18n";
 import { formatClock } from "@/i18n/format";
@@ -36,7 +36,8 @@ export default function MyStatsScreen() {
   const crewName = useCrewNames();
   const { drinks, water } = useMemo(() => {
     if (!mine.nights) return { drinks: allDrinks, water: allWater };
-    const keep = (at: number) => mine.nights!.has(nightKey(at, -new Date(at).getTimezoneOffset(), dayBoundaryHour));
+    const evening = eveningOf(allDrinks, dayBoundaryHour);
+    const keep = (at: number) => mine.nights!.has(evening(at));
     return { drinks: allDrinks.filter((d) => keep(d.consumedAt)), water: allWater.filter((w) => keep(w.at)) };
   }, [allDrinks, allWater, mine.nights, dayBoundaryHour]);
 
@@ -104,7 +105,7 @@ export default function MyStatsScreen() {
         </View>
         <Text variant="small">
           {i18n.t("myStats.grams", { grams: i18n.number(stats.grams) })}{" "}
-          {stats.waterRatio !== null ? i18n.plural("myStats.water", stats.water, { water: i18n.number(stats.water), ratio: i18n.number(stats.waterRatio, 2) }) : ""}
+          {stats.waterRatio ? i18n.plural("myStats.water", stats.water, { water: i18n.number(stats.water), ratio: i18n.number(stats.waterRatio, 2) }) : ""}
         </Text>
       </Panel>
 

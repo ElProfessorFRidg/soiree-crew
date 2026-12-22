@@ -1,5 +1,4 @@
 import { BacSimulation, distributionVolume, ethanolGrams, type BodyProfile, type DrinkIntake } from "@crew/bac";
-import { nightKey } from "@crew/units";
 
 export type CurvePeriod = "day" | "week" | "month" | "total" | "average";
 
@@ -49,16 +48,15 @@ function nightlyPeaks(
   sim: BacSimulation,
   from: number,
   now: number,
-  offsetMinutes: number,
-  boundaryHour: number,
+  eveningOf: (at: number) => string,
 ): CurvePoint[] {
   const peaks = new Map<string, CurvePoint>();
   for (let at = from; at <= now; at += DAY_MS) {
-    const key = nightKey(at, offsetMinutes, boundaryHour);
+    const key = eveningOf(at);
     if (!peaks.has(key)) peaks.set(key, { at, value: 0 });
   }
   for (const point of sim.sample(from, now, 5 * MINUTE_MS)) {
-    const key = nightKey(point.at, offsetMinutes, boundaryHour);
+    const key = eveningOf(point.at);
     const current = peaks.get(key);
     if (!current || point.bac > current.value) peaks.set(key, { at: current?.at ?? point.at, value: point.bac });
   }
@@ -70,12 +68,12 @@ export interface SeriesInput {
   profile: BodyProfile;
   now: number;
   nightStart: number;
-  offsetMinutes: number;
-  boundaryHour: number;
+  /** The evening of a moment (QOL-02): one after-party is one point, not two. */
+  eveningOf: (at: number) => string;
 }
 
 export function buildSeries(period: CurvePeriod, input: SeriesInput): CurveSeries {
-  const { intakes, profile, now, nightStart, offsetMinutes, boundaryHour } = input;
+  const { intakes, profile, now, nightStart, eveningOf } = input;
   const sim = new BacSimulation(intakes, distributionVolume(profile), now);
   if (period === "day") return daySeries(sim, intakes, nightStart, now);
 
@@ -87,7 +85,7 @@ export function buildSeries(period: CurvePeriod, input: SeriesInput): CurveSerie
     average: 30 * DAY_MS,
   };
   const from = now - spans[period];
-  let points = nightlyPeaks(sim, from, now, offsetMinutes, boundaryHour);
+  let points = nightlyPeaks(sim, from, now, eveningOf);
 
   if (period === "average") {
     // 7-night moving average (O-24).
@@ -107,7 +105,7 @@ export interface GramStats {
 }
 
 /** Stats in grams of pure alcohol (O-28). */
-export function gramStats(intakes: DrinkIntake[], now: number, offsetMinutes: number, boundaryHour: number): GramStats {
+export function gramStats(intakes: DrinkIntake[], now: number, eveningOf: (at: number) => string): GramStats {
   const month = new Date(now);
   const monthStart = new Date(month.getFullYear(), month.getMonth(), 1).getTime();
   let thisMonth = 0;
@@ -118,7 +116,7 @@ export function gramStats(intakes: DrinkIntake[], now: number, offsetMinutes: nu
     const grams = ethanolGrams(intake.volumeMl, intake.abv);
     total += grams;
     if (intake.consumedAt >= monthStart) thisMonth += grams;
-    nights.add(nightKey(intake.consumedAt, offsetMinutes, boundaryHour));
+    nights.add(eveningOf(intake.consumedAt));
   }
   return { thisMonth, total, perNight: nights.size ? total / nights.size : 0 };
 }

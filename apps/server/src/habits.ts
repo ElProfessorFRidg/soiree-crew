@@ -1,3 +1,4 @@
+import { eveningsOf } from "@crew/units";
 import type { Context } from "./context";
 import { audiencesOf, canSee } from "./profileRules";
 import { median, usualTime } from "./stats";
@@ -23,6 +24,13 @@ export async function personalClock(ctx: Context, userId: string): Promise<Perso
   );
   return { timeZone: crew[0]?.time_zone ?? "Europe/Paris", dayBoundaryHour: clock.dayBoundaryHour };
 }
+
+/** QOL-02: the evening of any moment for this person, an after-party past their day boundary included. The phone counts the same way. */
+const eveningsFor = (clock: PersonalClock, times: readonly number[]) =>
+  eveningsOf(times, {
+    keyOf: (at) => nightOf(at, clock.timeZone, clock.dayBoundaryHour),
+    hourOf: (at) => new Date(at + offsetMinutes(at, clock.timeZone) * 60_000).getUTCHours(),
+  });
 
 /**
  * N-16: the people a viewer may filter figures by: crew mates whose "nights" profile section is
@@ -68,11 +76,12 @@ export interface OwnNight {
  */
 export async function ownNights(ctx: Context, ownerId: string): Promise<{ nights: OwnNight[]; timeZone: string }> {
   const clock = await personalClock(ctx, ownerId);
-  const keyOf = (at: number) => nightOf(at, clock.timeZone, clock.dayBoundaryHour);
-  const drinks = await ctx.db.query<{ party_id: string | null; consumed_at: number }>(
-    "select party_id, consumed_at from drinks where user_id = $1 and deleted_at is null and kind <> 'soft' and consumed_at > 0 order by consumed_at",
+  const drunk = await ctx.db.query<{ party_id: string | null; consumed_at: number; kind: string }>(
+    "select party_id, consumed_at, kind from drinks where user_id = $1 and deleted_at is null and consumed_at > 0 order by consumed_at",
     [ownerId],
   );
+  const keyOf = eveningsFor(clock, drunk.map((d) => Number(d.consumed_at)));
+  const drinks = drunk.filter((d) => d.kind !== "soft");
   const going = await ctx.db.query<{ starts_at: number }>(
     "select p.starts_at from party_members m join parties p on p.id = m.party_id where m.user_id = $1 and m.response = 'going'",
     [ownerId],
@@ -114,11 +123,12 @@ export interface Habits {
  * `only` restricts the figures to some nights (N-16 filters).
  */
 export async function personalHabits(ctx: Context, userId: string, clock: PersonalClock, only?: ReadonlySet<string>): Promise<Habits> {
-  const keyOf = (at: number) => nightOf(at, clock.timeZone, clock.dayBoundaryHour);
-  const drinks = await ctx.db.query<{ consumed_at: number }>(
-    "select consumed_at from drinks where user_id = $1 and deleted_at is null and kind <> 'soft' and consumed_at > 0 order by consumed_at",
+  const drunk = await ctx.db.query<{ consumed_at: number; kind: string }>(
+    "select consumed_at, kind from drinks where user_id = $1 and deleted_at is null and consumed_at > 0 order by consumed_at",
     [userId],
   );
+  const keyOf = eveningsFor(clock, drunk.map((d) => Number(d.consumed_at)));
+  const drinks = drunk.filter((d) => d.kind !== "soft");
   const checkIns = await ctx.db.query<{ at: number; until: number }>(
     "select at, coalesce(ended_at, last_proof_at) as until from check_ins where user_id = $1 and verdict = 'accepted'",
     [userId],

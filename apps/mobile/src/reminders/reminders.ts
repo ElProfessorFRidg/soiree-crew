@@ -1,14 +1,16 @@
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 import { estimateBac, type BacEstimate, type DrinkIntake } from "@crew/bac";
-import { afterQuietHours, breathRatio, countryRules, formatBacValue, type UserPreferences } from "@crew/units";
+import { afterQuietHours, breathRatio, countryRules, formatBacValue, runStart, type UserPreferences } from "@crew/units";
 import { createTranslator, type Translator } from "@/i18n";
-import { formatClock } from "@/i18n/format";
+import { formatClock, formatDuration } from "@/i18n/format";
 import { variantKey } from "@/i18n/variants";
+import { logsWater, tonightOf } from "@/drinks/evening";
 import { useAppStore } from "@/state/store";
 import { REMOTE_PUSH } from "@/notify/remote";
 import { cancelOutingNudge } from "@/location/outing";
-import { limitWarningAt, nextWaterAt, nightOf, settledWater } from "./timing";
+import { partyNow } from "./context";
+import { limitWarningAt, nextWaterAt, nightOf, settledWater, waterDue, waterLine } from "./timing";
 
 const MINUTE_MS = 60_000;
 const WATER_ID = "water-reminder";
@@ -37,12 +39,17 @@ const MORNING_HOUR = 10;
 const FULL_DRINK_GRAMS = 5;
 const fullDrink = (d: { volumeMl: number; abv: number }) => d.volumeMl * d.abv * 0.789 >= FULL_DRINK_GRAMS;
 
-/** Water streak line from this many drinks in a row without water. */
-const STREAK_FROM = 2;
+/** "Bien dormi ?" is for the morning after a real night: this many full drinks, or a party. */
+const NIGHT_DRINKS = 3;
+/** The latest the morning after waits for the estimate to be back to zero. */
+const MORNING_LATEST_HOUR = 12;
 /** The peak warning goes this long before the estimated peak. */
 const PEAK_LEAD_MS = 10 * MINUTE_MS;
 /** bac.md §2.5: a drink with no water since the previous one gets a reminder 20 min later. */
 const WATER_AFTER_DRY_DRINK_MS = 20 * MINUTE_MS;
+
+/** When a notification was shown, in ms: iOS gives seconds, Android milliseconds. */
+export const shownAt = (date: number): number => (date < 1e11 ? date * 1000 : date);
 
 const supported = Platform.OS === "ios" || Platform.OS === "android";
 
@@ -169,11 +176,14 @@ export async function muteUntilMorning(): Promise<void> {
   if (morning.getHours() >= dayBoundaryHour) morning.setDate(morning.getDate() + 1);
   morning.setHours(dayBoundaryHour, 0, 0, 0);
   useAppStore.setState({ remindersMutedUntil: morning.getTime() });
+  await cancelNightNudges();
+}
+
+/** Everything that speaks during the night, taken back; the morning after stays. */
+async function cancelNightNudges(): Promise<void> {
   await cancelWaterReminder(Date.now());
   await cancelLimitWarning(Date.now());
-  await Notifications.cancelScheduledNotificationAsync(PEAK_ID).catch(() => undefined);
-  // The morning after stays: it comes once the mute is over.
-  for (const id of [FOOD_ID, PACE_ID, RIDE_ID]) await Notifications.cancelScheduledNotificationAsync(id).catch(() => undefined);
+  for (const id of [PEAK_ID, FOOD_ID, PACE_ID, RIDE_ID]) await Notifications.cancelScheduledNotificationAsync(id).catch(() => undefined);
 }
 
 /**
@@ -241,8 +251,10 @@ async function scheduleNightExtras(estimate: BacEstimate, i18n: Translator, pref
   const { drinks, nightNudges, nightNudgesAt } = useAppStore.getState();
   const backToZero = estimate.backToZeroAt;
   if (backToZero === null) return;
-  // Tonight's drinks: those of the current episode, up to 12 h back.
-  const tonight = drinks.filter((d) => d.abv > 0 && d.consumedAt > now - 12 * 60 * MINUTE_MS && d.consumedAt <= now).sort((a, b) => a.consumedAt - b.consumedAt);
+  // The drinks of the moment: a glass of wine at lunch says nothing of an evening that starts at ten.
+  const alcohol = drinks.filter((d) => d.abv > 0 && d.consumedAt <= now);
+  const from = runStart(alcohol.map((d) => d.consumedAt), now);
+  const tonight = from === null ? [] : alcohol.filter((d) => d.consumedAt >= from).sort((a, b) => a.consumedAt - b.consumedAt);
   const first = tonight[0];
   if (!first) return;
   const done = (kind: Extra) => {
@@ -284,14 +296,18 @@ async function scheduleNightExtras(estimate: BacEstimate, i18n: Translator, pref
   const limit = countryRules(preferences.legalCountry).limitBlood || 0.2;
   const high = profile ? estimateBac(intakes(), profile, rideAt).bac >= limit : false;
   const stillNight = new Date(rideAt).getHours() < 5;
-  await plan("ride", RIDE_ID, high && stillNight ? rideAt : null, i18n.t("reminders.rideTitle"), i18n.t(variantKey("reminders.rideBody", nightOf(now))), "/home");
+  // Someone who already said they were home needs no way home, even with one more glass on the sofa.
+  const home = partyNow()?.homeSafeAt != null;
+  await plan("ride", RIDE_ID, high && stillNight && !home ? rideAt : null, i18n.t("reminders.rideTitle"), i18n.t(variantKey("reminders.rideBody", nightOf(now))), "/home");
 
   // The morning after: the next morning at a decent hour, opening the morning screen.
-  if (nightNudges.morning) {
+  // One beer after work is not a night to wake up from.
+  if (nightNudges.morning && (tonight.filter(fullDrink).length >= NIGHT_DRINKS || partyNow() !== null)) {
     const morning = new Date(now);
     if (morning.getHours() >= MORNING_HOUR) morning.setDate(morning.getDate() + 1);
+    const latest = new Date(morning).setHours(MORNING_LATEST_HOUR, 0, 0, 0);
     morning.setHours(MORNING_HOUR, 0, 0, 0);
-    const at = afterQuietHours(Math.max(morning.getTime(), backToZero), preferences.quietFromHour, preferences.quietToHour);
+    const at = afterQuietHours(Math.min(Math.max(morning.getTime(), backToZero), latest), preferences.quietFromHour, preferences.quietToHour);
     await schedule(MORNING_ID, at, i18n.t("reminders.morningTitle"), i18n.t(variantKey("reminders.morningBody", nightOf(now))), undefined, "/morning");
     useAppStore.setState((s) => ({ nightNudgesAt: { ...s.nightNudgesAt, morning: at } }));
   } else {
@@ -315,6 +331,11 @@ export async function refreshReminders(): Promise<void> {
 
   await updateNightNotification(estimate, i18n, preferences).catch(() => undefined);
 
+  const party = partyNow();
+  // Home, and nothing drunk since: nobody needs a nudge in bed, only the morning after is left.
+  const home = party?.homeSafeAt ?? null;
+  if (home !== null && !drinks.some((d) => d.abv > 0 && d.consumedAt > home)) return cancelNightNudges();
+
   // Water (O-27).
   const interval = preferences.waterReminderMinutes;
   /** Times of the night notifications scheduled in this pass, to keep them apart. */
@@ -323,23 +344,21 @@ export async function refreshReminders(): Promise<void> {
   if (interval === null || backToZero === null) {
     await cancelWaterReminder(now);
   } else {
-    const lastWater = water.reduce((latest, w) => Math.max(latest, w.at), 0);
-    const sortedDrinks = drinks.filter((d) => d.abv > 0).map((d) => d.consumedAt).sort((a, b) => b - a);
-    const lastDrink = sortedDrinks[0] ?? 0;
-    const previousDrink = sortedDrinks[1] ?? 0;
-    const dryDrink = lastDrink > lastWater && lastWater < previousDrink;
-    let due = Math.max(lastWater, lastDrink) + interval * MINUTE_MS;
-    if (dryDrink) due = Math.min(due, lastDrink + WATER_AFTER_DRY_DRINK_MS);
-    const waterReminder = settledWater(useAppStore.getState().waterReminder, now);
-    const at = nextWaterAt(due, waterReminder, now);
-    if (at < backToZero) {
-      // Two drinks or more in a row with no water between: the streak line, with the count.
-      const streak = drinks.filter((d) => d.abv > 0 && fullDrink(d) && d.consumedAt > lastWater).length;
-      const body = streak >= STREAK_FROM
-        ? i18n.t(variantKey("reminders.waterStreak", String(at)), { count: streak })
-        : lastWater > 0
-          ? i18n.t(variantKey("reminders.waterSince", String(at)), { minutes: Math.round((at - lastWater) / MINUTE_MS) })
-          : i18n.t(variantKey("reminders.waterNone", String(at)));
+    // Tonight's glasses only: the evenings before have nothing to do with this one.
+    const { dayBoundaryHour } = preferences;
+    const tonight = tonightOf({ drinks, water }, now, dayBoundaryHour, party?.liveSince ?? null);
+    const alcohol = tonight.drinks.filter((d) => d.abv > 0 && d.consumedAt <= now);
+    const waterTonight = tonight.water.map((w) => w.at);
+    const due = waterDue({ drinks: alcohol.map((d) => d.consumedAt), water: waterTonight }, interval * MINUTE_MS, WATER_AFTER_DRY_DRINK_MS, now);
+    // A glass of water since the last reminder: it was heard, the next ones start over.
+    const settled = settledWater(useAppStore.getState().waterReminder, now);
+    const heard = settled.shownAt !== null && waterTonight.some((at) => at >= settled.shownAt!);
+    const waterReminder = heard ? { ...settled, ignored: 0 } : settled;
+    const at = due === null ? null : nextWaterAt(due, waterReminder, now);
+    if (at !== null && at < backToZero) {
+      const line = waterLine({ drinks: alcohol.filter(fullDrink).map((d) => d.consumedAt), water: waterTonight }, logsWater({ drinks, water }, now, dayBoundaryHour), at);
+      const values: Record<string, string | number> = line.base === "reminders.waterStreak" ? { count: line.count } : line.base === "reminders.waterSince" ? { time: formatDuration(line.sinceMs, preferences.language) } : {};
+      const body = i18n.t(variantKey(line.base, String(at)), values);
       await schedule(WATER_ID, at, i18n.t("reminders.waterTitle"), body, WATER_CATEGORY);
       useAppStore.setState({ waterReminder: { ...waterReminder, pendingAt: at } });
       taken.push(at);
