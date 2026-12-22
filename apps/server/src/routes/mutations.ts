@@ -76,15 +76,20 @@ class Rejection extends Error {
   }
 }
 
-/** The party a write belongs to: the user's party that covers that moment and is not closed. */
-async function partyAt(db: Db, userId: string, at: number): Promise<string | null> {
-  const rows = await db.query<{ id: string }>(
-    `select p.id from parties p join party_members m on m.party_id = p.id
-     where m.user_id = $1 and m.response = 'going' and p.closed_at is null and p.starts_at <= $2 and p.ends_at >= $2
-     order by p.starts_at desc limit 1`,
-    [userId, at],
+/**
+ * The party a write belongs to: the user's party that covers that moment. A closed one only takes what
+ * the phone proves it logged before the end (AC-12), so a night spent offline is not lost and nobody
+ * adds a drink to a night that is over.
+ */
+async function partyAt(db: Db, userId: string, at: number, proof: Proof | null = null): Promise<{ id: string; closed: boolean } | null> {
+  const loggedAt = proof?.trust === "ok" ? proof.eventTime : null;
+  const rows = await db.query<{ id: string; closed_at: number | null }>(
+    `select p.id, p.closed_at from parties p join party_members m on m.party_id = p.id
+     where m.user_id = $1 and m.response = 'going' and p.starts_at <= $2 and coalesce(p.closed_at, p.ends_at) >= $2 and (p.closed_at is null or p.closed_at >= $3::bigint)
+     order by p.closed_at is null desc, p.starts_at desc limit 1`,
+    [userId, at, loggedAt],
   );
-  return rows[0]?.id ?? null;
+  return rows[0] ? { id: rows[0].id, closed: rows[0].closed_at !== null } : null;
 }
 
 async function touchParty(ctx: Context, db: Db, partyId: string | null, userId: string, at: number, changed: Set<string>) {
@@ -123,7 +128,8 @@ async function apply(ctx: Context, db: Db, userId: string, mutation: MutationInp
       const owner = await db.query<{ user_id: string; sealed: string; consumed_at: number }>("select user_id, sealed, consumed_at from drinks where id = $1", [d.id]);
       if (owner[0] && owner[0].user_id !== userId) throw new Rejection("invalid");
       if (owner[0]) await dropStaleConfirmations(ctx, db, owner[0], d, d.id);
-      const partyId = await partyAt(db, userId, d.consumedAt);
+      const party = await partyAt(db, userId, d.consumedAt, proof);
+      const partyId = party?.id ?? null;
       const sealed = sealDrink(ctx, mutation);
       await db.query(
         `insert into drinks (id, user_id, party_id, kind, preset_id, sealed, consumed_at, logged_at, updated_at, envelope_trust)
@@ -134,8 +140,8 @@ async function apply(ctx: Context, db: Db, userId: string, mutation: MutationInp
         // its moment while a backdated batch still cannot pass for drinks logged on the spot.
         [d.id, userId, partyId, d.kind, d.presetId, sealed, d.consumedAt, proof?.eventTime ?? now, now, proof?.trust ?? null],
       );
-      await touchParty(ctx, db, partyId, userId, now, changedParties);
-      if (partyId && d.abv > 0) dangerChecks.add(partyId);
+      await touchParty(ctx, db, partyId, userId, party?.closed ? proof!.eventTime : now, changedParties);
+      if (party && !party.closed && d.abv > 0) dangerChecks.add(party.id);
       return;
     }
     case "drink.edit": {
@@ -152,7 +158,7 @@ async function apply(ctx: Context, db: Db, userId: string, mutation: MutationInp
       const kept = (
         await db.query<{ closed_at: number | null }>("select closed_at from parties where id = $1 and starts_at <= $2 and coalesce(closed_at, ends_at) >= $2", [before.party_id, d.consumedAt])
       )[0];
-      const partyId = kept ? before.party_id : await partyAt(db, userId, d.consumedAt);
+      const partyId = kept ? before.party_id : ((await partyAt(db, userId, d.consumedAt))?.id ?? null);
       await db.query("update drinks set kind = $2, preset_id = $3, sealed = $4, consumed_at = $5, party_id = $6, updated_at = $7 where id = $1", [
         d.id,
         d.kind,
@@ -182,13 +188,14 @@ async function apply(ctx: Context, db: Db, userId: string, mutation: MutationInp
     case "water.add": {
       const w = mutation.water;
       if (w.at > now + FUTURE_TOLERANCE_MS) throw new Rejection("invalid");
-      const partyId = await partyAt(db, userId, w.at);
+      const party = await partyAt(db, userId, w.at, proof);
+      const partyId = party?.id ?? null;
       await db.query(
         `insert into water (id, user_id, party_id, at, updated_at) values ($1, $2, $3, $4, $5)
          on conflict (id) do update set deleted_at = null, updated_at = $5 where water.user_id = $2`,
         [w.id, userId, partyId, w.at, now],
       );
-      await touchParty(ctx, db, partyId, userId, now, changedParties);
+      await touchParty(ctx, db, partyId, userId, party?.closed ? proof!.eventTime : now, changedParties);
       return;
     }
     case "water.remove":

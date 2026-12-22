@@ -7,7 +7,11 @@ import { useT } from "@/i18n";
 import { formatClock } from "@/i18n/format";
 import { haptic } from "@/motion/haptics";
 import { useTheme } from "@/theme";
-import { createParty, fetchHabits, useCrewData, type CrewHabits, type PartyMood } from "@/server/crewData";
+import { rememberHome } from "@/location/homePlace";
+import { useWhere } from "@/location/useWhere";
+import { choiceOf, PlaceChips } from "@/party/PartyPlace";
+import { createParty, fetchHabits, useCrewData, type CrewHabits, type PartyMood, type PlaceChoice } from "@/server/crewData";
+import { useSession } from "@/server/session";
 import { linkCallToParty } from "@/server/radarData";
 import { useAppStore } from "@/state/store";
 import { Button } from "@/ui/Button";
@@ -59,7 +63,7 @@ export default function NewPartyScreen() {
   });
   const minutesNow = Math.floor((Date.now() - nightBase) / 60_000);
   const [crewId, setCrewId] = useState(params.crewId ?? crews[0]?.id ?? "");
-  const [mood, setMood] = useState<PartyMood>(() => ((MOODS as readonly string[]).includes(params.mood ?? "") ? (params.mood as PartyMood) : "party"));
+  const [pickedMood, setMood] = useState<PartyMood | null>(() => ((MOODS as readonly string[]).includes(params.mood ?? "") ? (params.mood as PartyMood) : null));
   const [name, setName, clearName] = useDraft("new-party:name", params.name ?? "");
   const [kind, setKind] = useState<"party" | "trip">("party");
   const [dayOffset, setDayOffset] = useState(() => {
@@ -103,9 +107,23 @@ export default function NewPartyScreen() {
     return d;
   }, [dayOffset, nightBase]);
 
-  const weekday = new Intl.DateTimeFormat(i18n.locale, { weekday: "long" }).format(day);
-  const autoName = habits?.venue ? i18n.t("newParty.autoNameAt", { weekday, venue: habits.venue.name }) : i18n.t("newParty.autoName", { weekday });
   const startsAt = atMinutes(day, start);
+  // Where I am says where the party is only when it starts now.
+  const startsNow = dayOffset === 0 && startsAt <= Date.now() + STEP_MIN * 60_000;
+  const where = useWhere(crewId, startsNow);
+  const [pickedPlace, setPlace] = useState<PlaceChoice | null>(null);
+  const me = useSession((state) => state.session);
+  const crew = crews.find((c) => c.id === crewId);
+  const place = pickedPlace ?? (startsNow ? choiceOf(where.guess, me?.userId) : null);
+  const mood = pickedMood ?? (place?.kind === "home" ? "home" : "party");
+  const usualBar = habits?.venue ?? null;
+  const placeBar = place?.kind === "venue" ? ([usualBar, ...where.near.flatMap((p) => (p.kind === "venue" ? [{ id: p.venueId, name: p.name }] : []))].find((v) => v?.id === place.venueId)?.name ?? null) : null;
+  const host = place?.kind === "home" && place.hostId ? (crew?.members.find((m) => m.id === place.hostId)?.displayName ?? null) : null;
+
+  const weekday = new Intl.DateTimeFormat(i18n.locale, { weekday: "long" }).format(day);
+  // The crew's usual bar names the party only while nobody said where it is.
+  const bar = place ? placeBar : usualBar?.name;
+  const autoName = bar ? i18n.t("newParty.autoNameAt", { weekday, venue: bar }) : host ? i18n.t("newParty.autoNameHome", { weekday, name: host }) : i18n.t("newParty.autoName", { weekday });
   const endsAt = kind === "trip" ? atMinutes(new Date(day.getTime() + tripDays * DAY_MS), end - 24 * 60) : atMinutes(day, end);
   const dayChips = Array.from({ length: 7 }, (_, offset) => {
     if (offset === 0) return i18n.t("newParty.today");
@@ -136,7 +154,7 @@ export default function NewPartyScreen() {
           loading={busy}
           onPress={() => {
             setBusy(true);
-            createParty({ id: partyId, crewId, name: name.trim() || autoName, mood, kind, startsAt, endsAt })
+            createParty({ id: partyId, crewId, name: name.trim() || autoName, mood, kind, startsAt, endsAt, place })
               .then(async () => {
                 // N-03: the call becomes the party, and everyone who said "in" is going.
                 if (params.outCallId) await linkCallToParty(params.outCallId, partyId).catch(() => undefined);
@@ -162,11 +180,34 @@ export default function NewPartyScreen() {
           <Text variant="label">{i18n.t("newParty.crew")}</Text>
           <View style={styles.chips}>
             {crews.map((crew) => (
-              <Chip key={crew.id} label={crew.name} selected={crew.id === crewId} onPress={() => setCrewId(crew.id)} />
+              <Chip
+                key={crew.id}
+                label={crew.name}
+                selected={crew.id === crewId}
+                onPress={() => {
+                  setCrewId(crew.id);
+                  // Its bars and its people are another crew's.
+                  setPlace(null);
+                }}
+              />
             ))}
           </View>
         </Panel>
       ) : null}
+
+      <Panel>
+        <Text variant="label">{i18n.t("newParty.place")}</Text>
+        <PlaceChips
+          crewId={crewId}
+          value={place}
+          near={where.near}
+          {...(usualBar ? { extra: [usualBar] } : {})}
+          onChange={(choice) => {
+            setPlace(choice);
+            if (startsNow && where.here && choice.kind === "home" && choice.hostId === me?.userId) void rememberHome(where.here);
+          }}
+        />
+      </Panel>
 
       <Panel>
         <Text variant="label">{i18n.t("newParty.mood")}</Text>

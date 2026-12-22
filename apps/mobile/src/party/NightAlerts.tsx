@@ -7,7 +7,7 @@ import { breathRatio, countryRules, formatBacValue } from "@crew/units";
 import { useT, type Translator } from "@/i18n";
 import { formatClock } from "@/i18n/format";
 import { haptic } from "@/motion/haptics";
-import { refreshLiveParty, setPartyStatus, useCrewData, useEndedParty, useLiveParty, type LiveMember } from "@/server/crewData";
+import { hostsAtHome, refreshLiveParty, setPartyStatus, useCrewData, useEndedParty, useLiveParty, type LiveMember } from "@/server/crewData";
 import { showFailure } from "@/server/errors";
 import { useSession } from "@/server/session";
 import { useNow } from "@/state/hooks";
@@ -75,8 +75,8 @@ function HomeCheck({ i18n, now }: { i18n: Translator; now: number }) {
   if (!ended || !live) return null;
   const going = live.members.filter((m) => m.response === "going");
   const mine = going.find((m) => m.userId === me);
-  const missing = going.filter((m) => m.userId !== me && m.homeSafeAt === null);
-  const asked = mine !== undefined && mine.homeSafeAt === null;
+  const missing = going.filter((m) => m.userId !== me && m.homeSafeAt === null && !hostsAtHome(ended, m.userId));
+  const asked = mine !== undefined && mine.homeSafeAt === null && !hostsAtHome(ended, me);
   if (!asked && missing.length === 0) return null;
   return (
     <Panel {...(asked ? { tint: "amber" as const } : {})} style={styles.panel}>

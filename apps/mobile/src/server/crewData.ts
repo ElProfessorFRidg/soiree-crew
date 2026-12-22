@@ -52,6 +52,16 @@ export interface Crew {
 export type PartyMood = "party" | "home" | "apero" | "dinner" | "games" | "movie" | "birthday" | "champagne" | "sunset" | "costume" | "wine" | "fire" | "night" | "tropical";
 export type PartyResponse = "invited" | "going" | "declined";
 
+/** Where a party is, in words: a bar of the crew, someone's home, outside. Never a position. */
+export type PlaceChoice = { kind: "venue"; venueId: string } | { kind: "home"; hostId: string | null } | { kind: "outside" };
+export interface PartyPlace {
+  kind: PlaceChoice["kind"];
+  venueId: string | null;
+  hostId: string | null;
+  /** The bar's name, or the host's. Null when nobody said whose home it is. */
+  name: string | null;
+}
+
 export interface Party {
   id: string;
   crewId: string;
@@ -72,7 +82,12 @@ export interface Party {
   /** N-29: minutes without a sign of life before the party is told. */
   quietAfterMinutes?: number;
   createdBy?: string;
+  /** Null until someone says it. Missing on a server from before places. */
+  place?: PartyPlace | null;
 }
+
+/** The host of a party at home is home already: nobody asks, nobody worries. */
+export const hostsAtHome = (party: Pick<Party, "place">, userId: string | undefined): boolean => party.place?.kind === "home" && !!userId && party.place.hostId === userId;
 
 export interface LiveMember {
   userId: string;
@@ -158,8 +173,10 @@ export async function refreshParties(): Promise<void> {
   if (live) await refreshLiveParty(live.id);
   // N-25: the "are you home?" question waits for the end of the night I go to.
   if (live && live.kind === "party") {
-    const me = useCrewData.getState().live[live.id]?.members.find((m) => m.userId === useSession.getState().session?.userId);
-    if (!me?.homeSafeAt) void scheduleHomeCheck(live).catch(() => undefined);
+    const myId = useSession.getState().session?.userId;
+    const me = useCrewData.getState().live[live.id]?.members.find((m) => m.userId === myId);
+    if (hostsAtHome(live, myId)) void cancelHomeCheck(live.id).catch(() => undefined);
+    else if (!me?.homeSafeAt) void scheduleHomeCheck(live).catch(() => undefined);
   }
 }
 
@@ -211,6 +228,7 @@ export interface NewParty {
   kind: "party" | "trip";
   startsAt: number;
   endsAt: number;
+  place?: PlaceChoice | null;
 }
 
 export async function createParty(input: NewParty): Promise<void> {
@@ -219,6 +237,12 @@ export async function createParty(input: NewParty): Promise<void> {
     if (!(error instanceof ApiError && error.failure.kind === "http" && error.failure.code === "exists")) throw error;
   });
   await refreshParties().catch(() => undefined);
+}
+
+/** Tells the party where it is. The answer carries the names, so the row changes at once. */
+export async function setPartyPlace(partyId: string, choice: PlaceChoice): Promise<void> {
+  const { place } = await api<{ place: PartyPlace | null }>(`/v1/parties/${partyId}/place`, { method: "PUT", body: { place: choice } });
+  patchParty(partyId, { place });
 }
 
 /** Optimistic reply to an invitation (O-36): the card moves at once and comes back if the server refuses. */

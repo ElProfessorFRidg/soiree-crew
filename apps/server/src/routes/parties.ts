@@ -5,7 +5,9 @@ import { assertCrewMember, HttpError, requireUser, type Context } from "../conte
 import { assertPublishable } from "../posting";
 import { intakeOf, PRE_PARTY_MS, sweepParty, tellUnwell } from "../nightWatch";
 import { notifyRecapReady } from "../notifications/producers";
-import { partySchema, responseSchema } from "../schemas";
+import { bringInMyNight } from "../lateDrinks";
+import { checkedPlace, PARTY_WITH_PLACE, placeView, type PlaceColumns } from "../partyPlace";
+import { partyPlaceSchema, partySchema, responseSchema } from "../schemas";
 import { notifyPartyStarted } from "../suggestions";
 
 const HOUR_MS = 3_600_000;
@@ -15,7 +17,7 @@ const LAST_KNOWN_MAX_AGE_MS = 2 * HOUR_MS;
 const MAX_PARTY_MS = 18 * HOUR_MS;
 const MAX_TRIP_MS = 10 * 24 * HOUR_MS;
 
-interface PartyRow {
+interface PartyRow extends PlaceColumns {
   id: string;
   crew_id: string;
   name: string;
@@ -44,6 +46,7 @@ function partyView(row: PartyRow, now: number) {
     live: row.closed_at === null && row.starts_at <= now && row.ends_at >= now,
     // COM-05: the place where the hosts opened the party to join requests, if they did.
     openVenueId: row.open_venue_id ?? null,
+    place: placeView(row),
   };
 }
 
@@ -65,7 +68,7 @@ async function closeEnded(ctx: Context): Promise<void> {
 /** The party's crew, or a guest invited from outside it (COM-05). Anyone else gets a 404. */
 export async function loadPartyForMember(ctx: Context, partyId: string, userId: string): Promise<PartyRow> {
   const rows = await ctx.db.query<PartyRow>(
-    `select p.* from parties p where p.id = $1 and (
+    `select ${PARTY_WITH_PLACE} from parties p where p.id = $1 and (
        exists (select 1 from crew_members c where c.crew_id = p.crew_id and c.user_id = $2)
        or exists (select 1 from party_members g where g.party_id = p.id and g.user_id = $2 and g.guest))`,
     [partyId, userId],
@@ -95,11 +98,12 @@ export function partyRoutes(app: FastifyInstance, ctx: Context): void {
     const now = ctx.now();
     const existing = await ctx.db.query("select 1 from parties where id = $1", [input.id]);
     if (existing.length) throw new HttpError(409, "exists");
+    const place = await checkedPlace(ctx, { id: input.id, crew_id: input.crewId }, input.place);
     await ctx.db.transaction(async (tx) => {
       await tx.query(
-        `insert into parties (id, crew_id, name, mood, kind, starts_at, ends_at, created_by, created_at)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-        [input.id, input.crewId, input.name, input.mood, input.kind, input.startsAt, input.endsAt, user.id, now],
+        `insert into parties (id, crew_id, name, mood, kind, starts_at, ends_at, created_by, created_at, place_kind, place_venue_id, place_host_id)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+        [input.id, input.crewId, input.name, input.mood, input.kind, input.startsAt, input.endsAt, user.id, now, ...place],
       );
       // The whole crew is invited; the creator is going.
       await tx.query(
@@ -107,10 +111,11 @@ export function partyRoutes(app: FastifyInstance, ctx: Context): void {
          select $1, m.user_id, case when m.user_id = $2 then 'going' else 'invited' end from crew_members m where m.crew_id = $3`,
         [input.id, user.id, input.crewId],
       );
+      await bringInMyNight(tx, input.id, user.id, now);
     });
     const members = await ctx.db.query<{ user_id: string }>("select user_id from crew_members where crew_id = $1", [input.crewId]);
     ctx.live.notify(members.map((m) => m.user_id), { type: "crew.changed", crewId: input.crewId });
-    const rows = await ctx.db.query<PartyRow>("select * from parties where id = $1", [input.id]);
+    const rows = await ctx.db.query<PartyRow>(`select ${PARTY_WITH_PLACE} from parties p where p.id = $1`, [input.id]);
     // QOL-17: a party launched now tells the rest of the crew. A failure never fails the creation.
     await notifyPartyStarted(ctx, rows[0]!).catch(() => undefined);
     return reply.status(201).send({ party: partyView(rows[0]!, now) });
@@ -122,7 +127,7 @@ export function partyRoutes(app: FastifyInstance, ctx: Context): void {
     await closeEnded(ctx);
     const now = ctx.now();
     const rows = await ctx.db.query<PartyRow & { response: string; guest: boolean; may_bring_crew: boolean; invited_by_name: string | null; crew_role: string | null }>(
-      `select p.*, m.response, m.guest, m.may_bring_crew, u.display_name as invited_by_name, cm.role as crew_role
+      `select ${PARTY_WITH_PLACE}, m.response, m.guest, m.may_bring_crew, u.display_name as invited_by_name, cm.role as crew_role
        from parties p join party_members m on m.party_id = p.id and m.user_id = $1
        left join users u on u.id = m.invited_by
        left join crew_members cm on cm.crew_id = p.crew_id and cm.user_id = $1
@@ -159,6 +164,7 @@ export function partyRoutes(app: FastifyInstance, ctx: Context): void {
        on conflict (party_id, user_id) do update set response = $3`,
       [party.id, user.id, response],
     );
+    if (response === "going") await bringInMyNight(ctx.db, party.id, user.id, now);
     ctx.live.notify(await partyAudience(ctx, party), { type: "party.changed", partyId: party.id });
     return { response };
   });
@@ -231,6 +237,19 @@ export function partyRoutes(app: FastifyInstance, ctx: Context): void {
     const members = await ctx.db.query<{ user_id: string }>("select user_id from party_members where party_id = $1 and response <> 'declined'", [party.id]);
     ctx.live.notify(members.map((m) => m.user_id), { type: "party.changed", partyId: party.id });
     return { quietAfterMinutes: input.quietAfterMinutes };
+  });
+
+  /** Where the party is, said by anyone who is going. Null takes it back. */
+  app.put<{ Params: { id: string } }>("/v1/parties/:id/place", async (request) => {
+    const user = requireUser(request);
+    const party = await loadPartyForMember(ctx, request.params.id, user.id);
+    const { place } = z.object({ place: partyPlaceSchema.nullable() }).parse(request.body);
+    if (party.closed_at !== null || party.ends_at < ctx.now()) throw new HttpError(409, "party_closed");
+    const going = await ctx.db.query("select 1 from party_members where party_id = $1 and user_id = $2 and response = 'going'", [party.id, user.id]);
+    if (!going.length) throw new HttpError(403, "forbidden");
+    await ctx.db.query("update parties set place_kind = $2, place_venue_id = $3, place_host_id = $4 where id = $1", [party.id, ...(await checkedPlace(ctx, party, place))]);
+    ctx.live.notify(await partyAudience(ctx, party), { type: "party.changed", partyId: party.id });
+    return { place: placeView(await loadPartyForMember(ctx, party.id, user.id)) };
   });
 
   /**
@@ -546,7 +565,8 @@ export function partyRoutes(app: FastifyInstance, ctx: Context): void {
     // push: party.stripReady (JOY-09: the party is over, the photo strip is ready; after quiet hours, QOL-20)
     // N-25: the night is over; whoever went and is not home yet is asked.
     ctx.live.notify(
-      members.filter((m) => m.response === "going" && m.home_safe_at === null).map((m) => m.user_id),
+      // The host of a party at home has nowhere to go back to.
+      members.filter((m) => m.response === "going" && m.home_safe_at === null && !(party.place_kind === "home" && party.place_host_id === m.user_id)).map((m) => m.user_id),
       { type: "party.homeCheck", partyId: party.id },
     );
     await notifyRecapReady(ctx, party.id);

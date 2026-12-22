@@ -12,6 +12,7 @@ import { easings } from "@/motion/easing";
 import { haptic } from "@/motion/haptics";
 import { closeParty, refreshLiveParty, setPartyStatus, setQuietAfter, useCrewData, type LiveMember } from "@/server/crewData";
 import { mapUrl } from "@/party/NightAlerts";
+import { PartyPlaceRow } from "@/party/PartyPlace";
 import { Stepper } from "@/ui/Stepper";
 import { useSession } from "@/server/session";
 import { useNow } from "@/state/hooks";
@@ -225,6 +226,7 @@ export default function LiveScreen() {
           </Animated.View>
         ))}
       </View>
+      {party ? <PartyPlaceRow party={party} /> : null}
       <LastKnown members={members} />
       <Movements members={members} />
       {live?.party.live && party && (party.createdBy === me || crewRole === "admin") ? <QuietSetting partyId={id} minutes={party.quietAfterMinutes ?? 45} /> : null}
