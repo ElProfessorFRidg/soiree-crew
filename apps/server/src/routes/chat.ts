@@ -50,12 +50,8 @@ function chatDir(ctx: Context, sub: string): string {
   return dir;
 }
 const blobPath = (ctx: Context, id: string) => join(chatDir(ctx, "chat"), `${id}.bin`);
-const backupPath = (ctx: Context, userId: string) => join(chatDir(ctx, "chat-backups"), `${userId}.bin`);
-
 /** O-07: the sealed chat backup goes with the account. */
-export async function deleteChatBackup(ctx: Context, userId: string): Promise<void> {
-  await unlink(backupPath(ctx, userId)).catch(() => undefined);
-}
+export const backupPath = (ctx: Context, userId: string) => join(chatDir(ctx, "chat-backups"), `${userId}.bin`);
 
 /** The MLS client of the device making the request, found by its session. */
 async function deviceOf(ctx: Context, request: FastifyRequest): Promise<{ id: string; userId: string } | null> {
@@ -74,7 +70,7 @@ async function requireDevice(ctx: Context, request: FastifyRequest) {
 async function partyClosed(db: Db, partyId: string, now: number): Promise<boolean> {
   const rows = await db.query<{ closed_at: number | null; ends_at: number }>("select closed_at, ends_at from parties where id = $1", [partyId]);
   const party = rows[0];
-  return !party || party.closed_at !== null || party.ends_at + PARTY_OPEN_AFTER_END_MS < now;
+  return !party || (party.closed_at ?? party.ends_at) + PARTY_OPEN_AFTER_END_MS < now;
 }
 
 /** Who belongs to a conversation right now: always derived from crews, parties and friendships. */

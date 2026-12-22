@@ -170,17 +170,40 @@ describe("check-ins and territories", () => {
 });
 
 describe("leaderboard (RANK-01, RANK-06)", () => {
-  async function drink(user: User, minutesFromNow = 0) {
+  async function drink(user: User, minutesFromNow = 0, extra: Record<string, unknown> = {}) {
     const id = randomUUID();
     const at = clock + minutesFromNow * MIN;
     await app.inject({
       method: "POST",
       url: "/v1/mutations",
       headers: user.auth,
-      payload: { mutations: [{ key: `k-${id}`, mutation: { kind: "drink.add", drink: { id, presetId: "m-pint", kind: "pint", volumeMl: 500, abv: 0.05, consumedAt: at, loggedAt: at, withFood: false } } }] },
+      payload: { mutations: [{ key: `k-${id}`, mutation: { kind: "drink.add", drink: { id, presetId: "m-pint", kind: "pint", volumeMl: 500, abv: 0.05, consumedAt: at, loggedAt: at, withFood: false, ...extra } } }] },
     });
     return id;
   }
+
+  it("stops counting past the danger cap of the estimate shown in the app, light meals included (RANK-07, O-85)", async () => {
+    const { users, crewId, partyId } = await setup("jade", "malik", "ines");
+    const [jade, malik, ines] = users as [User, User, User];
+    for (const u of [malik, ines]) {
+      const body = { weightKg: 70, bodyModel: "female", declaredBody: "female", healthConsentAt: clock };
+      await app.inject({ method: "POST", url: "/v1/mutations", headers: u.auth, payload: { mutations: [{ key: randomUUID(), mutation: { kind: "profile.set", profile: body } }] } });
+    }
+    // Five pints, 40 minutes apart: the last one starts above the cap after a light meal, below it after a full one.
+    for (let i = 0; i < 5; i++) {
+      for (const [u, food] of [
+        [malik, "light"],
+        [ines, "full"],
+      ] as const) {
+        const id = await drink(u, 0, { food });
+        expect((await app.inject({ method: "POST", url: `/v1/drinks/${id}/confirm`, headers: jade.auth })).statusCode).toBe(200);
+      }
+      clock += 40 * MIN;
+    }
+    const board = (await app.inject({ method: "GET", url: `/v1/crews/${crewId}/leaderboard?period=party&partyId=${partyId}&metric=drinks`, headers: jade.auth })).json() as { rows: { userId: string; value: number }[] };
+    const valueOf = (u: User) => board.rows.find((r) => r.userId === u.id)!.value;
+    expect([valueOf(malik), valueOf(ines)]).toEqual([4, 5]);
+  });
 
   it("counts only drinks a friend confirmed", async () => {
     const { users, crewId, partyId } = await setup("jade", "malik");
@@ -270,5 +293,34 @@ describe("cheers cannot launder check-ins (AC-04)", () => {
     expect(second.matched).toBe(true);
     const rows = await db.query<{ verdict: string }>("select verdict from check_ins where id = any($1::uuid[])", [[a.id, b.id]]);
     expect(rows.map((r) => r.verdict)).toEqual(["unverified", "unverified"]);
+  });
+});
+
+describe("cheers in one crew at another crew's bar (JOY-01, TER-04)", () => {
+  it("leaves the bar's boss in place", async () => {
+    const { users, crewId } = await setup("jade", "malik");
+    const [jade, malik] = users as [User, User];
+    const barCrew = ((await app.inject({ method: "POST", url: "/v1/crews", headers: malik.auth, payload: { name: "Les Pontons" } })).json() as { crew: { id: string } }).crew.id;
+    const { code } = (await app.inject({ method: "POST", url: `/v1/crews/${barCrew}/invites`, headers: malik.auth })).json() as { code: string };
+    await app.inject({ method: "POST", url: `/v1/invites/${code}/accept`, headers: jade.auth });
+    const bar = randomUUID();
+    await app.inject({ method: "POST", url: `/v1/crews/${barCrew}/venues`, headers: malik.auth, payload: { id: bar, name: "Le Quai", kind: "bar", ...ZINC } });
+    // The HQ counts from the first night (TER-11), so three hours there make Malik its boss.
+    await db.query("update venues set is_hq = true where id = $1", [bar]);
+    const stay = (u: User, at: number, verdict: string) =>
+      db.query(
+        `insert into check_ins (id, user_id, venue_id, at, last_proof_at, verdict, risk, signals, config_version, fix_hash, created_at)
+         values ($1, $2, $3, $4, $5, $6, 0, '[]', 1, 'h', $4)`,
+        [randomUUID(), u.id, bar, at, clock, verdict],
+      );
+    await stay(malik, clock - 180 * MIN, "accepted");
+    await stay(jade, clock - 5 * MIN, "unverified");
+    await db.query("insert into reigns (id, venue_id, user_id, season, started_at) values ($1, $2, $3, '2026-11', $4)", [randomUUID(), bar, malik.id, clock - 60 * MIN]);
+
+    await app.inject({ method: "POST", url: "/v1/cheers", headers: jade.auth, payload: { crewId } });
+    clock += 500;
+    expect((await app.inject({ method: "POST", url: "/v1/cheers", headers: malik.auth, payload: { crewId } })).json()).toMatchObject({ matched: true, proof: true });
+    expect(await db.query("select verdict from check_ins where user_id = $1", [jade.id])).toEqual([{ verdict: "accepted" }]);
+    expect(await db.query("select user_id, ended_at from reigns where venue_id = $1", [bar])).toEqual([{ user_id: malik.id, ended_at: null }]);
   });
 });

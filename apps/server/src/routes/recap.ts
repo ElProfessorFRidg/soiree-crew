@@ -1,7 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { BacSimulation, distributionVolume, type BodyProfile, type DrinkIntake } from "@crew/bac";
+import { BacSimulation, distributionVolume, type BodyProfile } from "@crew/bac";
 import { HttpError, requireUser, type Context } from "../context";
+import { intakeOf } from "../nightWatch";
 import { assertPublishable } from "../posting";
 import { RateLimiter } from "../ratelimit";
 import { signedPhotoUrl } from "./photos";
@@ -163,10 +164,7 @@ export function recapRoutes(app: FastifyInstance, ctx: Context): void {
     const attended = present.some((m) => m.user_id === user.id);
     const participants = present.map((m) => {
       const mine = drinkRows.filter((d) => d.user_id === m.user_id);
-      const intakes: DrinkIntake[] = mine.map((d) => {
-        const body = ctx.sealer.open<{ volumeMl: number; abv: number; withFood: boolean }>(d.sealed);
-        return { id: d.id, volumeMl: body.volumeMl, abv: body.abv, consumedAt: d.consumed_at, withFood: body.withFood };
-      });
+      const intakes = mine.map((d) => intakeOf(ctx, d));
       const profile = m.sealed ? ctx.sealer.open<BodyProfile>(m.sealed) : null;
       let curve: [number, number][] = [];
       let peak: number | null = null;

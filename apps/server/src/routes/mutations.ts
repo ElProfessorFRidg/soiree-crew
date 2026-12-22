@@ -89,9 +89,12 @@ async function partyAt(db: Db, userId: string, at: number): Promise<string | nul
 
 async function touchParty(ctx: Context, db: Db, partyId: string | null, userId: string, at: number, changed: Set<string>) {
   if (!partyId) return;
-  // O-37: the first sign of life is the arrival.
+  // O-37: the first sign of life is the arrival. A drink synced once the night is over marks who was
+  // there, and never moves activity seen during it (the "nights" board counts that).
   await db.query(
-    "update party_members set last_activity_at = greatest(coalesce(last_activity_at, 0), $3), arrived_at = coalesce(arrived_at, $3) where party_id = $1 and user_id = $2",
+    `update party_members m set last_activity_at = case when p.ends_at >= $3 then greatest(coalesce(m.last_activity_at, 0), $3) else coalesce(m.last_activity_at, $3) end,
+       arrived_at = coalesce(m.arrived_at, $3)
+     from parties p where p.id = m.party_id and m.party_id = $1 and m.user_id = $2`,
     [partyId, userId, at],
   );
   changed.add(partyId);
@@ -145,8 +148,11 @@ async function apply(ctx: Context, db: Db, userId: string, mutation: MutationInp
       const before = rows[0];
       if (!before || before.user_id !== userId || before.deleted_at !== null) throw new Rejection("invalid");
       await dropStaleConfirmations(ctx, db, before, d, d.id);
-      // A new time can move the drink to another night.
-      const partyId = await partyAt(db, userId, d.consumedAt);
+      // A new time can move the drink to another night, but a finished night keeps its own drinks.
+      const kept = (
+        await db.query<{ closed_at: number | null }>("select closed_at from parties where id = $1 and starts_at <= $2 and coalesce(closed_at, ends_at) >= $2", [before.party_id, d.consumedAt])
+      )[0];
+      const partyId = kept ? before.party_id : await partyAt(db, userId, d.consumedAt);
       await db.query("update drinks set kind = $2, preset_id = $3, sealed = $4, consumed_at = $5, party_id = $6, updated_at = $7 where id = $1", [
         d.id,
         d.kind,
@@ -159,7 +165,7 @@ async function apply(ctx: Context, db: Db, userId: string, mutation: MutationInp
       if (before.party_id) changedParties.add(before.party_id);
       if (partyId) {
         changedParties.add(partyId);
-        dangerChecks.add(partyId);
+        if (!kept?.closed_at) dangerChecks.add(partyId);
       }
       return;
     }
@@ -235,37 +241,45 @@ export function mutationRoutes(app: FastifyInstance, ctx: Context): void {
     const changedParties = new Set<string>();
     const dangerChecks = new Set<string>();
 
-    for (const { key, mutation, envelope } of batch.mutations) {
-      const stored = await ctx.db.query<{ result: string }>("select result from mutation_log where user_id = $1 and key = $2", [user.id, key]);
-      if (stored[0]) {
-        results.push(JSON.parse(stored[0].result) as MutationResult);
-        continue;
-      }
-      let result: MutationResult;
+    /** Applies one new event. A refusal is an answer, not a failure: it is thrown before the refused step writes anything. */
+    const settle = async (tx: Db, key: string, mutation: unknown, envelope: unknown): Promise<MutationResult> => {
       const parsed = mutationSchema.safeParse(mutation);
       if (!parsed.success) {
         request.log.warn({ issues: (parsed.error as ZodError).issues.length }, "mutation rejected by schema");
-        result = { key, status: "rejected", reason: "invalid" };
-      } else {
-        try {
-          const env = envelope === undefined ? null : envelopeSchema.safeParse(envelope);
-          if (env && !env.success) throw new Rejection("invalid");
-          // The chain moves on even if the write itself is then refused for its content (a future drink):
-          // otherwise the next event would look like a gap.
-          const proof = env?.success ? await ctx.db.transaction((tx) => checkEnvelope(tx, ctx.now(), user.id, key, mutation, env.data)) : null;
-          await ctx.db.transaction((tx) => apply(ctx, tx, user.id, parsed.data, changedParties, proof, dangerChecks));
-          result = { key, status: "accepted", serverTime: ctx.now() };
-        } catch (error) {
-          if (!(error instanceof Rejection)) throw error;
-          result = { key, status: "rejected", reason: error.reason };
-        }
+        return { key, status: "rejected", reason: "invalid" };
       }
-      await ctx.db.query("insert into mutation_log (key, user_id, result, created_at) values ($1, $2, $3, $4)", [
-        key,
-        user.id,
-        JSON.stringify(result),
-        ctx.now(),
-      ]);
+      try {
+        const env = envelope === undefined ? null : envelopeSchema.safeParse(envelope);
+        if (env && !env.success) throw new Rejection("invalid");
+        // The chain moves on even if the write itself is then refused for its content (a future drink):
+        // otherwise the next event would look like a gap.
+        const proof = env?.success ? await checkEnvelope(tx, ctx.now(), user.id, key, mutation, env.data) : null;
+        await apply(ctx, tx, user.id, parsed.data, changedParties, proof, dangerChecks);
+        return { key, status: "accepted", serverTime: ctx.now() };
+      } catch (error) {
+        if (!(error instanceof Rejection)) throw error;
+        return { key, status: "rejected", reason: error.reason };
+      }
+    };
+
+    for (const { key, mutation, envelope } of batch.mutations) {
+      // One transaction per event: its key, its place in the chain and its write land together or not at
+      // all, so a retry after a failure finds nothing half done and is never taken for a replay.
+      const result = await ctx.db.transaction(async (tx): Promise<MutationResult> => {
+        // The key comes first: the same event sent twice at once waits here for the other's answer.
+        const claimed = await tx.query("insert into mutation_log (key, user_id, result, created_at) values ($1, $2, '', $3) on conflict (user_id, key) do nothing returning key", [
+          key,
+          user.id,
+          ctx.now(),
+        ]);
+        if (!claimed.length) {
+          const stored = await tx.query<{ result: string }>("select result from mutation_log where user_id = $1 and key = $2", [user.id, key]);
+          return JSON.parse(stored[0]!.result) as MutationResult;
+        }
+        const settled = await settle(tx, key, mutation, envelope);
+        await tx.query("update mutation_log set result = $3 where user_id = $1 and key = $2", [user.id, key, JSON.stringify(settled)]);
+        return settled;
+      });
       results.push(result);
     }
 

@@ -1,9 +1,10 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { DANGER_CAP, estimateBac, ethanolGrams, type BodyProfile, type DrinkIntake } from "@crew/bac";
+import { DANGER_CAP, estimateBac, ethanolGrams, type BodyProfile } from "@crew/bac";
 import { seasonBounds } from "@crew/territory";
 import { AC_CONFIG, verifyDrinks } from "../anticheat";
 import { assertCrewMember, HttpError, requireUser, type Context } from "../context";
+import { intakeOf } from "../nightWatch";
 import { crewTimeZone, currentSeason } from "../territory";
 import { gameWins } from "./games";
 import { dayBoundaries, dayBoundaryOf, nightOf, offsetMinutes } from "../time";
@@ -104,7 +105,7 @@ export async function computeBoard(ctx: Context, crewId: string, from: number, t
   const boundaries = await dayBoundaries(ctx.db, ids);
   const rows = members.map((member) => {
     const mine = drinks.filter((d) => d.user_id === member.user_id);
-    const decoded = mine.map((d) => ({ row: d, body: ctx.sealer.open<{ volumeMl: number; abv: number; withFood: boolean }>(d.sealed) }));
+    const decoded = mine.map((d) => ({ row: d, body: intakeOf(ctx, d) }));
     const profile = member.sealed ? ctx.sealer.open<BodyProfile>(member.sealed) : null;
     let count = 0;
     let grams = 0;
@@ -122,9 +123,7 @@ export async function computeBoard(ctx: Context, crewId: string, from: number, t
         let verified = verdicts.get(d.row.id)?.status === "verified";
         if (verified && profile) {
           // RANK-07: past the danger cap, further drinks earn nothing.
-          const before: DrinkIntake[] = decoded
-            .filter((o) => o.row.consumed_at < d.row.consumed_at)
-            .map((o) => ({ id: o.row.id, volumeMl: o.body.volumeMl, abv: o.body.abv, consumedAt: o.row.consumed_at, withFood: o.body.withFood }));
+          const before = decoded.filter((o) => o.row.consumed_at < d.row.consumed_at).map((o) => o.body);
           if (estimateBac(before, profile, d.row.consumed_at).bac >= DANGER_CAP) verified = false;
         }
         if (verified) {

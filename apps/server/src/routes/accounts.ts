@@ -1,12 +1,13 @@
+import { unlink } from "node:fs/promises";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { bearer, requireUser, HttpError, type Context } from "../context";
 import { DUMMY_PASSWORD_HASH, hashPassword, needsRehash, hashToken, newCode, newId, newToken, verifyPassword } from "../crypto";
 import { notifyNewDevice } from "../notifications/producers";
 import { RateLimiter, TokenBucket } from "../ratelimit";
-import { deleteChatBackup } from "./chat";
-import { deletePhotoFiles, signedPhotoUrl } from "./photos";
-import { deleteReceiptFiles } from "./money";
+import { backupPath } from "./chat";
+import { photoPath, signedPhotoUrl } from "./photos";
+import { receiptPath } from "./money";
 import { ageOn, assertOldEnough, birthDateSchema } from "../age";
 import { accountSchema, passwordSchema } from "../schemas";
 import { exportToCsv } from "../csv";
@@ -25,6 +26,11 @@ async function createSession(ctx: Context, userId: string, deviceLabel: string):
     [hashToken(token), userId, deviceLabel, now],
   );
   return token;
+}
+
+/** Files cannot be rolled back: they go only once the rows that name them are gone for good. */
+async function removeFiles(paths: readonly string[]): Promise<void> {
+  for (const path of paths) await unlink(path).catch(() => undefined);
 }
 
 export function accountRoutes(app: FastifyInstance, ctx: Context): void {
@@ -355,8 +361,7 @@ export function accountRoutes(app: FastifyInstance, ctx: Context): void {
     const user = requireUser(request);
     const category = z.enum(DATA_CATEGORIES).parse(request.params.category);
     const now = ctx.now();
-    if (category === "photos") await deletePhotoFiles(ctx, user.id);
-    if (category === "receipts") await deleteReceiptFiles(ctx, user.id);
+    const files: string[] = [];
     await ctx.db.transaction(async (tx) => {
       switch (category) {
         case "drinks":
@@ -379,12 +384,16 @@ export function accountRoutes(app: FastifyInstance, ctx: Context): void {
           await tx.query("delete from night_statuses where user_id = $1", [user.id]);
           break;
         case "reviews":
+          for (const p of await tx.query<{ id: string }>("select id from review_photos where user_id = $1", [user.id])) files.push(photoPath(ctx, p.id));
           await tx.query("delete from place_reviews where user_id = $1", [user.id]);
           break;
         case "photos":
-          await tx.query("delete from photos where user_id = $1", [user.id]);
+          for (const p of await tx.query<{ id: string }>("delete from photos where user_id = $1 returning id", [user.id])) files.push(photoPath(ctx, p.id));
           break;
         case "receipts":
+          for (const e of await tx.query<{ receipt_id: string }>("select receipt_id from expenses where created_by = $1 and receipt_id is not null", [user.id])) {
+            files.push(receiptPath(ctx, e.receipt_id));
+          }
           await tx.query("update expenses set receipt_id = null where created_by = $1", [user.id]);
           break;
         case "recapReactions":
@@ -392,6 +401,7 @@ export function accountRoutes(app: FastifyInstance, ctx: Context): void {
           break;
       }
     });
+    await removeFiles(files);
     if (category === "drinks" || category === "water" || category === "customDrinks") ctx.live.notify([user.id], { type: "sync", reason: "own_write" });
     return reply.status(204).send();
   });
@@ -421,13 +431,21 @@ export function accountRoutes(app: FastifyInstance, ctx: Context): void {
     return reply.status(204).send();
   });
 
-  /** O-07: erases everything about the account. Crews it created stay for the others. */
+  /**
+   * O-07: erases everything about the account. Crews it created stay for the others, and so do the
+   * venues, pools and shared expenses it added there, without an author.
+   */
   app.delete("/v1/me", async (request, reply) => {
     const user = requireUser(request);
-    await deletePhotoFiles(ctx, user.id);
-    await deleteReceiptFiles(ctx, user.id);
-    await deleteChatBackup(ctx, user.id);
+    const files = [backupPath(ctx, user.id)];
     await ctx.db.transaction(async (tx) => {
+      const photos = await tx.query<{ id: string }>(
+        "select id from photos where user_id = $1 union all select id from review_photos where user_id = $1 union all select id from profile_photos where user_id = $1",
+        [user.id],
+      );
+      const receipts = await tx.query<{ receipt_id: string }>("select receipt_id from expenses where (created_by = $1 or payer_id = $1) and receipt_id is not null", [user.id]);
+      files.push(...photos.map((p) => photoPath(ctx, p.id)), ...receipts.map((e) => receiptPath(ctx, e.receipt_id)));
+      await tx.query("update expenses set receipt_id = null where created_by = $1", [user.id]);
       // Crews and parties nobody else is in go with the account; the others get a new owner.
       await tx.query(
         "delete from crews where created_by = $1 and not exists (select 1 from crew_members m where m.crew_id = crews.id and m.user_id <> $1)",
@@ -448,6 +466,7 @@ export function accountRoutes(app: FastifyInstance, ctx: Context): void {
       await tx.query("delete from crew_invites where created_by = $1", [user.id]);
       await tx.query("delete from users where id = $1", [user.id]);
     });
+    await removeFiles(files);
     return reply.status(204).send();
   });
 }

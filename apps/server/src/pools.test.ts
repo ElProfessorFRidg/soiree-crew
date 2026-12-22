@@ -165,6 +165,36 @@ describe("expenses in another currency, tied to a trip and a venue, with a recei
   });
 });
 
+describe("a party's pool stays in the party's crew (N-18)", () => {
+  it("refuses a pool tied to another crew's party, and keeps rounds out of one that already exists", async () => {
+    const { users, crewId } = await crew("jade", "malik");
+    const [jade, malik] = users as [User, User];
+    const { users: others, crewId: otherCrew } = await crew("eve");
+    const eve = others[0]!;
+    const partyId = await party(jade, crewId, "party", [malik]);
+
+    const refused = await newPool(eve, otherCrew, [eve.id], { partyId });
+    expect(refused.res.statusCode).toBe(400);
+    expect(refused.res.json()).toMatchObject({ error: "not_in_crew" });
+    expect((await newPool(jade, crewId, [malik.id], { partyId: randomUUID() })).res.statusCode).toBe(400);
+
+    // One made before the check existed.
+    const foreign = randomUUID();
+    await db.query("insert into pools (id, crew_id, party_id, name, currency, created_by, created_at) values ($1, $2, $3, 'Piège', 'EUR', $4, $5)", [foreign, otherCrew, partyId, eve.id, clock - 1]);
+    const round = await app.inject({
+      method: "POST",
+      url: `/v1/parties/${partyId}/rounds`,
+      headers: jade.auth,
+      payload: { id: randomUUID(), payerId: jade.id, memberIds: [jade.id, malik.id], drink: { presetId: "m-pint", kind: "pint", volumeMl: 500, abv: 0.05 }, amount: 1200, currency: "EUR" },
+    });
+    expect(round.statusCode).toBe(201);
+    expect(await db.query("select 1 from pool_members where pool_id = $1", [foreign])).toHaveLength(0);
+    const state = (await app.inject({ method: "GET", url: `/v1/parties/${partyId}/rounds`, headers: malik.auth })).json() as { pool: { id: string } | null };
+    expect(state.pool).not.toBeNull();
+    expect((await detail(malik, state.pool!.id)).pool.crewId).toBe(crewId);
+  });
+});
+
 describe("tonight's spend for the budget alert (N-20)", () => {
   it("adds up my share of the party's pools and of expenses tied to the party", async () => {
     const { users, crewId } = await crew("jade", "malik");
