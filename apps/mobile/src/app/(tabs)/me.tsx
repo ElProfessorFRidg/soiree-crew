@@ -25,7 +25,8 @@ export default function MeScreen() {
   const theme = useTheme();
   const profile = useAppStore((state) => state.profile);
   const preferences = useAppStore((state) => state.preferences);
-  const [draft, setDraft] = useState<ProfileDraft>(() => draftFromProfile(profile));
+  // Always the stored profile: this tab stays mounted while a sync brings another one.
+  const draft = draftFromProfile(profile);
   // COM-11: the venue-claim queue shows only for the server's operators (the server answers 403 otherwise).
   const session = useSession((s) => s.session);
   const [operator, setOperator] = useState(false);
@@ -54,7 +55,6 @@ export default function MeScreen() {
       showToast({ message: i18n.t("vault.weightLocked") });
       return;
     }
-    setDraft(next);
     saveProfile(next, profile?.healthConsentAt ?? Date.now());
   };
 

@@ -1,13 +1,9 @@
 import { View } from "react-native";
 import { avatarColor, palette } from "@crew/design-tokens";
+import { initials } from "./pure/initials";
 import { Text } from "./Text";
 
-/** First letter of the first two words, emoji and accents included (QOL-11). */
-export function initials(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  const letters = words.slice(0, 2).map((word) => Array.from(word)[0] ?? "");
-  return letters.join("").toLocaleUpperCase() || "?";
-}
+export { initials };
 
 interface Props {
   personId: string;

@@ -1,9 +1,9 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { randomUUID } from "expo-crypto";
-import { Platform } from "react-native";
+import { AppState as RNAppState, Platform } from "react-native";
 import { getCalendars, getLocales } from "expo-localization";
 import { create } from "zustand";
-import { createJSONStorage, persist } from "zustand/middleware";
+import { persist } from "zustand/middleware";
 import { keptCopyFor } from "@/system/keptCopy";
 import type { FoodLevel, UiLevel, UiLevelState } from "@crew/bac";
 import { defaultPreferences, type UserPreferences } from "@crew/units";
@@ -11,8 +11,11 @@ import type { VaultItem } from "@/vault/vault";
 import type { CustomDrink, DrinkPreset } from "@/drinks/presets";
 import type { DrinkEntry, Mutation, PendingMutation, StoredProfile, SyncState, WaterEntry } from "@/sync/types";
 import type { FirstRun, OnboardingDraft } from "@/onboarding/flow";
+import type { WaterReminder } from "@/reminders/timing";
 import { withDeadline } from "@/system/launchGuard";
 import type { ThemeChoice } from "@/theme/choice";
+import { guardedStorage } from "./guardedStorage";
+import { reduceMutation, withEarlyWrites } from "./mutations";
 
 function deviceDefaults(): UserPreferences {
   const locales = getLocales();
@@ -26,6 +29,8 @@ function deviceDefaults(): UserPreferences {
 
 export interface AppState {
   hydrated: boolean;
+  /** The saved state could not be read: the app runs without it, and nothing is saved over it. */
+  loadFailed: boolean;
   ageConfirmedAt: number | null;
   profile: StoredProfile | null;
   preferences: UserPreferences;
@@ -115,6 +120,9 @@ export interface AppState {
   launchedParties: string[];
   /** Time of the peak warning already scheduled tonight: one per night. */
   peakWarnedAt: number | null;
+  /** The same for the warning before the personal limit, kept until the night is over. */
+  limitWarnedAt: number | null;
+  waterReminder: WaterReminder;
   /** The extra night notifications switched on in Settings (food, pace, ride home, morning after). */
   nightNudges: { food: boolean; pace: boolean; ride: boolean; morning: boolean };
   /** When each extra night notification was scheduled tonight: one of each per night. */
@@ -164,10 +172,17 @@ export function isOnboarded(state: Pick<AppState, "ageConfirmedAt" | "profile" |
   return state.onboarding === null && state.profile !== null;
 }
 
+const storage = guardedStorage<Omit<AppState, "hydrated" | "loadFailed">>(AsyncStorage);
+
+/** Waits before reading a disk that refused again. All of them fit before the launch goes on without it. */
+const READ_AGAIN_MS = [300, 1_000, 3_000];
+let failedReads = 0;
+
 export const useAppStore = create<AppState>()(
   persist(
     (): AppState => ({
       hydrated: false,
+      loadFailed: false,
       ageConfirmedAt: null,
       profile: null,
       preferences: deviceDefaults(),
@@ -219,6 +234,8 @@ export const useAppStore = create<AppState>()(
       outingHabit: null,
       launchedParties: [],
       peakWarnedAt: null,
+      limitWarnedAt: null,
+      waterReminder: { pendingAt: null, shownAt: null },
       nightNudges: { food: true, pace: true, ride: true, morning: true },
       nightNudgesAt: {},
       weekStartOverride: null,
@@ -239,24 +256,59 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: "crew-app-v1",
-      storage: createJSONStorage(() => AsyncStorage),
-      partialize: ({ hydrated: _hydrated, ...rest }) => rest,
+      storage,
+      partialize: ({ hydrated: _hydrated, loadFailed: _loadFailed, ...rest }) => rest,
       // Settings added in a later version get their default instead of undefined.
       merge: (persisted, current) => {
-        const stored = (persisted ?? {}) as Partial<AppState>;
-        return { ...current, ...stored, preferences: { ...current.preferences, ...stored.preferences } };
+        if (!persisted) return current;
+        const stored = persisted as Partial<AppState>;
+        return withEarlyWrites({ ...current, ...stored, outbox: stored.outbox ?? [], preferences: { ...current.preferences, ...stored.preferences } }, current.outbox);
       },
-      onRehydrateStorage: () => (state) => {
-        // A reinstall finds an empty store: the copy kept in the Keychain fills it before anything
-        // is shown, so the person lands where they were (system/keptCopy.ts).
-        void withDeadline("keychain", keptCopyFor(state), null)
-          .then((kept) => useAppStore.setState({ ...(kept ?? {}), hydrated: true }))
-          .catch(() => useAppStore.setState({ hydrated: true }))
-          .finally(followPhoneHourCycle);
-      },
+      onRehydrateStorage: () => (state) => onStoreRead(state),
     },
   ),
 );
+
+function readAgain(): void {
+  void useAppStore.persist.rehydrate();
+}
+
+/** `saved` is undefined when the disk could not be read. */
+function onStoreRead(saved: AppState | undefined): void {
+  if (saved) storage.open();
+  else {
+    const wait = READ_AGAIN_MS[failedReads];
+    failedReads += 1;
+    if (wait !== undefined) {
+      setTimeout(readAgain, wait);
+      return;
+    }
+    if (failedReads === READ_AGAIN_MS.length + 1) {
+      const subscription = RNAppState.addEventListener("change", (status) => {
+        if (useAppStore.persist.hasHydrated()) subscription.remove();
+        else if (status === "active") readAgain();
+      });
+    }
+  }
+  // A reinstall finds an empty store, and a disk that cannot be read leaves one: the copy kept in the
+  // Keychain fills it before anything is shown, so the person lands where they were (system/keptCopy.ts).
+  void withDeadline("keychain", keptCopyFor(saved ?? useAppStore.getState(), saved !== undefined), null)
+    .then((kept) => useAppStore.setState({ ...(kept ?? {}), hydrated: true, loadFailed: saved === undefined }))
+    .catch(() => useAppStore.setState({ hydrated: true, loadFailed: saved === undefined }))
+    .finally(followPhoneHourCycle);
+}
+
+/** A headless launch starts with an empty store: resolves once what was saved is in it. */
+export async function whenHydrated(): Promise<void> {
+  if (useAppStore.getState().hydrated) return;
+  await new Promise<void>((resolve) => {
+    const stop = useAppStore.subscribe((state) => {
+      if (!state.hydrated) return;
+      stop();
+      resolve();
+    });
+  });
+}
 
 /**
  * A v4 UUID. A browser on plain http (a LAN preview) has no crypto.randomUUID, only getRandomValues,
@@ -284,30 +336,7 @@ export function followPhoneHourCycle(): void {
 // Optimistic reducers: each mutation is applied at once and can be reverted if the server refuses it.
 
 export function applyMutation(mutation: Mutation): void {
-  useAppStore.setState((state) => {
-    switch (mutation.kind) {
-      case "drink.add":
-        return { drinks: [...state.drinks.filter((d) => d.id !== mutation.drink.id), mutation.drink] };
-      case "drink.edit":
-        return { drinks: state.drinks.map((d) => (d.id === mutation.drink.id ? mutation.drink : d)) };
-      case "drink.remove":
-        return { drinks: state.drinks.filter((d) => d.id !== mutation.drink.id) };
-      case "water.add":
-        return { water: [...state.water.filter((w) => w.id !== mutation.water.id), mutation.water] };
-      case "water.remove":
-        return { water: state.water.filter((w) => w.id !== mutation.water.id) };
-      case "profile.set":
-        return { profile: mutation.profile };
-      case "preferences.set":
-        return { preferences: { ...state.preferences, ...mutation.patch } };
-      case "uiLevel.set":
-        return { manualLevel: mutation.manual };
-      case "customDrink.set":
-        return { customDrinks: [...state.customDrinks.filter((d) => d.id !== mutation.drink.id), mutation.drink] };
-      case "customDrink.remove":
-        return { customDrinks: state.customDrinks.filter((d) => d.id !== mutation.drink.id) };
-    }
-  });
+  useAppStore.setState((state) => reduceMutation(state, mutation));
 }
 
 export function revertMutation(mutation: Mutation): void {
@@ -372,7 +401,9 @@ export function buildWater(at: number): WaterEntry {
 /** O-13: one account's history never shows under another account on the same phone. */
 export function clearAccountHistory(): void {
   useAppStore.setState({
-    // Body, safety and night state are the previous person's too.
+    // Settings, body, safety and night state are the previous person's too.
+    preferences: deviceDefaults(),
+    hourCycleFollowsPhone: true,
     profile: null,
     vault: [],
     levelState: null,
@@ -393,6 +424,8 @@ export function clearAccountHistory(): void {
     remindersMutedUntil: null,
     launchedParties: [],
     peakWarnedAt: null,
+    limitWarnedAt: null,
+    waterReminder: { pendingAt: null, shownAt: null },
     // AC-12: the server ties an install's chain to one account; another account starts a new one.
     installId: null,
     eventSeq: 0,

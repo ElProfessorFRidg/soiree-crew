@@ -37,6 +37,8 @@ export function FirstCrew({ onCreated, onDone, doneLabel }: { onCreated: () => v
   const [invite, setInvite] = useState<{ url: string; code: string } | null>(null);
   const [code, setCode] = useState(pendingCode ?? "");
   const [busy, setBusy] = useState(false);
+  // The crew exists but its invite did not come: trying again asks for the invite only.
+  const [crewId, setCrewId] = useState<string | null>(null);
   const fail = (error: unknown) => {
     haptic.error();
     showToast({ tone: "danger", message: crewErrorMessage(error, i18n) });
@@ -58,7 +60,7 @@ export function FirstCrew({ onCreated, onDone, doneLabel }: { onCreated: () => v
       />
       {mode === "create" ? (
         <Animated.View key="create" entering={FadeIn.duration(duration.enter)} style={styles.step}>
-          {invite ? null : (
+          {invite || crewId ? null : (
             <>
               <Field label={i18n.t("crew.crewName")} placeholder={i18n.t("onboarding.crewNamePlaceholder")} value={name} onChangeText={setName} maxLength={40} />
               <View style={styles.chips}>
@@ -122,8 +124,11 @@ export function FirstCrew({ onCreated, onDone, doneLabel }: { onCreated: () => v
               loading={busy}
               onPress={() => {
                 setBusy(true);
-                createCrew(name.trim(), kind)
-                  .then((id) => createInvite(id))
+                (crewId ? Promise.resolve(crewId) : createCrew(name.trim(), kind))
+                  .then((id) => {
+                    setCrewId(id);
+                    return createInvite(id);
+                  })
                   .then((created) => {
                     haptic.confirmed();
                     setInvite(created);

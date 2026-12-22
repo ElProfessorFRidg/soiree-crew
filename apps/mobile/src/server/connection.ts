@@ -1,8 +1,9 @@
 import { haptic } from "@/motion/haptics";
 import { AppState as RNAppState } from "react-native";
+import type { UserPreferences } from "@crew/units";
 import type { CustomDrink } from "@/drinks/presets";
 import { createTranslator } from "@/i18n";
-import { clearAccountHistory, useAppStore } from "@/state/store";
+import { clearAccountHistory, followPhoneHourCycle, useAppStore } from "@/state/store";
 import { endPushActivity } from "../../modules/crew-activity-tokens";
 import { useCrewCards } from "@/games/crewCards";
 import { dropForeignUploads } from "@/photos/uploads";
@@ -11,10 +12,13 @@ import { onPartyAlert } from "@/party/alerts";
 import { flush, onSyncEvent, setTransport, submit } from "@/sync/engine";
 import { HttpTransport } from "@/sync/httpTransport";
 import { LocalTransport } from "@/sync/localTransport";
+import { writeRoute } from "@/sync/route";
+import { pulledSettings, settingsToSend } from "@/sync/settings";
 import type { DrinkEntry, StoredProfile } from "@/sync/types";
 import { api } from "./api";
 import { refreshCrews, refreshLiveParty, refreshParties, useCrewData } from "./crewData";
 import { refreshRadar, refreshSos, useRadar } from "./radarData";
+import { closeSosAlert } from "./sosAlert";
 import { emitLiveHint } from "./liveHints";
 import { clearInvitations, pulseFeed, refreshInvitations } from "./socialData";
 import { sessionStillCurrent, useSession, type ServerSession } from "./session";
@@ -32,7 +36,7 @@ interface SyncResponse {
   drinks: (Deleted | (Omit<DrinkEntry, "sync"> & { verified: boolean }))[];
   water: (Deleted | { id: string; at: number })[];
   customDrinks: (Deleted | CustomDrink)[];
-  preferences: Record<string, unknown> | null;
+  preferences: Partial<UserPreferences> | null;
   profile: StoredProfile | null;
 }
 
@@ -58,6 +62,7 @@ export async function pull(): Promise<void> {
   // Authentication may have changed while fetch was pending: do not resurrect old account data.
   if (!sessionStillCurrent(requestSession)) return;
   const pending = pendingIds();
+  const first = useAppStore.getState().syncCursor === null;
 
   useAppStore.setState((current) => {
     const drinks = new Map(current.drinks.map((d) => [d.id, d]));
@@ -84,26 +89,33 @@ export async function pull(): Promise<void> {
       drinks: [...drinks.values()],
       water: [...water.values()],
       customDrinks: [...customDrinks.values()],
-      preferences: data.preferences ? { ...current.preferences, ...data.preferences } : current.preferences,
-      profile: data.profile ?? current.profile,
+      ...pulledSettings(current, data, current.outbox),
       syncCursor: data.serverTime,
     };
   });
+  followPhoneHourCycle();
+  if (!first) return;
+  const { preferences, profile, outbox } = useAppStore.getState();
+  for (const mutation of settingsToSend({ preferences, profile }, data, outbox)) submit(mutation);
 }
 
 /**
  * First link with a server: everything logged before the account existed goes up once.
- * Ids are the client's UUIDs, so a retry never duplicates anything.
+ * Ids are the client's UUIDs, so a retry never duplicates anything. The settings and the body
+ * profile wait for the first pull, which says what the account already has.
  */
 function uploadLocalHistory(): void {
   const state = useAppStore.getState();
   if (state.uploadedToServerAt) return;
-  if (state.profile) submit({ kind: "profile.set", profile: state.profile, previous: state.profile });
-  submit({ kind: "preferences.set", patch: state.preferences, previous: state.preferences });
   for (const drink of state.drinks) submit({ kind: "drink.add", drink: { ...drink, sync: "pending" } });
   for (const water of state.water) submit({ kind: "water.add", water: { ...water, sync: "pending" } });
   for (const custom of state.customDrinks) submit({ kind: "customDrink.set", drink: custom, previous: custom });
   useAppStore.setState({ uploadedToServerAt: Date.now() });
+}
+
+function routeWrites(session: ServerSession | null): void {
+  const route = writeRoute(session !== null, useAppStore.getState());
+  setTransport(route === "server" ? new HttpTransport() : route === "phone" ? new LocalTransport() : null);
 }
 
 /**
@@ -121,12 +133,17 @@ export function wipePreviousAccount(userId: string | null): void {
   useCrewData.setState({ crews: [], parties: [], live: {} });
   useCrewCards.setState({ byCrew: {} });
   useRadar.setState({ byCrew: {}, sos: [], mine: [] });
+  closeSosAlert();
   usePendingInvite.setState({ invite: null });
   dropForeignUploads(userId ?? "");
+  // Signed out: what is logged from here on belongs to no account and stays on the phone.
+  routeWrites(useSession.getState().session);
 }
 
 let socket: WebSocket | null = null;
 let retry = 0;
+/** The socket was lost, or never opened, since the last full refresh. */
+let dropped = false;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let stopped = true;
 const FOREGROUND_REFRESH_MS = 15_000;
@@ -139,8 +156,15 @@ function openSocket(session: ServerSession): void {
   ws.onopen = () => {
     if (socket !== ws || stopped || !sessionStillCurrent(session)) return;
     retry = 0;
-    // Anything that arrived while the socket was down is picked up now.
-    void startChat().then(() => backupIfDue());
+    // Anything that arrived while the socket was down is picked up now: hints are never sent twice,
+    // and one of them may be an SOS.
+    if (dropped) {
+      dropped = false;
+      void refreshAll();
+    }
+    void startChat()
+      .then(() => backupIfDue())
+      .catch(() => undefined);
     // O-43: open lists (friends, notices) refetch after a reconnect.
     emitLiveHint("open");
   };
@@ -199,6 +223,7 @@ function openSocket(session: ServerSession): void {
     if (socket !== ws) return;
     socket = null;
     if (stopped) return;
+    dropped = true;
     // Backoff with jitter, capped at 30 s.
     const delay = Math.min(30_000, 1_000 * 2 ** retry) * (0.5 + Math.random() / 2);
     retry += 1;
@@ -235,26 +260,27 @@ let unsubscribeSync: (() => void) | null = null;
 /** Called whenever the session changes: picks the transport and keeps the socket alive. */
 export function connect(session: ServerSession | null): void {
   stopped = true;
+  dropped = false;
   socket?.close();
   socket = null;
   if (retryTimer) clearTimeout(retryTimer);
   unsubscribeAppState?.();
   unsubscribeSync?.();
 
+  routeWrites(session);
   if (!session) {
     clearInvitations();
-    setTransport(new LocalTransport());
     clearInbox();
     forgetPush();
     hasInbox = false;
+    void flush();
     return;
   }
-  setTransport(new HttpTransport());
   stopped = false;
   const owner = useAppStore.getState().accountUserId;
   if (owner && owner !== session.userId) wipePreviousAccount(session.userId);
   // History that belonged to no account yet goes up to this one, once.
-  else if (!owner) useAppStore.setState({ uploadedToServerAt: null });
+  else if (!owner) useAppStore.setState({ uploadedToServerAt: null, syncCursor: null });
   useAppStore.setState({ accountUserId: session.userId });
   uploadLocalHistory();
   void refreshAll();

@@ -36,14 +36,15 @@ export function FaceOffScreen({ session, content, onAgain }: GameScreenProps) {
     players: table.all,
     activeIds: ids(state.players),
     ledger: state.ledger,
+    step: state.phase,
     onRemovePlayer: (id: string) => dispatch({ type: "removePlayer", playerId: id }),
     onStop: () => dispatch({ type: "stop" }),
   };
 
   if (state.phase === "end") {
     return (
-      <GameShell {...shellProps}>
-        <EndScreen gameId={session.gameId} players={table.all} ledger={state.ledger} endReason={state.endReason} startedAt={session.startedAt} record={topOf(state.roundsLost, "records.faceOff")} onAgain={onAgain} />
+      <GameShell {...shellProps} over>
+        <EndScreen session={session} activeIds={shellProps.activeIds} players={table.all} ledger={state.ledger} endReason={state.endReason} record={topOf(state.roundsLost, "records.faceOff")} onAgain={onAgain} />
       </GameShell>
     );
   }

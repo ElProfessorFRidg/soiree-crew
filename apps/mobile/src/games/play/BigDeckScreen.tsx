@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { palette } from "@crew/design-tokens";
 import { bigDeckReducer, cardsLeft, createBigDeck, fillCard, mathRandom, type BigDeckKind } from "@crew/games";
@@ -35,6 +35,8 @@ export function BigDeckScreen({ session, content, onAgain }: GameScreenProps) {
   );
   const wasted = useWastedIds(table.all);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  // Names picked for a card go with it, also when the card is dropped because its drawer left.
+  useEffect(() => setPicked(new Set()), [state.deck.length]);
   const [ruleBreak, setRuleBreak] = useState(false);
 
   const shellProps = {
@@ -42,6 +44,7 @@ export function BigDeckScreen({ session, content, onAgain }: GameScreenProps) {
     players: table.all,
     activeIds: ids(state.order.players),
     ledger: state.ledger,
+    step: state.phase,
     onRemovePlayer: (id: string) => dispatch({ type: "removePlayer", playerId: id }),
     onAddPlayer: (p: Parameters<typeof table.add>[0]) => dispatch({ type: "addPlayer", player: table.add(p) }),
     onStop: () => dispatch({ type: "stop" }),
@@ -49,8 +52,9 @@ export function BigDeckScreen({ session, content, onAgain }: GameScreenProps) {
 
   if (state.phase === "end") {
     return (
-      <GameShell {...shellProps} fab="top">
-        <EndScreen gameId={session.gameId} players={table.all} ledger={state.ledger} endReason={state.endReason} startedAt={session.startedAt} record={null} onAgain={onAgain} />
+      <GameShell {...shellProps} fab="top" over onAddPlayer={state.endReason === "notEnoughPlayers" ? shellProps.onAddPlayer : undefined}>
+        {state.endReason === "completed" ? <PenaltyList lines={state.lastPenalties} players={table.all} wasted={wasted} forfeits={content.forfeits} /> : null}
+        <EndScreen session={session} activeIds={shellProps.activeIds} players={table.all} ledger={state.ledger} endReason={state.endReason} record={null} onAgain={onAgain} />
       </GameShell>
     );
   }
@@ -77,7 +81,6 @@ export function BigDeckScreen({ session, content, onAgain }: GameScreenProps) {
       disabled={picked.size === 0}
       onPress={() => {
         dispatch({ type: "designate", playerIds: [...picked] });
-        setPicked(new Set());
       }}
     />
   );
@@ -137,9 +140,6 @@ export function BigDeckScreen({ session, content, onAgain }: GameScreenProps) {
           style={[styles.deck, { backgroundColor: theme.surfaceRaised, minHeight: ui.big ? 220 : 300 }]}
         >
           <Icon name="dice" size={64} color={theme.textMuted} />
-          <Text variant="h3" color={theme.textSoft}>
-            {g.t("games.bigDeck.tapToDraw")}
-          </Text>
         </ScalePressable>
       )}
 

@@ -81,6 +81,29 @@ describe("recap (O-41, N-22)", () => {
     expect(list.recaps[0]!.seenAt).not.toBeNull();
   });
 
+  it("draws the same curve as the live view after a light meal (O-85)", async () => {
+    const [jade, malik] = (await Promise.all(["jade", "malik"].map(account))) as [User, User];
+    const crewId = ((await app.inject({ method: "POST", url: "/v1/crews", headers: jade.auth, payload: { name: "Crew" } })).json() as { crew: { id: string } }).crew.id;
+    const { code } = (await app.inject({ method: "POST", url: `/v1/crews/${crewId}/invites`, headers: jade.auth })).json() as { code: string };
+    await app.inject({ method: "POST", url: `/v1/invites/${code}/accept`, headers: malik.auth });
+    const partyId = randomUUID();
+    await app.inject({ method: "POST", url: "/v1/parties", headers: jade.auth, payload: { id: partyId, crewId, name: "Samedi", mood: "party", kind: "party", startsAt: clock, endsAt: clock + 6 * H } });
+    await app.inject({ method: "POST", url: `/v1/parties/${partyId}/response`, headers: malik.auth, payload: { response: "going" } });
+    for (const u of [jade, malik]) await mutate(u, { kind: "profile.set", profile: { weightKg: 70, bodyModel: "female", declaredBody: "female", healthConsentAt: clock } });
+    for (let i = 0; i < 2; i++) {
+      await mutate(jade, { kind: "drink.add", drink: { ...pint(clock).drink, food: "light" } });
+      await mutate(malik, { kind: "drink.add", drink: { ...pint(clock).drink, food: "full" } });
+      clock += H;
+    }
+    const live = (await app.inject({ method: "GET", url: `/v1/parties/${partyId}/live`, headers: jade.auth })).json() as { members: { userId: string; bac: number }[] };
+    const seenLive = live.members.find((m) => m.userId === jade.id)!.bac;
+    await app.inject({ method: "POST", url: `/v1/parties/${partyId}/close`, headers: jade.auth });
+    const recap = (await app.inject({ method: "GET", url: `/v1/parties/${partyId}/recap`, headers: jade.auth })).json() as { participants: { userId: string; peak: number }[] };
+    const peakOf = (u: User) => recap.participants.find((p) => p.userId === u.id)!.peak;
+    expect(peakOf(jade)).toBeGreaterThanOrEqual(Math.floor(seenLive * 100) / 100);
+    expect(peakOf(jade)).toBeGreaterThan(peakOf(malik) + 0.1);
+  });
+
   it("is closed to people outside the crew", async () => {
     const [jade, stranger] = await Promise.all(["jade", "stranger"].map(account)) as [User, User];
     const crewId = ((await app.inject({ method: "POST", url: "/v1/crews", headers: jade.auth, payload: { name: "Crew" } })).json() as { crew: { id: string } }).crew.id;

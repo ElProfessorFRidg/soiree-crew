@@ -1,4 +1,4 @@
-import type { GameId } from "@crew/games";
+import type { GameId, Player } from "@crew/games";
 import type { GameResultPayload } from "@/server/gameData";
 import type { TablePlayer } from "./store";
 
@@ -17,6 +17,15 @@ interface Input {
   crews: readonly CrewLike[];
   /** The party going on now, when the phone's owner is in it. */
   liveParty: { id: string; crewId: string } | null;
+}
+
+/**
+ * The fewest penalties wins, alone and still at the table: a tie names nobody, and leaving early, with the
+ * penalties of a few rounds, is not a way to win. `ranking` runs from the fewest penalties to the most.
+ */
+export function winnerOf(ranking: readonly { player: Player; penalties: number }[], activeIds: ReadonlySet<string>): Player | null {
+  const [first, second] = ranking.filter((r) => activeIds.has(r.player.id));
+  return first && second && first.penalties < second.penalties ? first.player : null;
 }
 
 /**

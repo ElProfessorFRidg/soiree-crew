@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, { FadeIn, ZoomIn } from "react-native-reanimated";
 import { duration, palette, radius, scaled } from "@crew/design-tokens";
-import { GRID_SIDE, GRID_TILES, createMinefield, hiddenTiles, mathRandom, minefieldReducer, minesLeft, touchingMines } from "@crew/games";
+import { GRID_SIDE, GRID_TILES, createMinefield, hiddenTiles, mathRandom, mergePenalties, minefieldReducer, minesLeft, touchingMines } from "@crew/games";
 import { easings } from "@/motion/easing";
 import { haptic } from "@/motion/haptics";
 import { useTheme } from "@/theme";
@@ -37,6 +37,7 @@ export function MinefieldScreen({ session, content, onAgain }: GameScreenProps) 
     players: table.all,
     activeIds: ids(state.order.players),
     ledger: state.ledger,
+    step: state.phase,
     onRemovePlayer: (id: string) => dispatch({ type: "removePlayer", playerId: id }),
     onAddPlayer: (p: Parameters<typeof table.add>[0]) => dispatch({ type: "addPlayer", player: table.add(p) }),
     onStop: () => dispatch({ type: "endGame" }),
@@ -44,8 +45,8 @@ export function MinefieldScreen({ session, content, onAgain }: GameScreenProps) 
 
   if (state.phase === "end") {
     return (
-      <GameShell {...shellProps}>
-        <EndScreen gameId={session.gameId} players={table.all} ledger={state.ledger} endReason={state.endReason} startedAt={session.startedAt} record={topOf(state.bestTurn, "records.minefield")} onAgain={onAgain} />
+      <GameShell {...shellProps} over onAddPlayer={state.endReason === "notEnoughPlayers" ? shellProps.onAddPlayer : undefined}>
+        <EndScreen session={session} activeIds={shellProps.activeIds} players={table.all} ledger={state.ledger} endReason={state.endReason} record={topOf(state.bestTurn, "records.minefield")} onAgain={onAgain} />
       </GameShell>
     );
   }
@@ -135,7 +136,7 @@ export function MinefieldScreen({ session, content, onAgain }: GameScreenProps) 
         <PlayerGrid
           players={state.order.players.filter((p) => p.id !== player?.id)}
           onPress={(id) => dispatch(ui.big ? { type: "give", playerId: id, all: true } : { type: "give", playerId: id })}
-          counts={Object.fromEntries(state.given.map((line) => [line.playerId, line.sips]))}
+          counts={Object.fromEntries(mergePenalties(state.given).map((line) => [line.playerId, line.sips]))}
         />
       ) : null}
 

@@ -17,7 +17,7 @@ Not set yet: the private build runs on a server the crew hosts itself. Before an
 | Crews, parties, responses, home-safe confirmations | Crew features | `crew_members`, `party_members` | Leaving the crew or account deletion |
 | Check-ins | Territories, venue page | `check_ins`: verdict, signal names, a keyed hash of the fix; raw coordinates are never stored (SEC-06) | Account deletion |
 | SOS alerts | Crew safety | `sos_alerts`, location sealed | Account deletion |
-| Pools, expenses, repayments, IBAN | Splitting costs | `expenses`, `repayments`, `payment_details` (sealed) | Account deletion (expenses paid by others stay for them) |
+| Pools, expenses, repayments, IBAN | Splitting costs | `expenses`, `repayments`, `payment_details` (sealed) | Account deletion (expenses paid by others stay for them, without the name of whoever added them) |
 | Session tokens | Staying signed in | `sessions`, SHA-256 hashes only | Sign-out or account deletion |
 | Chat messages, photos, voice notes | Crew, party and friend chats (MSG-01) | `chat_messages`, `chat_blobs`: ciphertext only, the server cannot open it (ADR 0005) | The conversation's disappearing timer, else 30 days for messages and files, 90 days for group changes |
 | Chat devices and keys | Adding each phone to its groups | `chat_devices` (public signature key), `chat_key_packages` (public, single use) | Public keys kept for checking old groups; packages until used |
@@ -38,7 +38,7 @@ Explicit consent (article 9(2)(a)), asked before any body or drink data is typed
 ## Rights
 
 - Access and portability: Me, Account, "Export my data" (`GET /v1/me/export`), JSON with everything decrypted.
-- Erasure: Me, Account, "Delete my account" (`DELETE /v1/me`). Single drinks are removed from the history.
+- Erasure: Me, Account, "Delete my account" (`DELETE /v1/me`). Venues and pools the person added for a crew stay for that crew, without an author. Single drinks are removed from the history.
 - Rectification: the profile and every setting can be edited.
 - Objection to leaderboards and territories: per crew, in Settings.
 

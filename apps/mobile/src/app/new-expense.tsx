@@ -23,6 +23,7 @@ import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
 import { BIG_EXPENSE, guarded } from "@/vault/vault";
 import { useDraft } from "@/state/drafts";
+import { useFormId } from "@/state/formId";
 import { showFailure, failureMessage } from "@/server/errors";
 import { inputText } from "@/ui/inputText";
 
@@ -46,6 +47,7 @@ export default function NewExpenseScreen() {
   const [included, setIncluded] = useState<Set<string>>(new Set());
   const [values, setValues] = useState<Record<string, string>>({});
   const [sending, setSending] = useState(false);
+  const [expenseId] = useFormId();
   // N-19: the receipt's currency, the rate the person typed, what the expense is tied to, the photo.
   const [currencyText, setCurrencyText] = useState<string | null>(null);
   const [rateText, setRateText] = useState("");
@@ -155,8 +157,8 @@ export default function NewExpenseScreen() {
       return;
     }
     setSending(true);
-    void addExpense(poolId, expense)
-      .then(async (expenseId) => {
+    void addExpense(poolId, expenseId, expense)
+      .then(async () => {
         // The expense is saved either way: a receipt that does not go through says so, nothing more.
         if (receipt) await uploadReceipt(poolId, expenseId, receipt.data).catch(() => showToast({ tone: "danger", message: i18n.t("money.receiptFailed") }));
         haptic.confirmed();
@@ -232,7 +234,6 @@ export default function NewExpenseScreen() {
         <>
           <Field
             label={i18n.t("money.rate", { from: currency, to: poolCurrency })}
-            hint={i18n.t("money.rateHint", { to: poolCurrency })}
             value={rateText}
             onChangeText={setRateText}
             keyboardType="decimal-pad"

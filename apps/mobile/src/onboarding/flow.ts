@@ -34,6 +34,8 @@ export interface OnboardingDraft {
   skippedHealth: boolean;
   consentAt: number | null;
   profile: ProfileDraft;
+  /** A value of `profile` was changed by hand; missing in the drafts of older versions. */
+  profileEdited?: boolean;
   /** Date of birth as YYYY-MM-DD; only the age is ever shown. */
   birthDate: string | null;
   /** The profile photo, a small JPEG as a data address, kept on this phone. */
@@ -152,6 +154,14 @@ export function freshDraft(profile: ProfileDraft, health: boolean): OnboardingDr
     permissions: {},
     savedAt: Date.now(),
   };
+}
+
+/**
+ * What the body step shows. The draft may be older than the sign-in that brought the account's
+ * profile: it only wins once someone changed it.
+ */
+export function bodyDraft(draft: Pick<OnboardingDraft, "profile" | "profileEdited">, stored: ProfileDraft | null): ProfileDraft {
+  return draft.profileEdited || !stored ? draft.profile : stored;
 }
 
 export interface ChecklistState {

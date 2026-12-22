@@ -7,14 +7,12 @@ import { palette, radius } from "@crew/design-tokens";
 import {
   standings,
   type EndReason,
-  type GameId,
   type PenaltyLedger,
 } from "@crew/games";
 import { useT } from "@/i18n";
 import { haptic } from "@/motion/haptics";
 import { useCrewData, useLiveParty } from "@/server/crewData";
-import { reportGameResult } from "@/server/gameData";
-import { postGameWin } from "@/server/profileData";
+import { reportGameResult, reportGameWin } from "@/server/gameData";
 import { useSession } from "@/server/session";
 import { newId } from "@/state/store";
 import { canShareImages } from "@/system/share";
@@ -24,11 +22,12 @@ import { Button } from "@/ui/Button";
 import { Numeral, Text } from "@/ui/Text";
 import { useGameUi } from "../hooks";
 import { useGameT, type GamePluralKey } from "../i18n";
-import { buildGameResult } from "../results";
+import { buildGameResult, winnerOf } from "../results";
 import {
   recordDuration,
   recordResult,
   toEnginePlayer,
+  type GameSession,
   type TablePlayer,
 } from "../store";
 import { FadeInAfter } from "./motion";
@@ -52,11 +51,12 @@ export function topOf(
 }
 
 interface Props {
-  gameId: GameId;
+  session: GameSession;
   players: readonly TablePlayer[];
+  /** Those still at the table: whoever left keeps their line but cannot win. */
+  activeIds: ReadonlySet<string>;
   ledger: PenaltyLedger;
   endReason: EndReason | null;
-  startedAt: number;
   record: GameRecord | null;
   onAgain: () => void;
 }
@@ -64,19 +64,23 @@ interface Props {
 /** Players shown on the shared image: the podium and a little more, never a long list. */
 const CARD_ROWS = 6;
 
+/** Sessions already counted: a game reopened by a newcomer shows this screen twice. */
+const counted = new Set<string>();
+
 /**
  * O-47 result: penalties per player, the game's record, a picture to share (text where images
  * cannot be made), and the result sent to the crew (TER-02, N-24) without ever making anyone wait.
  */
 export function EndScreen({
-  gameId,
+  session,
   players,
+  activeIds,
   ledger,
   endReason,
-  startedAt,
   record,
   onAgain,
 }: Props) {
+  const { id: sessionId, gameId, startedAt } = session;
   const theme = useTheme();
   const i18n = useT();
   const g = useGameT();
@@ -84,11 +88,14 @@ export function EndScreen({
   const crews = useCrewData((s) => s.crews);
   const live = useLiveParty();
   const card = useRef<ComponentRef<typeof View>>(null);
-  const resultId = useRef(newId());
   const [sharing, setSharing] = useState(false);
   const [takeoverBy, setTakeoverBy] = useState<string | null>(null);
   const userId = useSession((s) => s.session?.userId ?? null);
-  const ranking = standings(players.map(toEnginePlayer), ledger);
+  const everyone = standings(players.map(toEnginePlayer), ledger);
+  const ranking = [
+    ...everyone.filter((r) => activeIds.has(r.player.id)),
+    ...everyone.filter((r) => !activeIds.has(r.player.id)),
+  ];
   const recordName = record
     ? players.find((p) => p.id === record.playerId)?.name
     : undefined;
@@ -96,33 +103,34 @@ export function EndScreen({
     record && recordName
       ? g.plural(record.key, record.count, { name: recordName })
       : null;
-  const [first, second] = ranking;
-  const winner =
-    first && second && first.penalties < second.penalties ? first.player : null;
-  const finished = endReason === "completed" && players.length >= 2;
+  const winner = winnerOf(ranking, activeIds);
+  const finished = endReason === "completed" && activeIds.size >= 2;
 
   useEffect(() => {
     let mounted = true;
     haptic.confirmed();
+    if (counted.has(sessionId)) return;
     // A finished game feeds the computed "usually N min" line of the catalogue.
     if (endReason !== "notEnoughPlayers")
       recordDuration(gameId, Date.now() - startedAt);
     if (finished) {
+      counted.add(sessionId);
+      const present = players.filter((p) => activeIds.has(p.id));
       const holder = record
         ? players.find((p) => p.id === record.playerId)?.name
         : undefined;
       recordResult(
         gameId,
-        ranking,
+        winner?.name ?? null,
         record && holder
           ? { key: record.key, name: holder, count: record.count }
           : null,
       );
       const result = buildGameResult({
-        id: resultId.current,
+        id: newId(),
         gameId,
         playedAt: Date.now(),
-        players,
+        players: present,
         penalties: new Map(ranking.map((r) => [r.player.id, r.penalties])),
         record,
         crews,
@@ -144,37 +152,35 @@ export function EndScreen({
         });
       }
       // PROF-02 games: a win by an account holder at the table goes to the server for profiles.
-      const [first, second] = ranking;
-      const winner =
-        first && second && first.penalties < second.penalties
-          ? players.find((p) => p.id === first.player.id)
-          : undefined;
+      const winnerAccount = present.find(
+        (p) => p.id === winner?.id,
+      )?.crewMemberId;
       const accountIds = [
         ...new Set(
-          players
+          present
             .map((p) => p.crewMemberId)
             .filter((x): x is string => Boolean(x)),
         ),
       ];
       if (
-        winner?.crewMemberId &&
+        winnerAccount &&
         userId &&
         accountIds.includes(userId) &&
         accountIds.length >= 2
       ) {
-        void postGameWin({
+        reportGameWin({
           id: newId(),
           gameId,
-          winnerId: winner.crewMemberId,
+          winnerId: winnerAccount,
           accountIds,
-          players: players.length,
-        }).catch(() => undefined);
+          players: present.length,
+        });
       }
     }
     return () => {
       mounted = false;
     };
-  }, [endReason, gameId, startedAt]);
+  }, [endReason, sessionId]);
 
   const shareText = () => {
     const lines = ranking.map(({ player, penalties }) =>
@@ -264,6 +270,7 @@ export function EndScreen({
                 personId={player.id}
                 name={player.name}
                 size={ui.big ? 48 : 38}
+                faded={!activeIds.has(player.id)}
               />
               <Text variant="h3" style={styles.name}>
                 {player.name}

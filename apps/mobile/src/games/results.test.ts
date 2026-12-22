@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildGameResult } from "./results";
+import { buildGameResult, winnerOf } from "./results";
 import type { TablePlayer } from "./store";
 
 const player = (id: string, crewMemberId: string | null): TablePlayer => ({ id, name: id, noAlcohol: false, guest: crewMemberId === null, crewMemberId });
@@ -8,6 +8,20 @@ const crews = [
   { id: "crew-a", members: [{ id: "u-jade" }, { id: "u-malik" }] },
   { id: "crew-b", members: [{ id: "u-jade" }, { id: "u-ines" }, { id: "u-theo" }] },
 ];
+
+describe("who won", () => {
+  const rank = (...rows: [string, number][]) => rows.map(([id, penalties]) => ({ player: { id, name: id, noAlcohol: false }, penalties }));
+
+  it("is the player with the fewest penalties among those still at the table", () => {
+    const ranking = rank(["left early", 0], ["jade", 2], ["ines", 5]);
+    expect(winnerOf(ranking, new Set(["jade", "ines"]))?.id).toBe("jade");
+  });
+
+  it("is nobody on a tie, or when one player is left", () => {
+    expect(winnerOf(rank(["jade", 2], ["ines", 2]), new Set(["jade", "ines"]))).toBeNull();
+    expect(winnerOf(rank(["jade", 2], ["ines", 5]), new Set(["jade"]))).toBeNull();
+  });
+});
 
 describe("game result sent to the crew (TER-02, N-24)", () => {
   const players = [player("jade", "u-jade"), player("ines", "u-ines"), player("theo", "u-theo"), player("lou", null), player("malik", "u-malik")];

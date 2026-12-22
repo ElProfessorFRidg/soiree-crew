@@ -199,32 +199,53 @@ export function radarRoutes(app: FastifyInstance, ctx: Context): void {
     return { ok: true };
   });
 
+  /** The alerts one SOS made, one per crew, in the same order every time. */
+  const alertsOf = async (userId: string, requestId: string) =>
+    (await ctx.db.query<{ id: string }>("select id from sos_alerts where user_id = $1 and request_id = $2 order by id", [userId, requestId])).map((r) => r.id);
+
   /**
    * N-28 SOS: alerts the crew of the party (or every crew) at once. The location, when the
-   * user shares it, is sealed and goes to crew members only.
+   * user shares it, is sealed and goes to crew members only. The phone sends its own id with it and
+   * keeps retrying on a bad network: the same id from the same person is one alert per crew, told once.
    */
   app.post("/v1/sos", async (request, reply) => {
     const user = requireUser(request);
     const input = z
-      .object({ partyId: z.string().uuid().optional(), location: z.object({ lat: z.number(), lng: z.number(), accuracy: z.number() }).optional() })
+      .object({
+        id: z.string().uuid().optional(),
+        partyId: z.string().uuid().optional(),
+        location: z.object({ lat: z.number(), lng: z.number(), accuracy: z.number() }).optional(),
+      })
       .parse(request.body ?? {});
+    // A retry gets the first answer, even if the crews or the party changed since.
+    if (input.id) {
+      const sent = await alertsOf(user.id, input.id);
+      if (sent.length) return reply.status(201).send({ ids: sent });
+    }
     const crews = input.partyId
       ? await ctx.db.query<{ crew_id: string }>("select crew_id from parties where id = $1", [input.partyId])
       : await ctx.db.query<{ crew_id: string }>("select crew_id from crew_members where user_id = $1", [user.id]);
-    const ids: string[] = [];
-    for (const crew of crews) {
-      await assertCrewMember(ctx, crew.crew_id, user.id);
-      const id = newId();
-      ids.push(id);
-      await ctx.db.query(
-        "insert into sos_alerts (id, user_id, crew_id, party_id, sealed_location, created_at) values ($1, $2, $3, $4, $5, $6)",
-        [id, user.id, crew.crew_id, input.partyId ?? null, input.location ? ctx.sealer.seal(input.location) : null, ctx.now()],
-      );
-      const members = await ctx.db.query<{ user_id: string }>("select user_id from crew_members where crew_id = $1 and user_id <> $2", [crew.crew_id, user.id]);
-      ctx.live.notify(members.map((m) => m.user_id), { type: "crew.changed", crewId: crew.crew_id });
-      await notifySos(ctx, crew.crew_id, input.partyId ?? null, id, user.id);
+    for (const crew of crews) await assertCrewMember(ctx, crew.crew_id, user.id);
+    // All the crews or none, so a retry never finds half of them alerted.
+    const alerts = await ctx.db.transaction(async (tx) => {
+      const created: { id: string; crewId: string }[] = [];
+      for (const { crew_id: crewId } of crews) {
+        const id = newId();
+        const rows = await tx.query(
+          `insert into sos_alerts (id, user_id, crew_id, party_id, sealed_location, created_at, request_id) values ($1, $2, $3, $4, $5, $6, $7)
+           on conflict (user_id, request_id, crew_id) do nothing returning id`,
+          [id, user.id, crewId, input.partyId ?? null, input.location ? ctx.sealer.seal(input.location) : null, ctx.now(), input.id ?? null],
+        );
+        if (rows.length) created.push({ id, crewId });
+      }
+      return created;
+    });
+    for (const alert of alerts) {
+      const members = await ctx.db.query<{ user_id: string }>("select user_id from crew_members where crew_id = $1 and user_id <> $2", [alert.crewId, user.id]);
+      ctx.live.notify(members.map((m) => m.user_id), { type: "crew.changed", crewId: alert.crewId });
+      await notifySos(ctx, alert.crewId, input.partyId ?? null, alert.id, user.id);
     }
-    return reply.status(201).send({ ids });
+    return reply.status(201).send({ ids: input.id ? await alertsOf(user.id, input.id) : alerts.map((a) => a.id) });
   });
 
   /** Open SOS alerts of my crews, with the location when it was shared. */

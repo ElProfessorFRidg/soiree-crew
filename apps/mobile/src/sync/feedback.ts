@@ -19,7 +19,8 @@ export function useSyncFeedback(): void {
       if (mutation.kind === "drink.add") return drinkWithArticle(mutation.drink, i18n);
       return i18n.t("errors.change");
     };
-    const reason = (code: RejectionReason): string => serverMessage(code, i18n);
+    // The reasons are whole sentences and the line that quotes them brings its own full stop.
+    const reason = (code: RejectionReason): string => serverMessage(code, i18n).replace(/\.$/, "");
     const capital = (text: string): string => text.charAt(0).toLocaleUpperCase(i18n.locale) + text.slice(1);
 
     let rejected: { mutation: Mutation; reason: RejectionReason }[] = [];

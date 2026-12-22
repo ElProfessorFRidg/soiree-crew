@@ -3,9 +3,8 @@ import { useMemo } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { newId } from "@/state/store";
 import { cancelHomeCheck, notifyRecapReady, scheduleHomeCheck } from "@/reminders/reminders";
-import { api } from "./api";
+import { api, ApiError } from "./api";
 import { sessionStillCurrent, useSession } from "./session";
 
 export interface CrewMember {
@@ -113,7 +112,7 @@ export async function setGoingHome(
   input: { withUserId?: string | null; mode?: HomeMode | null; offerTo?: string; answerOffer?: boolean },
 ): Promise<void> {
   await api(`/v1/parties/${partyId}/home`, { method: "POST", body: input });
-  await refreshLiveParty(partyId);
+  await refreshLiveParty(partyId).catch(() => undefined);
 }
 
 export interface LiveParty {
@@ -171,9 +170,14 @@ export async function refreshLiveParty(partyId: string): Promise<void> {
   useCrewData.setState((state) => ({ live: { ...state.live, [partyId]: { ...data, fetchedAt: Date.now() } } }));
 }
 
+/** What a write just changed, shown at once: the refresh that follows it may fail without undoing it. */
+function patchParty(partyId: string, change: Partial<Party>): void {
+  useCrewData.setState((state) => ({ parties: state.parties.map((p) => (p.id === partyId ? { ...p, ...change } : p)) }));
+}
+
 export async function createCrew(name: string, kind: CrewKind = "friends", listing: { open?: boolean; category?: CrewCategory } = {}): Promise<string> {
   const { crew } = await api<{ crew: { id: string } }>("/v1/crews", { method: "POST", body: { name, kind, ...listing } });
-  await refreshCrews();
+  await refreshCrews().catch(() => undefined);
   return crew.id;
 }
 
@@ -186,16 +190,21 @@ export async function createInvite(crewId: string): Promise<{ code: string; url:
 
 export async function acceptInvite(code: string): Promise<string> {
   const { crewId } = await api<{ crewId: string }>(`/v1/invites/${encodeURIComponent(code.trim().toUpperCase())}/accept`, { method: "POST" });
-  await Promise.all([refreshCrews(), refreshParties()]);
+  await Promise.allSettled([refreshCrews(), refreshParties()]);
   return crewId;
 }
 
+const dropCrew = (crewId: string) => useCrewData.setState((state) => ({ crews: state.crews.filter((c) => c.id !== crewId) }));
+
 export async function leaveCrew(crewId: string): Promise<void> {
   await api(`/v1/crews/${crewId}/members/me`, { method: "DELETE" });
-  await refreshCrews();
+  dropCrew(crewId);
+  await refreshCrews().catch(() => undefined);
 }
 
 export interface NewParty {
+  /** One per form, the same on a retry: the party is created once. */
+  id: string;
   crewId: string;
   name: string;
   mood: PartyMood;
@@ -204,23 +213,25 @@ export interface NewParty {
   endsAt: number;
 }
 
-export async function createParty(input: NewParty): Promise<Party> {
-  const { party } = await api<{ party: Omit<Party, "myResponse"> }>("/v1/parties", { method: "POST", body: { id: newId(), ...input } });
-  await refreshParties();
-  return { ...party, myResponse: "going" };
+export async function createParty(input: NewParty): Promise<void> {
+  await api("/v1/parties", { method: "POST", body: input }).catch((error: unknown) => {
+    // An earlier try did reach the server, only its answer was lost.
+    if (!(error instanceof ApiError && error.failure.kind === "http" && error.failure.code === "exists")) throw error;
+  });
+  await refreshParties().catch(() => undefined);
 }
 
 /** Optimistic reply to an invitation (O-36): the card moves at once and comes back if the server refuses. */
 export async function respondToParty(partyId: string, response: "going" | "declined"): Promise<void> {
-  const before = useCrewData.getState().parties;
-  useCrewData.setState({ parties: before.map((p) => (p.id === partyId ? { ...p, myResponse: response } : p)) });
+  const before = useCrewData.getState().parties.find((p) => p.id === partyId)?.myResponse;
+  patchParty(partyId, { myResponse: response });
   try {
     await api(`/v1/parties/${partyId}/response`, { method: "POST", body: { response } });
-    await refreshParties();
   } catch (error) {
-    useCrewData.setState({ parties: before });
+    if (before) patchParty(partyId, { myResponse: before });
     throw error;
   }
+  await refreshParties().catch(() => undefined);
 }
 
 export async function setPartyStatus(
@@ -229,20 +240,30 @@ export async function setPartyStatus(
 ): Promise<void> {
   await api(`/v1/parties/${partyId}/status`, { method: "POST", body: status });
   if (status.homeSafe) void cancelHomeCheck(partyId);
-  await refreshLiveParty(partyId);
+  const me = useSession.getState().session?.userId;
+  const at = Date.now();
+  const { homeSafe, unwell, ...flags } = status;
+  const change: Partial<LiveMember> = { ...flags, ...(homeSafe === undefined ? {} : { homeSafeAt: homeSafe ? at : null }), ...(unwell === undefined ? {} : { unwellAt: unwell ? at : null }) };
+  useCrewData.setState((state) => {
+    const live = state.live[partyId];
+    if (!live) return state;
+    return { live: { ...state.live, [partyId]: { ...live, members: live.members.map((m) => (m.userId === me ? { ...m, ...change } : m)) } } };
+  });
+  await refreshLiveParty(partyId).catch(() => undefined);
 }
 
 /** N-29: the creator or an admin changes how long a silence lasts before the party is told. */
 export async function setQuietAfter(partyId: string, quietAfterMinutes: number): Promise<void> {
   await api(`/v1/parties/${partyId}/settings`, { method: "PATCH", body: { quietAfterMinutes } });
-  await refreshParties();
+  patchParty(partyId, { quietAfterMinutes });
+  await refreshParties().catch(() => undefined);
 }
 
 /** ADP-06: the admin deletes the crew for everyone. */
 export async function deleteCrew(crewId: string): Promise<void> {
   await api(`/v1/crews/${crewId}`, { method: "DELETE" });
-  await refreshCrews();
-  await refreshParties();
+  dropCrew(crewId);
+  await Promise.allSettled([refreshCrews(), refreshParties()]);
 }
 
 /** QOL-16: how this crew's nights usually go. */
@@ -274,7 +295,8 @@ export function useEndedParty(now: number): Party | null {
 
 export async function closeParty(partyId: string): Promise<void> {
   await api(`/v1/parties/${partyId}/close`, { method: "POST" });
-  await refreshParties();
+  patchParty(partyId, { closedAt: Date.now(), live: false });
+  await refreshParties().catch(() => undefined);
 }
 
 /** The party the user is in right now, if any (HUB-01 opens on it). */
@@ -347,7 +369,7 @@ export function fetchOpenCrews(q: string, category: CrewCategory | null = null, 
 
 export async function joinOpenCrew(crewId: string): Promise<void> {
   await api(`/v1/crews/${crewId}/join`, { method: "POST" });
-  await refreshCrews();
+  await refreshCrews().catch(() => undefined);
 }
 
 /** Admin only: what the crew is, whether anyone on the server may find and join it, and its public details. */

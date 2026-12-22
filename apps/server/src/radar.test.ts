@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "./app";
@@ -76,5 +76,44 @@ describe("SOS (N-28)", () => {
     await app.inject({ method: "POST", url: `/v1/sos/${id}/resolve`, headers: malik.auth });
     const [row] = await db.query<{ sealed_location: string | null }>("select sealed_location from sos_alerts where id = $1", [id]);
     expect(row!.sealed_location).toBeNull();
+  });
+
+  it("takes the phone's own id, so a retry on a bad network alerts nobody twice", async () => {
+    const [jade, malik] = [await account("jade"), await account("malik")];
+    await crewOf(jade, malik);
+    await crewOf(jade, malik);
+    const sos = (user: User, payload: Record<string, unknown>) => app.inject({ method: "POST", url: "/v1/sos", headers: user.auth, payload });
+    const heardBy = async (user: User) => (await db.query("select 1 from notifications where user_id = $1 and kind = 'sos'", [user.id])).length;
+    const id = randomUUID();
+
+    // The first answer was lost: the phone sends again while the first request may still be running.
+    const answers = await Promise.all([sos(jade, { id }), sos(jade, { id })]);
+    answers.push(await sos(jade, { id }));
+    expect(answers.map((a) => a.statusCode)).toEqual([201, 201, 201]);
+    const { ids } = answers[0]!.json() as { ids: string[] };
+    expect(ids).toHaveLength(2);
+    for (const answer of answers) expect(answer.json()).toEqual({ ids });
+    expect(await db.query("select 1 from sos_alerts")).toHaveLength(2);
+    expect(await heardBy(malik)).toBe(2);
+
+    // A retry still in the queue once the alert is over does not start it again.
+    for (const alert of ids) await app.inject({ method: "POST", url: `/v1/sos/${alert}/resolve`, headers: malik.auth });
+    expect((await sos(jade, { id })).json()).toEqual({ ids });
+    expect(((await app.inject({ method: "GET", url: "/v1/sos", headers: malik.auth })).json() as { alerts: unknown[] }).alerts).toEqual([]);
+
+    // The id only means something for the person who sent it.
+    const theirs = (await sos(malik, { id })).json() as { ids: string[] };
+    expect(theirs.ids).toHaveLength(2);
+    expect(theirs.ids.filter((alert) => ids.includes(alert))).toEqual([]);
+    expect(await heardBy(jade)).toBe(2);
+  });
+
+  it("alerts every time when the app sends no id", async () => {
+    const [jade, malik] = [await account("jade"), await account("malik")];
+    await crewOf(jade, malik);
+    const sos = async (payload: Record<string, unknown>) => (await app.inject({ method: "POST", url: "/v1/sos", headers: jade.auth, payload })).json() as { ids: string[] };
+    const [first, second] = [await sos({}), await sos({})];
+    expect(new Set([...first.ids, ...second.ids]).size).toBe(2);
+    expect((await app.inject({ method: "POST", url: "/v1/sos", headers: jade.auth, payload: { id: "not-an-id" } })).statusCode).toBe(400);
   });
 });

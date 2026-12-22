@@ -1,7 +1,7 @@
 import { StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { duration, palette } from "@crew/design-tokens";
-import { alivePlayers, cardFor, createHiddenWord, hiddenWordReducer, mathRandom, revealPlayer, type HiddenWordAction, type HiddenWordState, type Random } from "@crew/games";
+import { alivePlayers, cardFor, createHiddenWord, hiddenWordReducer, isLastReveal, mathRandom, revealPlayer, type HiddenWordAction, type HiddenWordState, type Random } from "@crew/games";
 import { haptic } from "@/motion/haptics";
 import { useTheme } from "@/theme";
 import { Button } from "@/ui/Button";
@@ -37,6 +37,7 @@ export function HiddenWordScreen({ session, content, onAgain }: GameScreenProps)
     players: table.all,
     activeIds: ids(state.players),
     ledger: state.ledger,
+    step: `${state.phase}-${state.revealIndex}`,
     onRemovePlayer: (id: string) => dispatch({ type: "removePlayer", playerId: id }),
     onAddPlayer: (p: Parameters<typeof table.add>[0]) => dispatch({ type: "addPlayer", player: table.add(p) }),
     onStop: () => dispatch({ type: "stop" }),
@@ -44,16 +45,16 @@ export function HiddenWordScreen({ session, content, onAgain }: GameScreenProps)
 
   if (state.phase === "end") {
     return (
-      <GameShell {...shellProps}>
-        <EndScreen gameId={session.gameId} players={table.all} ledger={state.ledger} endReason={state.endReason} startedAt={session.startedAt} record={null} onAgain={onAgain} />
+      <GameShell {...shellProps} over onAddPlayer={state.endReason === "notEnoughPlayers" ? shellProps.onAddPlayer : undefined}>
+        <EndScreen session={session} activeIds={shellProps.activeIds} players={table.all} ledger={state.ledger} endReason={state.endReason} record={null} onAgain={onAgain} />
       </GameShell>
     );
   }
 
   const holder = revealPlayer(state);
-  const last = state.revealIndex >= state.players.length - 1;
+  const last = isLastReveal(state);
   const [crewWord, otherWord] = state.pair;
-  const hidden = state.players.filter((p) => state.roles[p.id] !== "crew");
+  const hidden = table.all.filter((p) => state.roles[p.id] === "impostor" || state.roles[p.id] === "agent");
   const hiddenNames = hidden.map((p) => p.name).join(", ");
 
   let outcome: string | null = null;

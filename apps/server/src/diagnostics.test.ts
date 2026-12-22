@@ -1,9 +1,10 @@
 import { randomBytes } from "node:crypto";
+import { EventEmitter } from "node:events";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { buildApp } from "./app";
 import { Sealer } from "./crypto";
-import { connectPglite, migrate, type Db } from "./db";
+import { connectPglite, connectPostgres, migrate, type Db } from "./db";
 import { LiveHub } from "./live";
 import type { Context } from "./context";
 import { DatabaseFailure, classifyDatabaseFailure } from "./databaseErrors";
@@ -128,5 +129,24 @@ describe("server diagnostics access and readiness", () => {
       expect(classifyDatabaseFailure({ code })).toMatchObject({ diagnosticCode: expected });
     }
     for (const code of ["22P02", "23505"]) { const error = { code }; expect(classifyDatabaseFailure(error)).toBe(error); }
+  });
+  it("outlives a connection PostgreSQL drops, idle or in the middle of a transaction", async () => {
+    const client = Object.assign(new EventEmitter(), { query: vi.fn(async () => ({ rows: [] })), release: vi.fn() });
+    const pool = Object.assign(new EventEmitter(), { connect: async () => client, end: async () => undefined });
+    vi.doMock("pg", () => ({ default: { types: { setTypeParser: () => undefined }, Pool: function Pool() { return pool; } } }));
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const postgres = await connectPostgres("postgres://crew@localhost/crew");
+      // An "error" event nobody listens to is thrown, and ends the process.
+      expect(() => pool.emit("error", new Error("terminated"))).not.toThrow();
+      await postgres.transaction(async () => { expect(() => client.emit("error", new Error("terminated"))).not.toThrow(); });
+      expect(log).toHaveBeenCalledTimes(2);
+      // Connections are reused: a listener left behind at each transaction would pile up.
+      expect(client.listenerCount("error")).toBe(0);
+      expect(client.release).toHaveBeenCalledTimes(1);
+    } finally {
+      log.mockRestore();
+      vi.doUnmock("pg");
+    }
   });
 });

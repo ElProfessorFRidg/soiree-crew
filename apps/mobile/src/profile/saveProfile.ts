@@ -1,3 +1,4 @@
+import { useSession } from "@/server/session";
 import { useAppStore } from "@/state/store";
 import { submit } from "@/sync/engine";
 import type { StoredProfile } from "@/sync/types";
@@ -11,8 +12,9 @@ export function draftFromProfile(profile: StoredProfile | null): ProfileDraft {
   };
 }
 
-export function saveProfile(draft: ProfileDraft, consentAt: number): void {
-  const previous = useAppStore.getState().profile;
+/** `edited` is false when the person went on without changing a value. */
+export function saveProfile(draft: ProfileDraft, consentAt: number, edited = true): void {
+  const { profile: previous, syncCursor } = useAppStore.getState();
   const profile: StoredProfile = {
     weightKg: draft.weightKg,
     // "Other" uses the female body model: it gives the higher, safer estimate.
@@ -21,5 +23,11 @@ export function saveProfile(draft: ProfileDraft, consentAt: number): void {
     healthConsentAt: consentAt,
   };
   if (draft.heightCm !== null) profile.heightCm = draft.heightCm;
+  // Default values never go over the profile an account may already have: the first sync sends them
+  // if it has none (sync/settings.ts).
+  if (!edited && syncCursor === null && useSession.getState().session) {
+    useAppStore.setState({ profile });
+    return;
+  }
   submit({ kind: "profile.set", profile, previous });
 }

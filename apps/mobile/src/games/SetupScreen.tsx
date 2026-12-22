@@ -114,7 +114,6 @@ export function SetupScreen({ gameId }: { gameId: GameId }) {
             </View>
           ))}
         </View>
-        {table.some((p) => p.noAlcohol) ? <Text variant="small">{g.t("setup.noAlcoholNote")}</Text> : null}
 
         <View style={styles.addRow}>
           <TextInput

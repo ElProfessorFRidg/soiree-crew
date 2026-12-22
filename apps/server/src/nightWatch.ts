@@ -55,6 +55,15 @@ interface LivePartyRow {
   quiet_after_minutes: number;
 }
 
+/**
+ * The minute sweep, every open live view and a new drink all run these checks, often at once. Whoever
+ * marks the row first sends the alert, so nobody hears it twice.
+ */
+async function claimAlert(db: Db, mark: string, unclaimed: string, partyId: string, userId: string, now: number): Promise<boolean> {
+  const rows = await db.query(`update party_members set ${mark} where party_id = $1 and user_id = $2 and ${unclaimed} returning user_id`, [partyId, userId, now]);
+  return rows.length > 0;
+}
+
 /** O-88: past 2.0 g/L the rest of the party is told once, with the way to the SOS on their card. */
 export async function checkDanger(ctx: Context, party: Pick<LivePartyRow, "id" | "starts_at">, userId: string): Promise<boolean> {
   const now = ctx.now();
@@ -67,7 +76,7 @@ export async function checkDanger(ctx: Context, party: Pick<LivePartyRow, "id" |
     return false;
   }
   if (bac < POISONING_CARD_THRESHOLD || row.danger_alerted_at !== null) return false;
-  await ctx.db.query("update party_members set danger_alerted_at = $3 where party_id = $1 and user_id = $2", [party.id, userId, now]);
+  if (!(await claimAlert(ctx.db, "danger_alerted_at = $3", "danger_alerted_at is null", party.id, userId, now))) return false;
   const others = (await goingIds(ctx.db, party.id)).filter((id) => id !== userId);
   ctx.live.notify(others, { type: "party.danger", partyId: party.id, userId });
   await notifyDanger(ctx, party.id, userId, others);
@@ -132,15 +141,20 @@ export async function sweepParty(ctx: Context, party: LivePartyRow): Promise<voi
       m.home_safe_at === null &&
       m.last_activity_at !== null &&
       now - m.last_activity_at > quietAfter &&
-      (m.quiet_alerted_at === null || m.quiet_alerted_at < m.last_activity_at)
+      (m.quiet_alerted_at === null || m.quiet_alerted_at < m.last_activity_at) &&
+      (await claimAlert(ctx.db, "quiet_alerted_at = $3", "(quiet_alerted_at is null or quiet_alerted_at < last_activity_at)", party.id, m.user_id, now))
     ) {
-      await ctx.db.query("update party_members set quiet_alerted_at = $3 where party_id = $1 and user_id = $2", [party.id, m.user_id, now]);
       // QOL-10: a dead phone is not a missing person; the hint says the battery was low.
       ctx.live.notify(others, { type: "party.quiet", partyId: party.id, userId: m.user_id, batteryLow: m.battery_low });
       await notifyQuiet(ctx, party.id, m.user_id, others);
     }
-    if (m.unwell_at !== null && m.home_safe_at === null && m.unwell_widened_at === null && now - m.unwell_at >= UNWELL_WIDEN_MS) {
-      await ctx.db.query("update party_members set unwell_widened_at = $3 where party_id = $1 and user_id = $2", [party.id, m.user_id, now]);
+    if (
+      m.unwell_at !== null &&
+      m.home_safe_at === null &&
+      m.unwell_widened_at === null &&
+      now - m.unwell_at >= UNWELL_WIDEN_MS &&
+      (await claimAlert(ctx.db, "unwell_widened_at = $3", "unwell_at is not null and unwell_widened_at is null", party.id, m.user_id, now))
+    ) {
       ctx.live.notify(others, { type: "party.unwell", partyId: party.id, userId: m.user_id, near: false });
       // Those told first keep one inbox line: the notification collapses on the same person.
       await notifyUnwell(ctx, party.id, m.user_id, others);
