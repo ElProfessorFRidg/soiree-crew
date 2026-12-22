@@ -33,8 +33,8 @@ export async function notifyOutCall(ctx: Context, crewId: string, callId: string
 }
 
 /** N-28: every member of the crew, at once, whatever their settings. */
-export async function notifySos(ctx: Context, crewId: string, partyId: string | null, alertId: string, userId: string): Promise<void> {
-  await notifyLater(ctx, await crewMembers(ctx, crewId), { kind: "sos", actorId: userId, crewId, partyId, refId: alertId, params: { name: await nameOf(ctx, userId) } });
+export async function notifySos(ctx: Context, people: string[], alert: { crewId: string; partyId: string | null; alertId: string; userId: string }): Promise<void> {
+  await notifyLater(ctx, people, { kind: "sos", actorId: alert.userId, crewId: alert.crewId, partyId: alert.partyId, refId: alert.alertId, params: { name: await nameOf(ctx, alert.userId) } });
 }
 
 /** N-36: the others at the party, quietly; the night watch picks who hears first (nearest). */
@@ -213,7 +213,10 @@ export async function sweepNotifications(ctx: Context): Promise<void> {
     if (party.ended_at < now - HOME_WINDOW_MS) continue;
     const out = await ctx.db.query<{ user_id: string; display_name: string }>(
       `select m.user_id, u.display_name from party_members m join users u on u.id = m.user_id
-       where m.party_id = $1 and m.response = 'going' and m.home_safe_at is null and m.last_activity_at is not null`,
+       join parties p on p.id = m.party_id
+       where m.party_id = $1 and m.response = 'going' and m.home_safe_at is null and m.last_activity_at is not null
+         -- The host of a party at home is home already: neither asked nor announced as missing.
+         and not (p.place_kind = 'home' and p.place_host_id is not distinct from m.user_id)`,
       [party.id],
     );
     for (const member of out) {

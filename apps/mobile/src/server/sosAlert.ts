@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { newId } from "@/state/store";
+import { ApiError } from "./api";
 import { sendSos } from "./radarData";
 import { currentFix } from "./venueData";
 
@@ -10,7 +11,10 @@ export interface SosLocation {
 }
 
 interface SosAlertState {
-  status: "idle" | "sending" | "sent" | "failed";
+  /** "nobody": the server found no one to tell. Trying again changes nothing: only a call helps. */
+  status: "idle" | "sending" | "sent" | "failed" | "nobody";
+  /** The people the server told, by name. */
+  reached: string[];
   /** One id per press, the same on every retry of it: the crew is never told twice about one call for help. */
   id: string | null;
   startedAt: number;
@@ -18,7 +22,7 @@ interface SosAlertState {
   location: SosLocation | null;
 }
 
-const IDLE: SosAlertState = { status: "idle", id: null, startedAt: 0, partyId: undefined, location: null };
+const IDLE: SosAlertState = { status: "idle", reached: [], id: null, startedAt: 0, partyId: undefined, location: null };
 
 /** N-28: the alert this phone is sending. It outlives the SOS screen, so a failure is seen from anywhere. */
 export const useSosAlert = create<SosAlertState>(() => IDLE);
@@ -43,7 +47,7 @@ export async function retrySos(): Promise<void> {
 
 async function send(alert: { id: string; startedAt: number; partyId: string | undefined; location: SosLocation | null }): Promise<void> {
   const { id, partyId } = alert;
-  useSosAlert.setState({ ...alert, status: "sending" });
+  useSosAlert.setState({ ...alert, status: "sending", reached: [] });
 
   // Whatever the location does, the alert leaves: a failed fix is just an alert without a position.
   const found = await Promise.race([currentFix(null), new Promise<null>((resolve) => setTimeout(() => resolve(null), LOCATION_WAIT_MS))]).catch(() => null);
@@ -52,11 +56,11 @@ async function send(alert: { id: string; startedAt: number; partyId: string | un
   if (found?.ok) useSosAlert.setState({ location: { lat: found.fix.lat, lng: found.fix.lng, accuracy: found.fix.accuracy } });
   const { location } = useSosAlert.getState();
   // Saying "sent" when nothing left would be the worst lie in the app (ADP-09): no alert created means nobody was told.
-  const sent = await sendSos({ id, ...(partyId ? { partyId } : {}), ...(location ? { location } : {}) }).then(
-    (ids) => ids.length > 0,
-    () => false,
+  const outcome = await sendSos({ id, ...(partyId ? { partyId } : {}), ...(location ? { location } : {}) }).then(
+    ({ ids, reached = [] }): Pick<SosAlertState, "status" | "reached"> => ({ status: ids.length ? "sent" : "nobody", reached }),
+    (error: unknown): Pick<SosAlertState, "status" | "reached"> => ({ status: error instanceof ApiError && error.failure.kind === "http" && error.failure.code === "nobody_to_alert" ? "nobody" : "failed", reached: [] }),
   );
-  if (useSosAlert.getState().id === id) useSosAlert.setState({ status: sent ? "sent" : "failed" });
+  if (useSosAlert.getState().id === id) useSosAlert.setState(outcome);
 }
 
 export function closeSosAlert(): void {

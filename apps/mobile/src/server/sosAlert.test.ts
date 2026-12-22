@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const sent = vi.hoisted(() => [] as { id: string; partyId?: string; location?: object }[]);
-const answer = vi.hoisted(() => ({ next: (): Promise<string[]> => Promise.resolve(["alert"]) }));
+const answer = vi.hoisted(() => ({ next: (): Promise<{ ids: string[]; reached?: string[] }> => Promise.resolve({ ids: ["alert"], reached: ["Tom"] }) }));
 vi.mock("./radarData", () => ({
   sendSos: (input: { id: string }) => {
     sent.push(input);
@@ -10,11 +10,19 @@ vi.mock("./radarData", () => ({
 }));
 const position = vi.hoisted(() => ({ next: (): Promise<object | null> => Promise.resolve({ ok: false }) }));
 vi.mock("./venueData", () => ({ currentFix: () => position.next() }));
+vi.mock("./api", () => ({
+  ApiError: class extends Error {
+    constructor(readonly failure: object) {
+      super();
+    }
+  },
+}));
 vi.mock("@/state/store", () => {
   let n = 0;
   return { newId: () => `id-${++n}` };
 });
 
+import { ApiError } from "./api";
 import { closeSosAlert, raiseSos, retrySos, SAME_ALERT_MS, useSosAlert } from "./sosAlert";
 
 const here = { ok: true, fix: { lat: 48.8, lng: 2.3, accuracy: 12, mocked: false } };
@@ -23,7 +31,7 @@ const status = () => useSosAlert.getState().status;
 beforeEach(() => {
   vi.useFakeTimers();
   sent.length = 0;
-  answer.next = () => Promise.resolve(["alert"]);
+  answer.next = () => Promise.resolve({ ids: ["alert"], reached: ["Tom"] });
   position.next = () => Promise.resolve({ ok: false });
   closeSosAlert();
 });
@@ -62,7 +70,7 @@ describe("my SOS", () => {
     expect(status()).toBe("failed");
     position.next = () => Promise.resolve({ ok: false });
     await retrySos();
-    answer.next = () => Promise.resolve(["alert"]);
+    answer.next = () => Promise.resolve({ ids: ["alert"], reached: ["Tom"] });
     await retrySos();
     expect(status()).toBe("sent");
     expect(sent).toHaveLength(3);
@@ -97,9 +105,20 @@ describe("my SOS", () => {
   });
 
   it("never says sent when the server alerted nobody", async () => {
-    answer.next = () => Promise.resolve([]);
+    answer.next = () => Promise.resolve({ ids: [] });
     await raiseSos();
-    expect(status()).toBe("failed");
+    expect(status()).toBe("nobody");
+    answer.next = () => Promise.reject(new ApiError({ kind: "http", status: 409, code: "nobody_to_alert" }));
+    await raiseSos();
+    expect(status()).toBe("nobody");
+  });
+
+  it("keeps the names of the people told, and forgets them at the next press", async () => {
+    await raiseSos();
+    expect(useSosAlert.getState().reached).toEqual(["Tom"]);
+    answer.next = () => Promise.reject(new Error("offline"));
+    await raiseSos();
+    expect(useSosAlert.getState()).toMatchObject({ status: "failed", reached: [] });
   });
 
   it("says nothing about the alert of an account that left the phone", async () => {

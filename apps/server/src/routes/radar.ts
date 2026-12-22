@@ -6,6 +6,7 @@ import { assertPublishable } from "../posting";
 import { notifyOutCall, notifySos } from "../notifications/producers";
 import { crewTimeZone } from "../territory";
 import { audiencesOf, canSee } from "../profileRules";
+import { REACHES_ME, reachedBy, sosTargets, type Reached } from "../sos";
 import { dayBoundaryOf, nightOf, userClock } from "../time";
 
 const night = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -19,6 +20,9 @@ const statusSchema = z
     place: z.string().trim().max(60).optional(),
   })
   .refine((s) => s.fromMinute == null || s.toMinute == null || s.toMinute > s.fromMinute, { message: "window" });
+
+/** One name per person, even when two of my crews reach them. */
+const namesOf = (people: Reached[]) => [...new Map(people.map((p) => [p.user_id, p.display_name])).values()];
 
 /** N-01: a status can be set for tonight and the six nights after, the span the board shows. */
 const STATUS_DAYS_AHEAD = 6;
@@ -199,13 +203,17 @@ export function radarRoutes(app: FastifyInstance, ctx: Context): void {
     return { ok: true };
   });
 
-  /** The alerts one SOS made, one per crew, in the same order every time. */
-  const alertsOf = async (userId: string, requestId: string) =>
-    (await ctx.db.query<{ id: string }>("select id from sos_alerts where user_id = $1 and request_id = $2 order by id", [userId, requestId])).map((r) => r.id);
+  /** The alerts one SOS made, one per crew, in the same order every time, and the names of the people they reach. */
+  const alertsOf = async (userId: string, requestId: string): Promise<{ ids: string[]; reached: string[] } | null> => {
+    const rows = await ctx.db.query<{ id: string; crew_id: string; party_id: string | null }>("select id, crew_id, party_id from sos_alerts where user_id = $1 and request_id = $2 order by id", [userId, requestId]);
+    if (!rows.length) return null;
+    const reached = await Promise.all(rows.map((r) => reachedBy(ctx, userId, r.crew_id, r.party_id)));
+    return { ids: rows.map((r) => r.id), reached: namesOf(reached.flat()) };
+  };
 
   /**
-   * N-28 SOS: alerts the crew of the party (or every crew) at once. The location, when the
-   * user shares it, is sealed and goes to crew members only. The phone sends its own id with it and
+   * N-28 SOS: alerts the crew and the guests of the party (or every crew) at once. The location, when
+   * the user shares it, is sealed and goes to those people only. The phone sends its own id with it and
    * keeps retrying on a bad network: the same id from the same person is one alert per crew, told once.
    */
   app.post("/v1/sos", async (request, reply) => {
@@ -220,32 +228,31 @@ export function radarRoutes(app: FastifyInstance, ctx: Context): void {
     // A retry gets the first answer, even if the crews or the party changed since.
     if (input.id) {
       const sent = await alertsOf(user.id, input.id);
-      if (sent.length) return reply.status(201).send({ ids: sent });
+      if (sent) return reply.status(201).send(sent);
     }
-    const crews = input.partyId
-      ? await ctx.db.query<{ crew_id: string }>("select crew_id from parties where id = $1", [input.partyId])
-      : await ctx.db.query<{ crew_id: string }>("select crew_id from crew_members where user_id = $1", [user.id]);
-    for (const crew of crews) await assertCrewMember(ctx, crew.crew_id, user.id);
+    const targets = await sosTargets(ctx, user.id, input.partyId ?? null);
+    // Nobody to tell is a refusal, never a success: every version of the app then offers the emergency number.
+    if (!targets.length) throw new HttpError(409, "nobody_to_alert");
     // All the crews or none, so a retry never finds half of them alerted.
     const alerts = await ctx.db.transaction(async (tx) => {
-      const created: { id: string; crewId: string }[] = [];
-      for (const { crew_id: crewId } of crews) {
+      const created: { id: string; target: (typeof targets)[number] }[] = [];
+      for (const target of targets) {
         const id = newId();
         const rows = await tx.query(
           `insert into sos_alerts (id, user_id, crew_id, party_id, sealed_location, created_at, request_id) values ($1, $2, $3, $4, $5, $6, $7)
            on conflict (user_id, request_id, crew_id) do nothing returning id`,
-          [id, user.id, crewId, input.partyId ?? null, input.location ? ctx.sealer.seal(input.location) : null, ctx.now(), input.id ?? null],
+          [id, user.id, target.crewId, target.partyId, input.location ? ctx.sealer.seal(input.location) : null, ctx.now(), input.id ?? null],
         );
-        if (rows.length) created.push({ id, crewId });
+        if (rows.length) created.push({ id, target });
       }
       return created;
     });
-    for (const alert of alerts) {
-      const members = await ctx.db.query<{ user_id: string }>("select user_id from crew_members where crew_id = $1 and user_id <> $2", [alert.crewId, user.id]);
-      ctx.live.notify(members.map((m) => m.user_id), { type: "crew.changed", crewId: alert.crewId });
-      await notifySos(ctx, alert.crewId, input.partyId ?? null, alert.id, user.id);
+    for (const { id, target } of alerts) {
+      const people = target.reached.map((r) => r.user_id);
+      ctx.live.notify(people, { type: "crew.changed", crewId: target.crewId });
+      await notifySos(ctx, people, { crewId: target.crewId, partyId: target.partyId, alertId: id, userId: user.id });
     }
-    return reply.status(201).send({ ids: input.id ? await alertsOf(user.id, input.id) : alerts.map((a) => a.id) });
+    return reply.status(201).send(input.id ? await alertsOf(user.id, input.id) : { ids: alerts.map((a) => a.id), reached: namesOf(targets.flatMap((t) => t.reached)) });
   });
 
   /** Open SOS alerts of my crews, with the location when it was shared. */
@@ -255,8 +262,7 @@ export function radarRoutes(app: FastifyInstance, ctx: Context): void {
     await ctx.db.query("update sos_alerts set sealed_location = null where sealed_location is not null and created_at <= $1", [ctx.now() - 12 * 3_600_000]);
     const rows = await ctx.db.query<{ id: string; user_id: string; display_name: string; sealed_location: string | null; created_at: number }>(
       `select a.id, a.user_id, u.display_name, a.sealed_location, a.created_at from sos_alerts a join users u on u.id = a.user_id
-       join crew_members m on m.crew_id = a.crew_id and m.user_id = $1
-       where a.resolved_at is null and a.user_id <> $1 and a.created_at > $2 order by a.created_at desc`,
+       where a.resolved_at is null and ${REACHES_ME("$1")} and a.created_at > $2 order by a.created_at desc`,
       [user.id, ctx.now() - 12 * 3_600_000],
     );
     // N-28: my own open alerts, so the sender can call them off from any of their phones.
@@ -279,16 +285,16 @@ export function radarRoutes(app: FastifyInstance, ctx: Context): void {
   /** Sorted by someone in the crew, or called off by the sender (N-28). Every banner then goes. */
   app.post<{ Params: { id: string } }>("/v1/sos/:id/resolve", async (request) => {
     const user = requireUser(request);
-    const rows = await ctx.db.query<{ crew_id: string }>(
+    const rows = await ctx.db.query<{ crew_id: string; party_id: string | null; user_id: string }>(
       // SEC-06: the position goes as soon as the alert is over.
-      `update sos_alerts set resolved_at = $3, sealed_location = null
-       where id = $1 and resolved_at is null and (user_id = $2 or crew_id in (select crew_id from crew_members where user_id = $2)) returning crew_id`,
+      `update sos_alerts a set resolved_at = $3, sealed_location = null
+       where a.id = $1 and a.resolved_at is null and (a.user_id = $2 or ${REACHES_ME("$2")}) returning a.crew_id, a.party_id, a.user_id`,
       [request.params.id, user.id, ctx.now()],
     );
-    const crewId = rows[0]?.crew_id;
-    if (crewId) {
-      const members = await ctx.db.query<{ user_id: string }>("select user_id from crew_members where crew_id = $1", [crewId]);
-      ctx.live.notify(members.map((m) => m.user_id), { type: "crew.changed", crewId });
+    const over = rows[0];
+    if (over) {
+      const people = await reachedBy(ctx, over.user_id, over.crew_id, over.party_id);
+      ctx.live.notify([over.user_id, ...people.map((p) => p.user_id)], { type: "crew.changed", crewId: over.crew_id });
     }
     return { ok: true };
   });

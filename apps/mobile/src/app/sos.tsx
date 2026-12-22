@@ -13,12 +13,13 @@ import { palette, scaled } from "@crew/design-tokens";
 import { countryRules } from "@crew/units";
 import { useT } from "@/i18n";
 import { haptic } from "@/motion/haptics";
-import { useLiveParty } from "@/server/crewData";
+import { useCrewData, useLiveParty } from "@/server/crewData";
 import { cancelMySos, refreshSos, useRadar } from "@/server/radarData";
 import { closeSosAlert, raiseSos, retrySos, useSosAlert } from "@/server/sosAlert";
 import { showFailure } from "@/server/errors";
 import { confirmAction } from "@/ui/confirm";
 import { mapUrl } from "@/party/NightAlerts";
+import { peopleText, sosReach } from "@/party/sosReach";
 import { UnwellButton } from "@/party/UnwellBanner";
 import { useSession } from "@/server/session";
 import { useLiveBac, useNow, useUiLevel } from "@/state/hooks";
@@ -65,7 +66,12 @@ export default function SosScreen() {
   const primary = rules.emergency.ambulance ?? rules.emergency.primary;
   const session = useSession((state) => state.session);
   const liveParty = useLiveParty();
-  const { status, location } = useSosAlert();
+  const crews = useCrewData((state) => state.crews);
+  const { status, location, reached } = useSosAlert();
+  // Nobody to tell in the app: the big button calls for help instead of promising an alert.
+  const reach = sosReach(session?.userId, crews, liveParty);
+  const alerts = reach.length > 0;
+  const names = peopleText(reach, i18n);
   const sending = status === "sending";
   const [holding, setHolding] = useState(false);
   const mine = useRadar((state) => state.mine);
@@ -82,9 +88,9 @@ export default function SosScreen() {
     [],
   );
 
-  /** N-28: the hold alerts the crew (with the location when allowed); without a crew it calls for help. */
+  /** N-28: the hold alerts my people (with the location when allowed); with nobody to tell it calls for help. */
   const trigger = () => {
-    if (!session) {
+    if (!alerts) {
       call(primary);
       return;
     }
@@ -174,7 +180,7 @@ export default function SosScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={
-              session ? i18n.t("sosAlert.alertA11y") : i18n.t("sos.holdA11y")
+              alerts ? i18n.t("sosAlert.alertA11y", { names }) : i18n.t("sos.holdA11y")
             }
             onPressIn={startHold}
             onPressOut={endHold}
@@ -217,7 +223,7 @@ export default function SosScreen() {
             label={
               sending
                 ? i18n.t("common.sending")
-                : session
+                : alerts
                   ? i18n.t("sosAlert.tapToAlert")
                   : i18n.t("sos.tap", { number: primary })
             }
@@ -240,12 +246,12 @@ export default function SosScreen() {
               align="center"
               accessibilityLiveRegion="assertive"
             >
-              {session
+              {alerts
                 ? i18n.t("sosAlert.countdown", { seconds: countdown })
                 : i18n.t("sos.countdown", { seconds: countdown })}
             </Text>
             <Button
-              label={session ? i18n.t("sosAlert.cancel") : i18n.t("sos.cancel")}
+              label={alerts ? i18n.t("sosAlert.cancel") : i18n.t("sos.cancel")}
               variant="secondary"
               height={104}
               fontSize={24}
@@ -263,10 +269,14 @@ export default function SosScreen() {
         ) : null}
         {holdMode && status === "idle" ? (
           <Text align="center">
-            {session ? i18n.t("sosAlert.holdToAlert") : i18n.t("sos.hold")}
+            {alerts ? i18n.t("sosAlert.holdToAlert", { names }) : i18n.t("sos.hold")}
+          </Text>
+        ) : alerts && status === "idle" ? (
+          <Text variant="h3" align="center">
+            {names}
           </Text>
         ) : null}
-        {status === "failed" ? (
+        {status === "failed" || status === "nobody" ? (
           <View style={[styles.wide, styles.failed]}>
             <Text
               variant="h2"
@@ -274,18 +284,20 @@ export default function SosScreen() {
               color={theme.danger}
               accessibilityLiveRegion="assertive"
             >
-              {i18n.t("sosAlert.failed")}
+              {i18n.t(`sosAlert.${status}`)}
             </Text>
-            <Button
-              label={i18n.t("common.retry")}
-              variant="secondary"
-              height={64}
-              fontSize={20}
-              onPress={() => {
-                haptic.heavy();
-                void retrySos();
-              }}
-            />
+            {status === "failed" ? (
+              <Button
+                label={i18n.t("common.retry")}
+                variant="secondary"
+                height={64}
+                fontSize={20}
+                onPress={() => {
+                  haptic.heavy();
+                  void retrySos();
+                }}
+              />
+            ) : null}
             <Button
               label={i18n.t("party.callEmergency", { number: primary })}
               icon="phone"
@@ -296,7 +308,7 @@ export default function SosScreen() {
           </View>
         ) : status === "sent" ? (
           <Text variant="h2" align="center" accessibilityLiveRegion="assertive">
-            {i18n.t("sosAlert.sent")}{" "}
+            {reached.length ? i18n.t("sosAlert.sent", { names: peopleText(reached, i18n) }) : i18n.t("sosAlert.sentPlain")}{" "}
             {location
               ? i18n.t("sosAlert.withLocation")
               : i18n.t("sosAlert.withoutLocation")}

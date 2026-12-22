@@ -10,6 +10,7 @@ import { useT } from "@/i18n";
 import { easings } from "@/motion/easing";
 import { haptic } from "@/motion/haptics";
 import { closeSosAlert, retrySos, useSosAlert } from "@/server/sosAlert";
+import { peopleText } from "@/party/sosReach";
 import { useAppStore } from "@/state/store";
 import { useTheme } from "@/theme";
 import { Button, IconButton } from "@/ui/Button";
@@ -30,18 +31,19 @@ export function SosAlertNotice() {
   const elsewhere = usePathname() !== "/sos";
 
   useEffect(() => {
-    if (status === "failed") {
+    if (status === "failed" || status === "nobody") {
       haptic.error();
-      AccessibilityInfo.announceForAccessibility(i18n.t("sosAlert.failed"));
+      AccessibilityInfo.announceForAccessibility(i18n.t(`sosAlert.${status}`));
     }
     if (status === "sent" && elsewhere) {
-      showToast({ message: i18n.t("sosAlert.sent") });
+      const { reached } = useSosAlert.getState();
+      showToast({ message: reached.length ? i18n.t("sosAlert.sent", { names: peopleText(reached, i18n) }) : i18n.t("sosAlert.sentPlain") });
       closeSosAlert();
     }
     // Only a change of status counts: leaving the SOS screen repeats nothing.
   }, [status]);
 
-  if (!elsewhere || (status !== "sending" && status !== "failed")) return null;
+  if (!elsewhere || status === "idle" || status === "sent") return null;
   const { emergency } = countryRules(country);
   const number = emergency.ambulance ?? emergency.primary;
   const notice = (
@@ -63,11 +65,11 @@ export function SosAlertNotice() {
             <View style={styles.row}>
               <Icon name="alert" color={theme.danger} />
               <Text variant="h3" style={styles.flex} accessibilityLiveRegion="assertive">
-                {i18n.t("sosAlert.failed")}
+                {i18n.t(`sosAlert.${status}`)}
               </Text>
               <IconButton icon="x" accessibilityLabel={i18n.t("common.close")} onPress={closeSosAlert} />
             </View>
-            <Button label={i18n.t("common.retry")} height={size.levelThreeTarget} fontSize={24} onPress={() => void retrySos()} />
+            {status === "failed" ? <Button label={i18n.t("common.retry")} height={size.levelThreeTarget} fontSize={24} onPress={() => void retrySos()} /> : null}
             <Button
               label={i18n.t("party.callEmergency", { number })}
               icon="phone"
