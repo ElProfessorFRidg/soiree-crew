@@ -26,7 +26,8 @@ export function unproject(x: number, y: number, zoom: number): LatLng {
 
 /** Centre and zoom that fit a set of points, for the first view of the map. */
 export function fitRegion(points: LatLng[], width: number, height: number): { center: LatLng; zoom: number } {
-  if (!points.length) return { center: { lat: 48.8566, lng: 2.3522 }, zoom: 12 };
+  // Nothing to show and no position: the whole country, never one town that looks like a guess.
+  if (!points.length) return { center: { lat: 46.6, lng: 2.4 }, zoom: 5 };
   const lats = points.map((p) => p.lat);
   // Find the shortest longitude arc containing every point. A plain min/max would zoom out to
   // the whole planet for two nearby venues on opposite sides of the antimeridian.
@@ -52,4 +53,49 @@ export function fitRegion(points: LatLng[], width: number, height: number): { ce
     if (b.x - a.x < width * 0.8 && b.y - a.y < height * 0.7) return { center, zoom };
   }
   return { center, zoom: MIN_MAP_ZOOM };
+}
+
+/** Around me: my streets, or a little wider when that brings the first venue into view. */
+export function regionAround(here: LatLng, venues: LatLng[], width: number, height: number): { center: LatLng; zoom: number } {
+  for (const zoom of [15, 14, 13]) {
+    const middle = project(here, zoom);
+    const seen = venues.some((venue) => {
+      const point = project(venue, zoom);
+      return Math.abs(point.x - middle.x) < width * 0.42 && Math.abs(point.y - middle.y) < height * 0.42;
+    });
+    if (seen) return { center: here, zoom };
+  }
+  return { center: here, zoom: 15 };
+}
+
+export interface MapTile {
+  key: string;
+  zoom: number;
+  column: number;
+  row: number;
+  x: number;
+  y: number;
+  size: number;
+}
+
+/**
+ * The tiles covering a map. `detail` 1 takes them one zoom deeper at half the size, so they stay sharp on a
+ * dense screen. `ring` adds tiles around the edge, so a pan shows no blank before it settles.
+ */
+export function mapTiles(center: LatLng, zoom: number, width: number, height: number, { detail = 0, ring = 0 }: { detail?: 0 | 1; ring?: number } = {}): MapTile[] {
+  if (!width || !height) return [];
+  const tileZoom = zoom + detail;
+  const size = MAP_TILE_SIZE / 2 ** detail;
+  const origin = project(center, zoom);
+  const left = origin.x - width / 2;
+  const top = origin.y - height / 2;
+  const world = 2 ** tileZoom;
+  const tiles: MapTile[] = [];
+  for (let x = Math.floor(left / size) - ring; x <= Math.floor((left + width) / size) + ring; x++) {
+    for (let row = Math.floor(top / size) - ring; row <= Math.floor((top + height) / size) + ring; row++) {
+      if (row < 0 || row >= world) continue;
+      tiles.push({ key: `${tileZoom}/${x}/${row}`, zoom: tileZoom, column: ((x % world) + world) % world, row, x: x * size - left, y: row * size - top, size });
+    }
+  }
+  return tiles;
 }

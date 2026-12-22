@@ -1,13 +1,13 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { AppState, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, useReducedMotion } from "react-native-reanimated";
 import { avatarColor, duration, palette } from "@crew/design-tokens";
 import { useT } from "@/i18n";
 import { haptic } from "@/motion/haptics";
 import { takeoversBetween, type BossSnapshot } from "@/motion/math/takeover";
 import { CrownDrop, LivePulse, TakeoverWash } from "@/map/VenueMotion";
-import { fitRegion, TileMap, type LatLng } from "@/map/TileMap";
+import { fitRegion, regionAround, TileMap, type LatLng } from "@/map/TileMap";
 import { VenuePreview } from "@/map/VenuePreview";
 import { useLevelNow } from "@/state/levelNow";
 import { useCrewData, useLiveParty } from "@/server/crewData";
@@ -25,13 +25,15 @@ import { Icon } from "@/ui/Icon";
 import { ScalePressable } from "@/ui/Pressable";
 import { EmptyState } from "@/ui/EmptyState";
 import { Screen } from "@/ui/Screen";
+import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
 import {
   fetchFriendLocations,
   type FriendLocation,
 } from "@/location/liveShare";
-import { useEcoInterval } from "@/power/eco";
+import { followMyPosition, setMyPosition, useMyPosition } from "@/location/myPosition";
+import { useEco, useEcoInterval } from "@/power/eco";
 import { Avatar } from "@/ui/Avatar";
 import { OpenTags } from "@/venues/HoursPanel";
 import { latestRequest } from "@/ui/pure/latestRequest";
@@ -54,7 +56,7 @@ function VenuePin({
   still: boolean;
 }) {
   const theme = useTheme();
-  const color = venue.bossId ? avatarColor(venue.bossId) : theme.surfaceRaised;
+  const color = venue.bossId ? avatarColor(venue.bossId) : venue.explored ? theme.text : theme.surface;
   const size = selected ? 40 : 30;
   return (
     <ScalePressable
@@ -103,9 +105,8 @@ function VenuePin({
               borderRadius: size / 2,
               backgroundColor: color,
               borderWidth: selected ? 3 : 2,
-              borderColor: selected ? theme.text : theme.bg,
-              // TER-08 fog of war: never-visited venues are faded.
-              opacity: venue.explored ? 1 : 0.45,
+              // TER-08 fog of war: a venue never visited is an outline, still easy to find on the map.
+              borderColor: selected ? theme.amber : venue.explored ? theme.bg : theme.textSoft,
               alignItems: "center",
               justifyContent: "center",
             }}
@@ -119,7 +120,7 @@ function VenuePin({
                     : "glass"
               }
               size={selected ? 20 : 15}
-              color={palette.accent.onAccent}
+              color={venue.explored ? theme.bg : theme.text}
             />
           </View>
         )}
@@ -152,6 +153,7 @@ export default function BarsScreen() {
   );
   const [filter, setFilter] = useState<Filter>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Where the map was moved to. Null: it follows me, or shows the crew's venues without my position.
   const [region, setRegion] = useState<{ center: LatLng; zoom: number } | null>(
     null,
   );
@@ -160,8 +162,10 @@ export default function BarsScreen() {
   const livePartyId =
     live && live.party.crewId === crewId ? live.party.id : null;
   const [friends, setFriends] = useState<FriendLocation[]>([]);
-  // My own position on the map, once asked for: nothing is read until the button is pressed.
-  const [mine, setMine] = useState<LatLng | null>(null);
+  // My own position, read while this map is on screen and only if it is already allowed.
+  const mine = useMyPosition((state) => state.here);
+  const positionSettled = useMyPosition((state) => state.settled);
+  const eco = useEco((state) => state.eco);
   const [locating, setLocating] = useState(false);
   const theme = useTheme();
   const me = session?.userId;
@@ -186,17 +190,38 @@ export default function BarsScreen() {
     };
   }, [livePartyId, session, me, pollMs]);
 
+  const showsMap = Boolean(session && crewId);
+  useFocusEffect(
+    useCallback(() => {
+      if (!showsMap) return;
+      let stop = followMyPosition({ slow: eco });
+      // Back from the settings, where the permission may have changed, or from the background.
+      const subscription = AppState.addEventListener("change", (next) => {
+        stop();
+        if (next === "active") stop = followMyPosition({ slow: eco });
+      });
+      return () => {
+        subscription.remove();
+        stop();
+      };
+    }, [showsMap, eco]),
+  );
+
   const locate = async () => {
+    if (mine) {
+      haptic.select();
+      setRegion(null);
+      return;
+    }
     setLocating(true);
     const result = await currentFix("nearby").finally(() => setLocating(false));
     if (!result.ok) {
-      if (!result.declined) showToast({ message: i18n.t("journey.locDenied"), durationMs: 8_000 });
+      if (!result.declined) showToast({ message: i18n.t(result.failure === "denied" ? "journey.locDenied" : "addVenue.locationUnavailable"), durationMs: 8_000 });
       return;
     }
     haptic.confirmed();
-    const here = { lat: result.fix.lat, lng: result.fix.lng };
-    setMine(here);
-    setRegion({ center: here, zoom: 15 });
+    setMyPosition({ lat: result.fix.lat, lng: result.fix.lng });
+    setRegion(null);
   };
 
   useEffect(() => {
@@ -273,10 +298,11 @@ export default function BarsScreen() {
     if (selectedId && !venues.some((venue) => venue.id === selectedId)) setSelectedId(null);
   }, [selectedId, venues]);
 
-  useEffect(() => {
-    if (!region && data?.venues.length)
-      setRegion(fitRegion(data.venues, layout.mapWidth, mapHeight));
-  }, [data, region, layout.mapWidth, mapHeight]);
+  const known = data?.venues;
+  const opening = useMemo(
+    () => (mine ? regionAround(mine, known ?? [], layout.mapWidth, mapHeight) : fitRegion(known ?? [], layout.mapWidth, mapHeight)),
+    [mine, known, layout.mapWidth, mapHeight],
+  );
 
   if (!session || !crews.length || !crewId) {
     return (
@@ -293,15 +319,9 @@ export default function BarsScreen() {
   }
 
   const selected = venues.find((v) => v.id === selectedId) ?? null;
-  const view = region ?? fitRegion([], layout.mapWidth, mapHeight);
-  const fitVisible = () => {
-    const points: LatLng[] = [
-      ...venues,
-      ...friends,
-      ...(mine ? [mine] : []),
-    ];
-    setRegion(fitRegion(points, layout.mapWidth, mapHeight));
-  };
+  const view = region ?? opening;
+  const places: LatLng[] = [...venues, ...friends];
+  const fitVisible = () => setRegion(fitRegion(mine ? [...places, mine] : places, layout.mapWidth, mapHeight));
 
   return (
     <Screen
@@ -341,6 +361,7 @@ export default function BarsScreen() {
 
       <View style={[styles.workspace, { flexDirection: layout.split ? "row" : "column" }]}>
       <View style={[styles.mapColumn, layout.split ? { width: layout.mapWidth } : undefined]}>
+      {!region && !positionSettled ? <Skeleton height={mapHeight} /> : (
       <TileMap
         center={view.center}
         zoom={view.zoom}
@@ -401,6 +422,7 @@ export default function BarsScreen() {
           })),
         ]}
       />
+      )}
 
       <View style={styles.mapActions}>
         <Button
@@ -412,14 +434,16 @@ export default function BarsScreen() {
           style={styles.flex}
           onPress={() => void locate()}
         />
-        <Button
-          label={i18n.t("bars.fitMap")}
-          icon="filter"
-          variant="secondary"
-          height={48}
-          style={styles.flex}
-          onPress={fitVisible}
-        />
+        {places.length ? (
+          <Button
+            label={i18n.t("bars.fitMap")}
+            icon="filter"
+            variant="secondary"
+            height={48}
+            style={styles.flex}
+            onPress={fitVisible}
+          />
+        ) : null}
       </View>
 
       <View style={styles.chips}>
