@@ -11,15 +11,17 @@ import { Avatar } from "@/ui/Avatar";
 import { Tag } from "@/ui/controls";
 import { ScalePressable } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
+import { TonightInvitation } from "./Invitation";
 
-/** HUB-01 "the crew live": avatar, BAC and one status tag per member, tap for the full dashboard. */
+/** HUB-01 "the crew live": avatar, BAC and one status tag per member, tap for the full dashboard. Before a party, the invitation for tonight. */
 export function CrewStrip({ big }: { big?: boolean }) {
   const i18n = useT();
   const current = useLiveParty();
   const me = useSession((state) => state.session?.userId);
   const preferences = useAppStore((state) => state.preferences);
   const nameOf = useCrewNames(current?.party.crewId);
-  if (!current?.live) return null;
+  if (!current) return <TonightInvitation />;
+  if (!current.live) return null;
   const rules = countryRules(preferences.legalCountry);
   const others = current.live.members.filter((m) => m.userId !== me && m.response === "going");
   if (!others.length) return null;

@@ -11,11 +11,12 @@ import { moodIcon } from "@/crew/moods";
 import { PublicCrewList } from "@/crew/PublicCrewList";
 import { ServerLine } from "@/crew/ServerChoice";
 import { SosBanner } from "@/crew/SosBanner";
-import { bringCrew, decideJoinRequest, refreshInvitations, useInvitations, type JoinRequest } from "@/server/socialData";
+import { decideJoinRequest, refreshInvitations, useInvitations, type JoinRequest } from "@/server/socialData";
+import { InvitationCard } from "@/party/Invitation";
 import { NightAlerts } from "@/party/NightAlerts";
 import { useT } from "@/i18n";
 import { haptic } from "@/motion/haptics";
-import { acceptInvite, createCrew, joinOpenCrew, refreshCrews, refreshParties, respondToParty, useCrewData, type OpenCrew, type Party } from "@/server/crewData";
+import { acceptInvite, createCrew, joinOpenCrew, refreshCrews, refreshParties, useCrewData, type OpenCrew, type Party } from "@/server/crewData";
 import { normaliseServerUrl, useSession } from "@/server/session";
 import { useAppStore } from "@/state/store";
 import { useTheme } from "@/theme";
@@ -30,67 +31,6 @@ import { showToast } from "@/ui/Toast";
 import { usePendingInvite } from "@/server/pendingInvite";
 import { refreshRadar } from "@/server/radarData";
 import { showFailure } from "@/server/errors";
-
-function InvitationCard({ party, crewName }: { party: Party; crewName: string }) {
-  const i18n = useT();
-  const theme = useTheme();
-  const hourCycle = useAppStore((state) => state.preferences.hourCycle);
-  const crews = useCrewData((state) => state.crews);
-  const [bringing, setBringing] = useState<string | null>(null);
-  // COM-05: someone met at a bar asked me, maybe with my crew: I pick which crew comes along.
-  const mayBring = party.guest?.mayBringCrew === true && crews.length > 0;
-  return (
-    <Panel>
-      <View style={styles.titleRow}>
-        <Icon name={moodIcon(party.mood)} color={theme.amber} />
-        <Text variant="h3" style={styles.flex}>
-          {party.name || i18n.t(`newParty.moods.${party.mood}`)}
-        </Text>
-      </View>
-      <Text variant="small">
-        {party.guest ? i18n.t("crew.guestInvite", { name: party.guest.invitedBy ?? "?" }) : crewName}, {partyWhen(party, i18n, hourCycle)}
-      </Text>
-      <Segmented<"going" | "declined" | "invited">
-        accessibilityLabel={party.name}
-        value={party.myResponse}
-        items={[
-          { value: "going", label: i18n.t("crew.going") },
-          { value: "declined", label: i18n.t("crew.declined") },
-        ]}
-        onChange={(response) => {
-          if (response === "invited") return;
-          haptic.select();
-          respondToParty(party.id, response).catch((error: unknown) => showToast({ tone: "danger", message: crewErrorMessage(error, i18n) }));
-        }}
-      />
-      {mayBring ? (
-        <>
-          <Text variant="small">{i18n.t("crew.bringCrewHint")}</Text>
-          <View style={styles.wrap}>
-            {crews.map((c) => (
-              <Chip
-                key={c.id}
-                label={bringing === c.id ? i18n.t("crew.bringing") : c.name}
-                icon="users"
-                onPress={() => {
-                  if (bringing) return;
-                  setBringing(c.id);
-                  bringCrew(party.id, c.id)
-                    .then((count) => {
-                      haptic.confirmed();
-                      showToast({ message: i18n.plural("crew.broughtCrew", count) });
-                    })
-                    .catch(showFailure(i18n))
-                    .finally(() => setBringing(null));
-                }}
-              />
-            ))}
-          </View>
-        </>
-      ) : null}
-    </Panel>
-  );
-}
 
 /** COM-05: someone asked to join an open party I host; one tap lets them in or not. */
 function JoinRequestCard({ request }: { request: JoinRequest }) {
@@ -386,7 +326,6 @@ export default function CrewScreen() {
 }
 
 const styles = StyleSheet.create({
-  wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   headerActions: { flexDirection: "row", gap: 8 },
   flex: { flex: 1 },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 10 },
