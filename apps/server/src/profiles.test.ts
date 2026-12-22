@@ -105,6 +105,25 @@ describe("profile audiences (PROF-01, PROF-08)", () => {
     expect(((await view(owner, owner.id)).sections.venues as unknown[]).length).toBe(1);
   });
 
+  it("shows the venues ruled this season, not a reign left open by an older one (TER-04, TER-06)", async () => {
+    const { owner, crewId } = await setup();
+    const venueId = randomUUID();
+    await app.inject({ method: "POST", url: `/v1/crews/${crewId}/venues`, headers: owner.auth, payload: { id: venueId, name: "Le Zinc", kind: "bar", lat: 48.85, lng: 2.35 } });
+    await db.query(
+      `insert into check_ins (id, user_id, venue_id, at, last_proof_at, verdict, risk, signals, config_version, fix_hash, created_at)
+       values ($1, $2, $3, $4, $4, 'accepted', 0, '[]', 1, 'h', $4)`,
+      [randomUUID(), owner.id, venueId, clock - 3_600_000],
+    );
+    const shown = async () => {
+      const { titles, venues } = (await view(owner, owner.id)).sections as { titles: unknown[]; venues: { ruled: boolean }[] };
+      return { titles, ruled: venues.map((v) => v.ruled) };
+    };
+    await db.query("insert into reigns (id, venue_id, user_id, season, started_at) values ($1, $2, $3, '2026-10', $4)", [randomUUID(), venueId, owner.id, clock - 30 * 86_400_000]);
+    expect(await shown()).toEqual({ titles: [], ruled: [false] });
+    await db.query("insert into reigns (id, venue_id, user_id, season, started_at) values ($1, $2, $3, '2026-11', $4)", [randomUUID(), venueId, owner.id, clock]);
+    expect(await shown()).toEqual({ titles: [{ kind: "mayor", venueName: "Le Zinc" }], ruled: [true] });
+  });
+
   it("makes friends in one tap each, and a block hides everything both ways", async () => {
     const { owner, friend, stranger } = await setup();
     expect((await view(owner, friend.id)).friendship).toBe("friends");
@@ -196,15 +215,25 @@ describe("cheat attempt badge (AC-09)", () => {
 
 describe("solo nights count on the profile (trust outside a crew party)", () => {
   const HOUR = 3_600_000;
-  async function drinkAt(user: User, at: number, partyId: string | null = null): Promise<void> {
+  async function drinkAt(user: User, at: number, partyId: string | null = null, meal: Record<string, unknown> = {}): Promise<void> {
     await db.query("insert into drinks (id, user_id, party_id, kind, preset_id, sealed, consumed_at, logged_at, updated_at) values ($1, $2, $3, 'pint', 'm-pint', $5, $4, $4, $4)", [
       randomUUID(),
       user.id,
       partyId,
       at,
-      sealer.seal({ volumeMl: 500, abv: 0.05, withFood: false, name: null }),
+      sealer.seal({ volumeMl: 500, abv: 0.05, withFood: false, name: null, ...meal }),
     ]);
   }
+
+  it("takes a light meal for what it is in the highest estimate (O-85, PROF-06)", async () => {
+    const { owner, crewMate } = await setup();
+    const highest = async (user: User, food: string) => {
+      await db.query("insert into body_profiles (user_id, sealed, updated_at) values ($1, $2, $3)", [user.id, sealer.seal({ weightKg: 70, bodyModel: "female" }), clock]);
+      for (const at of [clock - 3 * HOUR, clock - 2 * HOUR]) await drinkAt(user, at, null, { withFood: true, food });
+      return ((await view(user, user.id)).sections as { records: { highestBac: number } }).records.highestBac;
+    };
+    expect(await highest(owner, "light")).toBeGreaterThan((await highest(crewMate, "full")) + 0.1);
+  });
   type Own = { nights: { total: number; last30Days: number; withCrew: number; solo: number }; records: { biggestNight: number }; drinks: { total: number; usualFirstDrink: number | null } };
 
   it("makes one solo night of seven drinks logged with no party", async () => {

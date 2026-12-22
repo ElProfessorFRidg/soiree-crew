@@ -456,7 +456,6 @@ export const ru: Messages = {
     minutes: "мин",
     quietSooner: "Раньше",
     quietLater: "Позже",
-    quietHint: "Севшая батарея показана отдельно: выключенный телефон не значит, что человек пропал.",
   },
   nightAlerts: {
     dangerTitle: "{name}: оценка выше {value}",
@@ -871,7 +870,6 @@ export const ru: Messages = {
     currency: "Валюта",
     currencyInvalid: "3 буквы, например EUR.",
     rate: "Курс: 1 {from} в {to}",
-    rateHint: "Курс, по которому прошла оплата. Балансы остаются в {to}.",
     rateInvalid: "Неверный курс.",
     inPool: "Считается как {amount} в общей кассе.",
     tiedParty: "Вечеринка или поездка",
@@ -2149,7 +2147,6 @@ export const ru: Messages = {
     withoutKey: "Без этого ключа",
     withoutKeyBody: "История не вернётся на новом телефоне.",
     restoreLabel: "Ключ восстановления",
-    restoreHint: "На новом телефоне введи записанный ключ, чтобы вернуть историю.",
     restore: "Восстановить историю",
     restore_ok: "История восстановлена.",
     restore_badKey: "Этот ключ не открывает копию. Проверь каждый символ.",

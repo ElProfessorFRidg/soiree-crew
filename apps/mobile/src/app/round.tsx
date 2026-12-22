@@ -11,6 +11,7 @@ import { haptic } from "@/motion/haptics";
 import { pull } from "@/server/connection";
 import { fetchRounds, logRound, type RoundsState } from "@/server/moneyData";
 import { useSession } from "@/server/session";
+import { useFormId } from "@/state/formId";
 import { useAppStore } from "@/state/store";
 import { Button } from "@/ui/Button";
 import { Chip } from "@/ui/controls";
@@ -33,6 +34,7 @@ export default function RoundScreen() {
   const [drink, setDrink] = useState<DrinkPreset>(defaultPreset(preferences.unitSystem));
   const [amountText, setAmountText] = useState("");
   const [sending, setSending] = useState(false);
+  const [roundId] = useFormId();
 
   useEffect(() => {
     void fetchRounds(partyId)
@@ -52,6 +54,7 @@ export default function RoundScreen() {
     if (!ready || amount === null || !payer) return;
     setSending(true);
     void logRound(partyId, {
+      id: roundId,
       payerId: payer,
       memberIds: [...who],
       drink: { presetId: drink.id, kind: drink.kind, volumeMl: drink.volumeMl, abv: drink.abv, ...(drink.name ? { name: drink.name } : {}) },

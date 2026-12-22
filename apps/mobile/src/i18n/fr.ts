@@ -455,7 +455,6 @@ export const fr = {
     minutes: "min",
     quietSooner: "Plus tôt",
     quietLater: "Plus tard",
-    quietHint: "Une batterie faible est signalée à part : un téléphone éteint n'est pas une disparition.",
   },
   nightAlerts: {
     dangerTitle: "{name} : taux estimé au-dessus de {value}",
@@ -860,7 +859,6 @@ export const fr = {
     currency: "Devise",
     currencyInvalid: "3 lettres, comme EUR.",
     rate: "Taux : 1 {from} en {to}",
-    rateHint: "Le taux auquel tu as payé. Les soldes restent en {to}.",
     rateInvalid: "Taux invalide.",
     inPool: "Compte pour {amount} dans la cagnotte.",
     tiedParty: "Soirée ou voyage",
@@ -2123,7 +2121,6 @@ export const fr = {
     withoutKey: "Sans cette clé",
     withoutKeyBody: "Ton historique ne reviendra pas sur un nouveau téléphone.",
     restoreLabel: "Clé de secours",
-    restoreHint: "Sur un nouveau téléphone, tape la clé notée pour retrouver ton historique.",
     restore: "Restaurer l'historique",
     restore_ok: "Historique restauré.",
     restore_badKey: "Cette clé n'ouvre pas la sauvegarde. Vérifie chaque caractère.",

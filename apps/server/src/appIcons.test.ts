@@ -50,5 +50,18 @@ describe("app icon unlocks (JOY-03)", () => {
       await app.inject({ method: "POST", url: `/v1/parties/${partyId}/response`, headers: malik.auth, payload: { response: "going" } });
       expect(await icons()).toEqual(["summer"]);
     });
+
+    it("unlocks the boss icon for a venue ruled this season only", async () => {
+      const jade = await account("jade");
+      const icons = async () => ((await app.inject({ method: "GET", url: "/v1/me/app-icons", headers: jade.auth })).json() as { unlocked: string[] }).unlocked;
+      const crewId = ((await app.inject({ method: "POST", url: "/v1/crews", headers: jade.auth, payload: { name: "Crew" } })).json() as { crew: { id: string } }).crew.id;
+      const venueId = randomUUID();
+      await app.inject({ method: "POST", url: `/v1/crews/${crewId}/venues`, headers: jade.auth, payload: { id: venueId, name: "Le Zinc", kind: "bar", lat: 48.85, lng: 2.35 } });
+      const reign = (season: string) => db.query("insert into reigns (id, venue_id, user_id, season, started_at) values ($1, $2, $3, $4, $5)", [randomUUID(), venueId, jade.id, season, clock]);
+      await reign("2026-06");
+      expect(await icons()).toEqual([]);
+      await reign("2026-07");
+      expect(await icons()).toEqual(["boss"]);
+    });
   });
 });

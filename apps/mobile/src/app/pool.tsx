@@ -1,5 +1,5 @@
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Linking, Share, StyleSheet, View } from "react-native";
 import { formatMoney } from "@crew/money";
 import { Field } from "@/crew/Field";
@@ -26,6 +26,8 @@ import { confirmAction } from "@/ui/confirm";
 import { Copyable } from "@/ui/Copyable";
 import { PoolMembers } from "@/money/PoolMembers";
 import { ReceiptThumb } from "@/money/ReceiptViewer";
+import { RepaymentIds, transferKey } from "@/money/repaymentIds";
+import { newId } from "@/state/store";
 
 export default function PoolScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -35,9 +37,17 @@ export default function PoolScreen() {
   const crewName = useCrewNames();
   const [iban, setIban] = useState<string | null>(null);
 
+  const [paying, setPaying] = useState<string | null>(null);
+  const repaymentIds = useRef(new RepaymentIds(newId));
+
+  const reload = useCallback(async () => {
+    const next = await fetchPool(id);
+    repaymentIds.current.keep(next.settlement.flatMap((s) => s.transfers.map((t) => transferKey(s.currency, t))));
+    setDetail(next);
+  }, [id]);
   const load = useCallback(() => {
-    void fetchPool(id).then(setDetail).catch(showFailure(i18n));
-  }, [id, i18n]);
+    void reload().catch(showFailure(i18n));
+  }, [reload, i18n]);
   useFocusEffect(load);
 
   if (!detail)
@@ -79,7 +89,7 @@ export default function PoolScreen() {
         s.transfers.map((t) => {
           const payee = detail.members.find((m) => m.userId === t.toId);
           const involved = t.fromId === me || t.toId === me;
-          const key = `${s.currency}-${t.fromId}-${t.toId}`;
+          const key = transferKey(s.currency, t);
           const other = t.fromId === me ? t.toId : t.fromId;
           return (
             <Panel key={key}>
@@ -143,8 +153,12 @@ export default function PoolScreen() {
                   label={i18n.t("money.markPaid")}
                   variant="secondary"
                   height={44}
-                  onPress={() =>
+                  loading={paying === key}
+                  disabled={paying !== null && paying !== key}
+                  onPress={() => {
+                    setPaying(key);
                     void recordRepayment(detail.pool.id, {
+                      id: repaymentIds.current.of(key),
                       fromId: t.fromId,
                       toId: t.toId,
                       amount: t.amount,
@@ -156,10 +170,12 @@ export default function PoolScreen() {
                           tone: "info",
                           message: i18n.t("money.paid"),
                         });
-                        load();
+                        // Busy until the transfer is gone from the screen.
+                        return reload().catch(() => undefined);
                       })
                       .catch(showFailure(i18n))
-                  }
+                      .finally(() => setPaying(null));
+                  }}
                 />
               ) : null}
             </Panel>

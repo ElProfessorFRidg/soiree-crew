@@ -304,8 +304,3 @@ export function fetchCrewWorkplaceRequests(crewId: string): Promise<{ requests: 
 export function fetchPlaceWorkplaceRequests(venueId: string): Promise<{ requests: WorkplaceRequest[] }> {
   return api(`/v1/places/${venueId}/workplace-requests`);
 }
-
-/** PROF-02 games: the winner of a finished game, when the winner has an account at the table. */
-export function postGameWin(input: { id: string; gameId: string; winnerId: string; accountIds: string[]; players: number }): Promise<unknown> {
-  return api("/v1/games/wins", { method: "POST", body: input });
-}

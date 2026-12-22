@@ -92,6 +92,7 @@ export function FuseScreen({ session, content, onAgain }: GameScreenProps) {
     players: table.all,
     activeIds: ids(state.order.players),
     ledger: state.ledger,
+    step: state.phase,
     onRemovePlayer: (id: string) => dispatch({ type: "removePlayer", playerId: id }),
     onAddPlayer: (p: Parameters<typeof table.add>[0]) => dispatch({ type: "addPlayer", player: table.add(p) }),
     onStop: () => dispatch({ type: "stop" }),
@@ -99,8 +100,8 @@ export function FuseScreen({ session, content, onAgain }: GameScreenProps) {
 
   if (state.phase === "end") {
     return (
-      <GameShell {...shellProps}>
-        <EndScreen gameId={session.gameId} players={table.all} ledger={state.ledger} endReason={state.endReason} startedAt={session.startedAt} record={topOf(state.bestStreaks, "records.fuse")} onAgain={onAgain} />
+      <GameShell {...shellProps} over onAddPlayer={state.endReason === "notEnoughPlayers" ? shellProps.onAddPlayer : undefined}>
+        <EndScreen session={session} activeIds={shellProps.activeIds} players={table.all} ledger={state.ledger} endReason={state.endReason} record={topOf(state.bestStreaks, "records.fuse")} onAgain={onAgain} />
       </GameShell>
     );
   }
@@ -161,7 +162,7 @@ export function FuseScreen({ session, content, onAgain }: GameScreenProps) {
       <Animated.View key={`${holder?.id}-${state.phase}`} entering={FadeIn.duration(duration.toggle)}>
         <Text variant="h1" align="center" accessibilityLiveRegion="assertive" style={tableStyle ? styles.huge : null}>
           {state.phase === "exploded"
-            ? g.t("games.fuse.boom", { name: holder?.name ?? "" })
+            ? g.t("games.fuse.boom", { name: table.nameOf(state.lastPenalties[0]?.playerId) || (holder?.name ?? "") })
             : state.phase === "paused"
               ? g.t("games.fuse.paused")
               : g.t("games.fuse.holder", { name: holder?.name ?? "" })}

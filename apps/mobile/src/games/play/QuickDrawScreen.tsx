@@ -12,6 +12,7 @@ import { useEngine, useGameUi, useTicker, useWastedIds } from "../hooks";
 import { useGameT, type GameMessageKey } from "../i18n";
 import { toEnginePlayer } from "../store";
 import { DrawingCanvas } from "../ui/DrawingCanvas";
+import { DrinkFab } from "../ui/DrinkFab";
 import { EndScreen, topOf } from "../ui/EndScreen";
 import { GameShell } from "../ui/GameShell";
 import { PenaltyList } from "../ui/PenaltyList";
@@ -39,25 +40,24 @@ export function QuickDrawScreen({ session, content, onAgain }: GameScreenProps) 
   // One phone today: the local transport. An online transport replaces it for several phones (O-63).
   const transport = useMemo(() => createLocalTransport(), []);
   const [colour, setColour] = useState(COLOURS[0]?.colour ?? palette.accent.onAccent);
-  const [peek, setPeek] = useState(false);
+  // The turn whose word is showing: the next drawer's word is face down from its first frame.
+  const [peekedTurn, setPeekedTurn] = useState<number | null>(null);
+  const peek = peekedTurn === state.turnNumber;
   const drawing = state.phase === "drawing";
 
   useTicker(drawing, (delta) => dispatch({ type: "tick", deltaMs: delta }), 200);
   useEffect(() => {
-    // A new drawer starts on a blank canvas, with the word hidden.
-    if (state.phase === "ready") {
-      transport.send({ type: "clear" });
-      setPeek(false);
-    }
+    if (state.phase === "ready") transport.send({ type: "clear" });
     if (state.phase === "found") haptic.confirmed();
     if (state.phase === "timeUp") haptic.error();
-  }, [state.phase, state.turnsPlayed, transport]);
+  }, [state.phase, state.turnNumber, transport]);
 
   const shellProps = {
     gameId: session.gameId,
     players: table.all,
     activeIds: ids(state.order.players),
     ledger: state.ledger,
+    step: state.phase,
     onRemovePlayer: (id: string) => dispatch({ type: "removePlayer", playerId: id }),
     onAddPlayer: (p: Parameters<typeof table.add>[0]) => dispatch({ type: "addPlayer", player: table.add(p) }),
     onStop: () => dispatch({ type: "stop" }),
@@ -65,25 +65,25 @@ export function QuickDrawScreen({ session, content, onAgain }: GameScreenProps) 
 
   if (state.phase === "end") {
     return (
-      <GameShell {...shellProps}>
-        <EndScreen gameId={session.gameId} players={table.all} ledger={state.ledger} endReason={state.endReason} startedAt={session.startedAt} record={topOf(state.scores, "records.quickDraw")} onAgain={onAgain} />
+      <GameShell {...shellProps} over onAddPlayer={state.endReason === "notEnoughPlayers" ? shellProps.onAddPlayer : undefined}>
+        <EndScreen session={session} activeIds={shellProps.activeIds} players={table.all} ledger={state.ledger} endReason={state.endReason} record={topOf(state.scores, "records.quickDraw")} onAgain={onAgain} />
       </GameShell>
     );
   }
 
-  const drawer = state.order.players[state.order.turn];
+  const drawerId = state.drawerId;
   const seconds = Math.ceil(timeLeftMs(state) / 1000);
   let footer = null;
   if (state.phase === "ready") footer = <Button label={g.t("games.quickDraw.start")} height={ui.action} disabled={!peek} onPress={() => dispatch({ type: "start" })} />;
   else if (state.phase === "found" || state.phase === "timeUp") footer = <Button label={g.t("games.quickDraw.next")} height={ui.action} onPress={() => dispatch({ type: "next" })} />;
 
   return (
-    <GameShell {...shellProps} currentPlayerId={drawing ? null : drawer?.id} status={g.t("games.quickDraw.drawerTurn", { name: drawer?.name ?? "" })} footer={footer} fab="top" scroll={!drawing}>
+    <GameShell {...shellProps} currentPlayerId={drawing ? null : drawerId} status={g.t("games.quickDraw.drawerTurn", { name: table.nameOf(drawerId) })} footer={footer} fab={state.phase === "ready" ? "top" : "none"} scroll={!drawing}>
       {state.phase === "ready" ? (
         <>
           <ScalePressable
             accessibilityLabel={g.t("games.quickDraw.peek")}
-            onPress={() => setPeek((p) => !p)}
+            onPress={() => setPeekedTurn(peek ? null : state.turnNumber)}
             style={[styles.word, { backgroundColor: peek ? palette.dark.text : theme.surfaceRaised, minHeight: ui.big ? 160 : 140 }]}
           >
             {peek ? (
@@ -114,9 +114,10 @@ export function QuickDrawScreen({ session, content, onAgain }: GameScreenProps) 
             <View style={styles.tools}>
               <IconButton icon="undo" accessibilityLabel={g.t("games.quickDraw.undo")} onPress={() => transport.send({ type: "undo" })} />
               <Button label={g.t("games.quickDraw.clear")} variant="secondary" height={44} onPress={() => transport.send({ type: "clear" })} />
+              <DrinkFab />
             </View>
           </View>
-          <DrawingCanvas transport={transport} colour={colour} width={ui.big ? 0.022 : 0.016} enabled={drawing} accessibilityLabel={g.t("games.quickDraw.canvas")} height={ui.big ? 240 : state.order.players.length > 4 ? 260 : 320} />
+          <DrawingCanvas transport={transport} colour={colour} width={ui.big ? 0.022 : 0.016} enabled={drawing} accessibilityLabel={g.t("games.quickDraw.canvas")} height={160} fill={drawing} />
           <View style={styles.colours}>
             {COLOURS.map((item) => (
               <ScalePressable
@@ -140,7 +141,7 @@ export function QuickDrawScreen({ session, content, onAgain }: GameScreenProps) 
       {drawing ? (
         <>
           <Text variant="h3">{g.t("games.quickDraw.whoFound")}</Text>
-          <PlayerGrid players={state.order.players.filter((p) => p.id !== drawer?.id)} onPress={(id) => dispatch({ type: "found", guesserId: id })} />
+          <PlayerGrid compact={state.order.players.length > 4} players={state.order.players.filter((p) => p.id !== drawerId)} onPress={(id) => dispatch({ type: "found", guesserId: id })} />
         </>
       ) : null}
 

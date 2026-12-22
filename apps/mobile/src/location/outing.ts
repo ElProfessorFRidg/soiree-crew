@@ -8,7 +8,7 @@ import { afterQuietHours } from "@crew/units";
 import { createTranslator } from "@/i18n";
 import { variantKey } from "@/i18n/variants";
 import { api } from "@/server/api";
-import { useAppStore } from "@/state/store";
+import { useAppStore, whenHydrated } from "@/state/store";
 import { useEco } from "@/power/eco";
 import { savingPowerNow } from "@/power/reading";
 import { locationPlan } from "@/power/saving";
@@ -124,22 +124,6 @@ async function readState(): Promise<OutingState> {
 
 const writeState = (state: OutingState) => AsyncStorage.setItem(STATE_KEY, JSON.stringify(state)).catch(() => undefined);
 
-/** A headless launch starts with an empty store: wait for the saved one before reading it. */
-async function hydrated(): Promise<void> {
-  const persist = useAppStore.persist;
-  if (persist.hasHydrated()) return;
-  await new Promise<void>((resolve) => {
-    const stop = persist.onFinishHydration(() => {
-      stop();
-      resolve();
-    });
-    if (persist.hasHydrated()) {
-      stop();
-      resolve();
-    }
-  });
-}
-
 /** A night is already going on: something drunk not yet back to zero, or tonight's Live Activity. */
 function nightGoingOn(now: number): boolean {
   const { profile, drinks, liveActivityId } = useAppStore.getState();
@@ -177,7 +161,7 @@ async function cancelNudge(): Promise<void> {
 async function onLocations(locations: readonly Location.LocationObject[]): Promise<void> {
   const last = locations[locations.length - 1];
   if (!last) return;
-  await hydrated();
+  await whenHydrated();
   // The driving warning rides on the same updates (driving.ts).
   await onDriveLocations(locations).catch(() => undefined);
   if (!useAppStore.getState().outingNudgeOn) return;

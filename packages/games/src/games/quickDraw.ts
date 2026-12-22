@@ -5,7 +5,6 @@ import {
   addPenalties,
   addToOrder,
   currentPlayer,
-  nextTurn,
   removeFromOrder,
   withPlayer,
   type EndReason,
@@ -31,6 +30,8 @@ export type QuickDrawPhase = "ready" | "drawing" | "found" | "timeUp" | "end";
 export interface QuickDrawState {
   level: GameLevel;
   order: TurnOrder;
+  /** Who draws this word, still set if they left on the result. */
+  drawerId: string | null;
   roster: Player[];
   words: LeveledItem<string>[];
   content: DrawWordContent;
@@ -42,7 +43,10 @@ export interface QuickDrawState {
   guesserId: string | null;
   /** Each player draws this many times. */
   turnsEach: number;
-  turnsPlayed: number;
+  /** Turns finished per player. The game ends when everyone still at the table has had theirs. */
+  drawn: Readonly<Record<string, number>>;
+  /** Goes up with every new word, also when the drawer left and the phase stayed "ready". */
+  turnNumber: number;
   scores: Readonly<Record<string, number>>;
   ledger: PenaltyLedger;
   lastPenalties: PenaltyLine[];
@@ -73,6 +77,7 @@ export function createQuickDraw(options: { players: Player[]; level: GameLevel; 
   return {
     level: options.level,
     order: { players: [...options.players], turn: 0 },
+    drawerId: options.players[0]?.id ?? null,
     roster: [...options.players],
     words: drawn.words,
     content: options.content,
@@ -83,7 +88,8 @@ export function createQuickDraw(options: { players: Player[]; level: GameLevel; 
     timeLimitMs: QUICK_DRAW_TIME_MS[options.level],
     guesserId: null,
     turnsEach: options.turnsEach ?? 1,
-    turnsPlayed: 0,
+    drawn: {},
+    turnNumber: 1,
     scores: {},
     ledger: {},
     lastPenalties: [],
@@ -95,9 +101,41 @@ export function timeLeftMs(state: QuickDrawState): number {
   return Math.max(0, state.timeLimitMs - state.elapsedMs);
 }
 
-function freshTurn(state: QuickDrawState, rng: Random): QuickDrawState {
-  const drawn = drawWord(state, rng);
-  return { ...state, word: drawn.word, words: drawn.words, swapsLeft: QUICK_DRAW_SWAPS, phase: "ready", elapsedMs: 0, guesserId: null, lastPenalties: [] };
+/**
+ * Hands the pen to whoever has drawn least, in seat order after the last drawer, or ends the game when
+ * everyone has had their turns. Counting per person keeps this right when someone leaves or joins.
+ */
+function passPen(state: QuickDrawState, rng: Random): QuickDrawState {
+  const { players, turn } = state.order;
+  // When the drawer left, the turn already points at the player after them.
+  const from = currentPlayer(state.order)?.id === state.drawerId ? turn + 1 : turn;
+  let next: { seat: number; turns: number } | null = null;
+  for (let step = 0; step < players.length; step++) {
+    const seat = (from + step) % players.length;
+    const turns = state.drawn[(players[seat] as Player).id] ?? 0;
+    if (turns < state.turnsEach && (!next || turns < next.turns)) next = { seat, turns };
+  }
+  if (!next) return { ...state, phase: "end", endReason: "completed", lastPenalties: [] };
+  const { word, words } = drawWord(state, rng);
+  return {
+    ...state,
+    order: { players, turn: next.seat },
+    drawerId: (players[next.seat] as Player).id,
+    turnNumber: state.turnNumber + 1,
+    word,
+    words,
+    swapsLeft: QUICK_DRAW_SWAPS,
+    phase: "ready",
+    elapsedMs: 0,
+    guesserId: null,
+    lastPenalties: [],
+    endReason: null,
+  };
+}
+
+/** The turn counts as soon as it is decided, so a drawer who leaves on the result has had it. */
+function countTurn(state: QuickDrawState, drawerId: string): QuickDrawState["drawn"] {
+  return { ...state.drawn, [drawerId]: (state.drawn[drawerId] ?? 0) + 1 };
 }
 
 export function quickDrawReducer(state: QuickDrawState, action: QuickDrawAction, rng: Random): QuickDrawState {
@@ -115,8 +153,9 @@ export function quickDrawReducer(state: QuickDrawState, action: QuickDrawAction,
       const elapsedMs = Math.min(state.timeLimitMs, state.elapsedMs + action.deltaMs);
       if (elapsedMs < state.timeLimitMs) return { ...state, elapsedMs };
       const drawer = currentPlayer(state.order);
-      const lines = drawer ? [{ playerId: drawer.id, sips: QUICK_DRAW_SIPS[state.level] }] : [];
-      return { ...state, elapsedMs, phase: "timeUp", ledger: addPenalties(state.ledger, lines), lastPenalties: lines };
+      if (!drawer) return state;
+      const lines = [{ playerId: drawer.id, sips: QUICK_DRAW_SIPS[state.level] }];
+      return { ...state, elapsedMs, phase: "timeUp", drawn: countTurn(state, drawer.id), ledger: addPenalties(state.ledger, lines), lastPenalties: lines };
     }
     case "found": {
       if (state.phase !== "drawing") return state;
@@ -124,20 +163,16 @@ export function quickDrawReducer(state: QuickDrawState, action: QuickDrawAction,
       if (!drawer || drawer.id === action.guesserId || !state.order.players.some((p) => p.id === action.guesserId)) return state;
       // A point each: the one who found it and the one who drew it well enough.
       const scores = { ...state.scores, [action.guesserId]: (state.scores[action.guesserId] ?? 0) + 1, [drawer.id]: (state.scores[drawer.id] ?? 0) + 1 };
-      return { ...state, phase: "found", guesserId: action.guesserId, scores, lastPenalties: [] };
+      return { ...state, phase: "found", guesserId: action.guesserId, drawn: countTurn(state, drawer.id), scores, lastPenalties: [] };
     }
-    case "next": {
-      if (state.phase !== "found" && state.phase !== "timeUp") return state;
-      const turnsPlayed = state.turnsPlayed + 1;
-      if (turnsPlayed >= state.turnsEach * state.order.players.length) return { ...state, turnsPlayed, phase: "end", endReason: "completed", lastPenalties: [] };
-      return freshTurn({ ...state, turnsPlayed, order: nextTurn(state.order) }, rng);
-    }
+    case "next":
+      return state.phase === "found" || state.phase === "timeUp" ? passPen(state, rng) : state;
     case "removePlayer": {
       const wasDrawer = currentPlayer(state.order)?.id === action.playerId;
       const order = removeFromOrder(state.order, action.playerId);
       if (order.players.length < QUICK_DRAW_MIN_PLAYERS) return { ...state, order, phase: "end", endReason: "notEnoughPlayers" };
       // The drawer left: the next player gets a new word, the unfinished drawing does not count.
-      if (wasDrawer && state.phase !== "found" && state.phase !== "timeUp") return freshTurn({ ...state, order }, rng);
+      if (wasDrawer && state.phase !== "found" && state.phase !== "timeUp") return passPen({ ...state, order }, rng);
       return { ...state, order };
     }
     case "addPlayer": {
@@ -145,7 +180,7 @@ export function quickDrawReducer(state: QuickDrawState, action: QuickDrawAction,
       const order = addToOrder(state.order, action.player);
       const roster = withPlayer(state.roster, action.player);
       if (state.phase === "end" && state.endReason === "notEnoughPlayers" && order.players.length >= QUICK_DRAW_MIN_PLAYERS) {
-        return freshTurn({ ...state, order, roster, endReason: null }, rng);
+        return passPen({ ...state, order, roster }, rng);
       }
       return { ...state, order, roster };
     }

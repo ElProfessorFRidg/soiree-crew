@@ -456,7 +456,6 @@ export const pt: Messages = {
     minutes: "min",
     quietSooner: "Mais cedo",
     quietLater: "Mais tarde",
-    quietHint: "Uma bateria fraca é indicada à parte: um telemóvel desligado não é um desaparecimento.",
   },
   nightAlerts: {
     dangerTitle: "{name}: estimativa acima de {value}",
@@ -861,7 +860,6 @@ export const pt: Messages = {
     currency: "Moeda",
     currencyInvalid: "3 letras, como EUR.",
     rate: "Câmbio: 1 {from} em {to}",
-    rateHint: "O câmbio a que pagaste. Os saldos ficam em {to}.",
     rateInvalid: "Câmbio inválido.",
     inPool: "Conta como {amount} na vaquinha.",
     tiedParty: "Festa ou viagem",
@@ -2124,7 +2122,6 @@ export const pt: Messages = {
     withoutKey: "Sem esta chave",
     withoutKeyBody: "O teu histórico não volta num telemóvel novo.",
     restoreLabel: "Chave de recuperação",
-    restoreHint: "Num telemóvel novo, escreve a chave anotada para recuperar o teu histórico.",
     restore: "Restaurar o histórico",
     restore_ok: "Histórico restaurado.",
     restore_badKey: "Esta chave não abre a cópia. Verifica cada carácter.",

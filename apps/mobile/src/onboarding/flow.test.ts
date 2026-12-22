@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ageFromBirthDate, birthDateText, checklistDone, daysInMonth, legalAge, nextStep, previousStep, progress, visibleSteps, VISIBILITY_STEPS, type FlowContext } from "./flow";
+import { ageFromBirthDate, birthDateText, bodyDraft, checklistDone, daysInMonth, legalAge, nextStep, previousStep, progress, visibleSteps, VISIBILITY_STEPS, type FlowContext } from "./flow";
 import { CHOICE_ORDER, choicesFor, findableFor, isVisibilityKey, opensTo, VISIBILITY_ITEMS } from "./visibility";
 
 const base: FlowContext = { signedIn: false, accountVisited: false, health: true, notificationsSupported: true, locationSupported: true };
@@ -102,6 +102,19 @@ describe("date of birth (O-02)", () => {
     expect(birthDateText(1996, 5, 2)).toBe("1996-05-02");
     expect(daysInMonth(2024, 2)).toBe(29);
     expect(daysInMonth(2026, 2)).toBe(28);
+  });
+});
+
+describe("the body profile shown on the way in", () => {
+  const defaults = { weightKg: 70, declaredBody: "female" as const, heightCm: null };
+  const account = { weightKg: 85, declaredBody: "male" as const, heightCm: 180 };
+  it("is the account's, even when the draft was made before the sign-in", () => {
+    expect(bodyDraft({ profile: defaults }, account)).toEqual(account);
+  });
+  it("is what the person typed once they changed it, and the draft without an account profile", () => {
+    const typed = { ...defaults, weightKg: 62 };
+    expect(bodyDraft({ profile: typed, profileEdited: true }, account)).toEqual(typed);
+    expect(bodyDraft({ profile: defaults }, null)).toEqual(defaults);
   });
 });
 

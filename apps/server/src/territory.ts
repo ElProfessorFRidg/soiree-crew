@@ -25,6 +25,16 @@ export function currentSeason(at: number, timeZone: string): string {
   return seasonKey(at, offsetMinutes(at, timeZone));
 }
 
+/** The venues someone rules now, in all their crews. A new season starts without bosses, so an open reign of an older one no longer counts. */
+export async function currentReigns(ctx: Context, userId: string): Promise<{ venue_id: string; name: string }[]> {
+  const rows = await ctx.db.query<{ venue_id: string; name: string; season: string; time_zone: string }>(
+    `select r.venue_id, v.name, r.season, cr.time_zone from reigns r join venues v on v.id = r.venue_id join crews cr on cr.id = v.crew_id
+     where r.user_id = $1 and r.ended_at is null`,
+    [userId],
+  );
+  return rows.filter((r) => r.season === currentSeason(ctx.now(), r.time_zone));
+}
+
 /** TER-12: remote config for season variants, `{"2026-12": "games"}`; the rotation fills the rest. */
 function variantOverrides(): Record<string, string> {
   try {

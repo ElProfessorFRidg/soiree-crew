@@ -1,5 +1,6 @@
 import { territoryTitles } from "@crew/territory";
 import type { Context } from "./context";
+import { currentReigns } from "./territory";
 import { nightOf } from "./time";
 
 /**
@@ -37,7 +38,7 @@ export async function appIconsOf(ctx: Context, userId: string): Promise<AppIconI
      where c.user_id = $1 and c.verdict = 'accepted' and c.private = false`,
     [userId],
   );
-  const reigns = await ctx.db.query<{ venue_id: string }>("select venue_id from reigns where user_id = $1 and ended_at is null", [userId]);
+  const reigns = await currentReigns(ctx, userId);
   const [row] = territoryTitles([
     {
       memberId: userId,

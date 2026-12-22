@@ -83,10 +83,14 @@ function GameCardView({ game, width, height, compact = false }: { game: GameDefi
             </Text>
           ) : null}
         </View>
-        <View style={[styles.tag, { backgroundColor: palette.accent.onAccent }]}>
-          <Text variant="tag" color={palette.dark.text}>
-            {g.t("catalogue.oneDevice")}
-          </Text>
+        <View style={styles.modes}>
+          {game.playModes.map((mode) => (
+            <View key={mode} style={[styles.tag, { backgroundColor: palette.accent.onAccent }]}>
+              <Text variant="tag" color={palette.dark.text}>
+                {g.t(mode === "multi_device" ? "catalogue.filterSeveral" : "catalogue.oneDevice")}
+              </Text>
+            </View>
+          ))}
         </View>
       </View>
     </View>
@@ -281,6 +285,7 @@ const styles = StyleSheet.create({
   art: { position: "absolute", right: -24, top: 56, opacity: 0.16 },
   middle: { gap: 8 },
   footer: { flexDirection: "row", alignItems: "flex-end", gap: 10 },
+  modes: { alignItems: "flex-end", gap: 6 },
   flex: { flex: 1 },
   pager: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   dots: { flexDirection: "row", gap: 5, alignItems: "center", flexShrink: 1, flexWrap: "wrap", justifyContent: "center" },
