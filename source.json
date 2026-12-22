@@ -2711,6 +2711,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.88-preview.60+build.410-iphone-51154574509.1",
+      "title": "Soirée Crew Preview 0.2.88 · OTA",
+      "caption": "• Publish the IPA before the CI screenshots",
+      "date": "2026-12-22T20:02:23Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "preview-0.2.88-410",
       "title": "Soirée Crew Preview 0.2.88 (410)",
       "caption": "• Keep offline data safe and settings in sync on the phone\n• Make server writes atomic and account deletion complete\n• Fix turn order, online drawing and end screens of the games\n• Bump react-native-qrcode-svg (#49)\n• Bump the other-patches group with 4 updates (#47)",
@@ -2918,20 +2927,17 @@
       "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.60-preview.41%2Bbuild.374/soiree-crew-unsigned.ipa",
       "appID": "app.soireecrew.mobile.preview",
       "notify": false
-    },
-    {
-      "identifier": "preview-0.2.61-375",
-      "title": "Soirée Crew Preview 0.2.61 (375)",
-      "caption": "• Bump the other-patches group with 2 updates (#45)\n• Assert generated Swift forwards the declared argument\n• Forward SceneDelegate connectionOptions correctly\n• Bump vitest (#40)\n• Improve diagnostics and move startup details to logs\n• Update settings and changelog UX (OTA) (#38)\n• Reorganise Settings: groups, icons, search, text size, gentler haptics (#36)\n• Show the OTA state in Settings (#35)",
-      "date": "2026-11-26T10:20:42Z",
-      "tintColor": "F4B33D",
-      "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.61-preview.39%2Bbuild.375/iphone/banner.png",
-      "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.61-preview.39%2Bbuild.375/soiree-crew-unsigned.ipa",
-      "appID": "app.soireecrew.mobile.preview",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.88-preview.60+build.410-iphone-51154574509.1",
+      "channel": "preview",
+      "version": "0.2.88",
+      "build": 410,
+      "date": "2026-12-22T20:02:23Z",
+      "notes": "• Publish the IPA before the CI screenshots"
+    },
     {
       "id": "ota-v0.2.34+build.334-iphone-45493902029.1",
       "channel": "public",
