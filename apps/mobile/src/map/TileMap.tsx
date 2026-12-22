@@ -6,8 +6,6 @@ import { MAP_TILE_SIZE as TILE, mapTiles, MAX_MAP_ZOOM as MAX_ZOOM, MIN_MAP_ZOOM
 import { useTheme } from "@/theme";
 import { Text } from "@/ui/Text";
 
-export { fitRegion, regionAround, type LatLng } from "@/motion/math/map";
-
 // Raster tile map with no native map SDK and no key: Esri's coloured street map at night, OpenStreetMap by day
 // (docs/adr/0003-maps.md). Both need their attribution on screen.
 // Gestures move a transformed layer on the UI thread; tiles are recomputed only when a gesture ends.

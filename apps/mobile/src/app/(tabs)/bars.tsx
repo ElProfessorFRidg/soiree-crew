@@ -2,12 +2,12 @@ import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, useReducedMotion } from "react-native-reanimated";
-import { avatarColor, duration, palette } from "@crew/design-tokens";
+import { duration } from "@crew/design-tokens";
 import { useT } from "@/i18n";
 import { haptic } from "@/motion/haptics";
 import { takeoversBetween, type BossSnapshot } from "@/motion/math/takeover";
-import { CrownDrop, LivePulse, TakeoverWash } from "@/map/VenueMotion";
-import { fitRegion, regionAround, TileMap, type LatLng } from "@/map/TileMap";
+import { CrewMap } from "@/map/CrewMap";
+import { fitRegion, regionAround, type LatLng } from "@/motion/math/map";
 import { VenuePreview } from "@/map/VenuePreview";
 import { useLevelNow } from "@/state/levelNow";
 import { useCrewData, useLiveParty } from "@/server/crewData";
@@ -16,13 +16,11 @@ import {
   currentFix,
   refreshVenues,
   useVenueData,
-  type VenueSummary,
 } from "@/server/venueData";
 import { useTheme } from "@/theme";
 import { Button, IconButton } from "@/ui/Button";
 import { Chip, Panel, Row, Tag } from "@/ui/controls";
 import { Icon } from "@/ui/Icon";
-import { ScalePressable } from "@/ui/Pressable";
 import { EmptyState } from "@/ui/EmptyState";
 import { Screen } from "@/ui/Screen";
 import { Skeleton } from "@/ui/Skeleton";
@@ -41,105 +39,6 @@ import { useContentLayout } from "@/ui/layout";
 
 type Filter = "all" | "friends" | "fog" | "open" | "happy";
 const MAP_HEIGHT_RATIO = 0.46;
-
-function VenuePin({
-  venue,
-  selected,
-  onPress,
-  takeoverAt,
-  still,
-}: {
-  venue: VenueSummary;
-  selected: boolean;
-  onPress: () => void;
-  takeoverAt: number;
-  still: boolean;
-}) {
-  const theme = useTheme();
-  const color = venue.bossId ? avatarColor(venue.bossId) : venue.explored ? theme.text : theme.surface;
-  const size = selected ? 40 : 30;
-  return (
-    <ScalePressable
-      accessibilityRole="button"
-      accessibilityLabel={
-        venue.bossName ? `${venue.name}, ${venue.bossName}` : venue.name
-      }
-      onPress={onPress}
-      style={{ alignItems: "center" }}
-    >
-      {venue.bossId ? (
-        <CrownDrop takeoverAt={takeoverAt} still={still}>
-          <Icon name="crown" size={16} color={theme.amber} />
-        </CrownDrop>
-      ) : null}
-      <View>
-        {venue.bossId ? (
-          <TakeoverWash
-            takeoverAt={takeoverAt}
-            color={color}
-            size={size}
-            still={still}
-          />
-        ) : null}
-        <LivePulse
-          live={venue.hereNow > 0}
-          color={theme.ok}
-          size={size}
-          still={still}
-        />
-        {venue.bossId && venue.bossName ? (
-          // TER-01: the boss's own avatar, in their colour across the app.
-          <View style={{ opacity: venue.explored ? 1 : 0.45 }}>
-            <Avatar
-              personId={venue.bossId}
-              name={venue.bossName}
-              size={size}
-              ring={selected ? theme.text : theme.bg}
-            />
-          </View>
-        ) : (
-          <View
-            style={{
-              width: size,
-              height: size,
-              borderRadius: size / 2,
-              backgroundColor: color,
-              borderWidth: selected ? 3 : 2,
-              // TER-08 fog of war: a venue never visited is an outline, still easy to find on the map.
-              borderColor: selected ? theme.amber : venue.explored ? theme.bg : theme.textSoft,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Icon
-              name={
-                venue.kind === "club"
-                  ? "star"
-                  : venue.kind === "home"
-                    ? "home"
-                    : "glass"
-              }
-              size={selected ? 20 : 15}
-              color={venue.explored ? theme.bg : theme.text}
-            />
-          </View>
-        )}
-        {venue.happyNow ? (
-          <View style={[styles.happyBadge, { backgroundColor: theme.amber }]}>
-            <Icon name="glass" size={11} color={palette.accent.onAccent} />
-          </View>
-        ) : null}
-      </View>
-      {venue.hereNow > 0 ? (
-        <View style={[styles.hereBadge, { backgroundColor: theme.ok }]}>
-          <Text variant="tab" color={palette.accent.onAccent}>
-            {venue.hereNow}
-          </Text>
-        </View>
-      ) : null}
-    </ScalePressable>
-  );
-}
 
 export default function BarsScreen() {
   const i18n = useT();
@@ -362,65 +261,24 @@ export default function BarsScreen() {
       <View style={[styles.workspace, { flexDirection: layout.split ? "row" : "column" }]}>
       <View style={[styles.mapColumn, layout.split ? { width: layout.mapWidth } : undefined]}>
       {!region && !positionSettled ? <Skeleton height={mapHeight} /> : (
-      <TileMap
+      <CrewMap
         center={view.center}
         zoom={view.zoom}
         height={mapHeight}
         onRegionChange={(center, zoom) => setRegion({ center, zoom })}
         accessibilityLabel={i18n.t("bars.mapA11y")}
-        markers={[
-          ...venues.map((venue) => ({
-            id: venue.id,
-            lat: venue.lat,
-            lng: venue.lng,
-            render: () => (
-              <VenuePin
-                venue={venue}
-                selected={venue.id === selectedId}
-                onPress={() => {
-                  setSelectedId(venue.id);
-                  // Bring the chosen pin away from the edge and close enough to read its context.
-                  setRegion({ center: venue, zoom: Math.max(view.zoom, 15) });
-                }}
-                takeoverAt={takeovers[venue.id] ?? 0}
-                still={still}
-              />
-            ),
-          })),
-          ...(mine
-            ? [
-                {
-                  id: "me",
-                  lat: mine.lat,
-                  lng: mine.lng,
-                  render: () => (
-                    <View accessible accessibilityLabel={i18n.t("bars.myPosition")} style={styles.meHalo}>
-                      <View style={styles.meDot} />
-                    </View>
-                  ),
-                },
-              ]
-            : []),
-          ...friends.map((f) => ({
-            id: `friend-${f.userId}`,
-            lat: f.lat,
-            lng: f.lng,
-            render: () => (
-              <ScalePressable
-                accessibilityRole="button"
-                accessibilityLabel={f.name}
-                onPress={() => router.push({ pathname: "/profile", params: { id: f.userId } })}
-              >
-                <Avatar
-                  personId={f.userId}
-                  name={f.name}
-                  size={34}
-                  ring={palette.accent.amber}
-                />
-              </ScalePressable>
-            ),
-          })),
-        ]}
+        venues={venues}
+        friends={friends}
+        mine={mine}
+        selectedId={selectedId}
+        onSelect={(venue) => {
+          setSelectedId(venue?.id ?? null);
+          // Bring the chosen pin away from the edge and close enough to read its context.
+          if (venue) setRegion({ center: venue, zoom: Math.max(view.zoom, 15) });
+        }}
+        onFriend={(id) => router.push({ pathname: "/profile", params: { id } })}
+        takeovers={takeovers}
+        still={still}
       />
       )}
 
@@ -587,28 +445,4 @@ const styles = StyleSheet.create({
   actions: { flexDirection: "row", gap: 10 },
   mapActions: { flexDirection: "row", gap: 10 },
   flex: { flex: 1 },
-  // Fixed colours: the map under it is drawn in daylight colours in both themes.
-  meHalo: { width: 48, height: 48, borderRadius: 24, backgroundColor: "rgba(20,96,214,0.28)", alignItems: "center", justifyContent: "center" },
-  meDot: { width: 22, height: 22, borderRadius: 11, borderWidth: 3, backgroundColor: "#1460D6", borderColor: "#FFFFFF" },
-  happyBadge: {
-    position: "absolute",
-    left: -6,
-    top: 8,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  hereBadge: {
-    position: "absolute",
-    right: -8,
-    top: 8,
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 4,
-  },
 });

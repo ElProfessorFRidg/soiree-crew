@@ -70,6 +70,27 @@ export function regionAround(here: LatLng, venues: LatLng[], width: number, heig
   return { center: here, zoom: 15 };
 }
 
+// Apple's map counts zoom from the width of the world on screen, and is given a square of degrees to show:
+// away from the equator that square is taller than it is wide, and the map backs off to fit it.
+
+/** The zoom to give Apple's map so that it shows what a tile map shows at `zoom`. */
+export function appleZoom({ lat }: LatLng, zoom: number, width: number, height: number): number {
+  const degreesPerPixel = 360 / (MAP_TILE_SIZE * 2 ** zoom);
+  return Math.log2(360 / (degreesPerPixel * Math.min(width, height * Math.cos((lat * Math.PI) / 180))));
+}
+
+/** The tile zoom of a view `width` wide that spans `longitudeDelta` degrees. */
+export function zoomOfSpan(longitudeDelta: number, width: number): number {
+  return Math.log2((360 * width) / (MAP_TILE_SIZE * Math.max(longitudeDelta, 1e-9)));
+}
+
+/** Whether two views are the same to the eye: under 12 pixels and a tenth of a zoom level apart. */
+export function sameView(a: { center: LatLng; zoom: number }, b: { center: LatLng; zoom: number }): boolean {
+  const from = project(a.center, a.zoom);
+  const to = project(b.center, a.zoom);
+  return Math.abs(a.zoom - b.zoom) < 0.1 && Math.hypot(from.x - to.x, from.y - to.y) < 12;
+}
+
 export interface MapTile {
   key: string;
   zoom: number;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitRegion, mapTiles, regionAround, unproject } from "./map";
+import { appleZoom, fitRegion, mapTiles, regionAround, sameView, unproject, zoomOfSpan } from "./map";
 
 describe("map regions", () => {
   it("keeps nearby venues across the antimeridian in one local view", () => {
@@ -59,5 +59,30 @@ describe("map regions", () => {
       expect(new Set(tiles.map((tile) => tile.key)).size).toBe(tiles.length);
     }
     expect(mapTiles({ lat: 45.76, lng: 4.84 }, 15, 0, 390)).toEqual([]);
+  });
+});
+
+describe("Apple's map", () => {
+  // MapKit shows the whole square of degrees it is given, whatever the shape of the view.
+  const spanShown = (lat: number, zoom: number, width: number, height: number) => {
+    const degrees = 360 / 2 ** zoom;
+    return Math.max(degrees, (degrees * width) / (height * Math.cos((lat * Math.PI) / 180)));
+  };
+
+  it("opens as wide as the tile map would, in a wide view and in a tall one", () => {
+    for (const [width, height] of [[358, 390], [358, 720], [700, 420]] as const) {
+      for (const lat of [0, 45.76, 60]) {
+        const span = spanShown(lat, appleZoom({ lat, lng: 4 }, 15, width, height), width, height);
+        expect(zoomOfSpan(span, width)).toBeCloseTo(15, 5);
+      }
+    }
+  });
+
+  it("tells a move of the map from the same view again", () => {
+    const here = { center: { lat: 45.764, lng: 4.8357 }, zoom: 15 };
+    expect(sameView(here, { ...here, zoom: 15.02 })).toBe(true);
+    expect(sameView(here, { center: { lat: 45.7643, lng: 4.8357 }, zoom: 15 })).toBe(true);
+    expect(sameView(here, { center: { lat: 45.766, lng: 4.8357 }, zoom: 15 })).toBe(false);
+    expect(sameView(here, { ...here, zoom: 14 })).toBe(false);
   });
 });

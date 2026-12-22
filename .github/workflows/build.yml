@@ -469,6 +469,12 @@ jobs:
             xcrun simctl io "$DEVICE" screenshot "launch/screens/$(printf %02d $n)-$name.png" || true
             n=$((n + 1))
           done
+          # Apple's map with every kind of pin (src/app/map-check.tsx): it only draws on Apple's system.
+          # Kept out of launch/screens, whose pictures are published with the AltStore source.
+          xcrun simctl terminate "$DEVICE" "$BUNDLE" || true
+          SIMCTL_CHILD_TZ=Europe/Paris xcrun simctl launch "$DEVICE" "$BUNDLE" -ciRoute /map-check
+          sleep 20
+          xcrun simctl io "$DEVICE" screenshot launch/map-check.png || true
       - name: Startup diagnostic without JavaScript, then normal recovery
         run: |
           BUNDLE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist")
