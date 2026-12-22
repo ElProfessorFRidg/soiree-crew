@@ -85,6 +85,7 @@ export function WheelScreen({ session, content, onAgain }: GameScreenProps) {
     players: table.all,
     activeIds: ids(state.players),
     ledger: state.ledger,
+    step: state.phase,
     onRemovePlayer: (id: string) => dispatch({ type: "removePlayer", playerId: id }),
     onAddPlayer: (p: Parameters<typeof table.add>[0]) => dispatch({ type: "addPlayer", player: table.add(p) }),
     onStop: () => dispatch({ type: "stop" }),
@@ -92,8 +93,8 @@ export function WheelScreen({ session, content, onAgain }: GameScreenProps) {
 
   if (state.phase === "end") {
     return (
-      <GameShell {...shellProps}>
-        <EndScreen gameId={session.gameId} players={table.all} ledger={state.ledger} endReason={state.endReason} startedAt={session.startedAt} record={topOf(state.losses, "records.wheel")} onAgain={onAgain} />
+      <GameShell {...shellProps} over onAddPlayer={state.endReason === "notEnoughPlayers" ? shellProps.onAddPlayer : undefined}>
+        <EndScreen session={session} activeIds={shellProps.activeIds} players={table.all} ledger={state.ledger} endReason={state.endReason} record={topOf(state.losses, "records.wheel")} onAgain={onAgain} />
       </GameShell>
     );
   }
@@ -132,10 +133,6 @@ export function WheelScreen({ session, content, onAgain }: GameScreenProps) {
           </Text>
           <PenaltyList lines={state.lastPenalties} players={table.all} wasted={wasted} forfeits={content.forfeits} />
         </Animated.View>
-      ) : spinning ? (
-        <Text variant="small" align="center">
-          {g.t("games.wheel.spinning")}
-        </Text>
       ) : null}
     </GameShell>
   );

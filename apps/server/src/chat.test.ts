@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -215,6 +215,24 @@ describe("messaging delivery service (MSG-01, MSG-02)", () => {
     expect(seen.reports[0]!.messages![0]!.body).toBe("message signalé");
     const sealed = await db.query<{ evidence: string }>("select evidence from reports");
     expect(sealed[0]!.evidence).not.toContain("signalé");
+  });
+
+  it("keeps a party's chat open for a day after the party is closed", async () => {
+    const { users, crewId } = await crew("jade", "malik");
+    const [jade, malik] = users as [User, User];
+    const partyId = randomUUID();
+    await app.inject({ method: "POST", url: "/v1/parties", headers: jade.auth, payload: { id: partyId, crewId, name: "Samedi", mood: "party", kind: "party", startsAt: clock - 3_600_000, endsAt: clock + 3_600_000 } });
+    await app.inject({ method: "POST", url: `/v1/parties/${partyId}/response`, headers: malik.auth, payload: { response: "going" } });
+    await app.inject({ method: "POST", url: `/v1/parties/${partyId}/close`, headers: jade.auth });
+    const chat = async () => (await conversations(malik)).conversations.find((c) => c.kind === "party")!;
+    const post = async () => app.inject({ method: "POST", url: `/v1/conversations/${(await chat()).id}/blobs`, headers: malik.auth, payload: { data: toBase64(randomBytes(200)) } });
+
+    clock += 23 * 3_600_000;
+    expect((await chat()).readOnly).toBe(false);
+    expect((await post()).statusCode).toBe(201);
+    clock += 2 * 3_600_000;
+    expect((await chat()).readOnly).toBe(true);
+    expect((await post()).statusCode).toBe(403);
   });
 
   it("opens a direct chat only between friends", async () => {

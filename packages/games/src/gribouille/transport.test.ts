@@ -83,4 +83,77 @@ describe("remote drawing transport", () => {
     expect(transport.sentCount()).toBe(0);
     transport.dispose();
   });
+
+  it("forgets unsent strokes at the end of a turn, so they never land in the next picture", async () => {
+    vi.useFakeTimers();
+    let online = false;
+    const sent: DrawingEvent[][] = [];
+    const transport = createRemoteTransport({
+      delayMs: 50,
+      retryMs: 500,
+      send: async (events) => {
+        if (!online) throw new Error("offline");
+        sent.push(events);
+      },
+    });
+    transport.send(start);
+    await vi.advanceTimersByTimeAsync(100);
+    transport.reset();
+    expect(transport.sentCount()).toBe(0);
+    online = true;
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(sent).toEqual([]);
+    transport.dispose();
+    vi.useRealTimers();
+  });
+
+  it("does not drop a stroke of the new turn when a batch of the last one was still leaving", async () => {
+    const sent: DrawingEvent[][] = [];
+    let arrive: () => void = () => undefined;
+    const transport = createRemoteTransport({
+      send: (events) => {
+        sent.push(events);
+        return sent.length === 1 ? new Promise<void>((done) => (arrive = done)) : Promise.resolve();
+      },
+    });
+    transport.send(start);
+    const leaving = transport.flushNow();
+    transport.reset();
+    const fresh: DrawingEvent = { ...start, id: "b" };
+    transport.send(fresh);
+    arrive();
+    await leaving;
+    await transport.flushNow();
+    expect(sent).toEqual([[start], [fresh]]);
+    transport.dispose();
+  });
+
+  it("drops a batch the server refuses for good and goes on with the rest", async () => {
+    const sent: DrawingEvent[][] = [];
+    const transport = createRemoteTransport({
+      maxBatch: 1,
+      send: async (events) => {
+        if (events[0]?.type === "undo") throw new Error("refused");
+        sent.push(events);
+      },
+      isRefusal: () => true,
+    });
+    transport.send({ type: "undo" });
+    transport.send(start);
+    await transport.flushNow();
+    expect(sent).toEqual([[start]]);
+    transport.dispose();
+  });
+
+  it("cuts a very long stroke into messages the server accepts, without losing a point", async () => {
+    const sent: DrawingEvent[][] = [];
+    const transport = createRemoteTransport({ send: async (events) => void sent.push(events) });
+    transport.send(start);
+    for (let i = 1; i <= 700; i++) transport.send(extend(i / 1_000));
+    await transport.flushNow();
+    const extensions = sent.flat().flatMap((e) => (e.type === "stroke.extend" ? [e.points] : []));
+    expect(Math.max(...extensions.map((points) => points.length))).toBe(300);
+    expect(extensions.flat()).toHaveLength(700);
+    transport.dispose();
+  });
 });

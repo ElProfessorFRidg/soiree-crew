@@ -14,7 +14,7 @@ import { HeroOverlay } from "@/motion/hero";
 import { AT_LAUNCH_MS, checkAndAnnounce, installLatest, ON_RETURN_MS } from "@/system/updates";
 import { showToast } from "@/ui/Toast";
 import * as SplashScreen from "expo-splash-screen";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AppState as RNAppState, Platform, Settings } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import {
@@ -30,6 +30,7 @@ import { useSyncFeedback } from "@/sync/feedback";
 import { CompatibilityToastHost, useCompatibilityFeedback } from "@/system/compatibilityFeedback";
 import { OtaNotices } from "@/system/OtaNotices";
 import { useDriverReminder } from "@/party/driverReminder";
+import { SosAlertNotice } from "@/party/SosAlertNotice";
 import { flush } from "@/sync/engine";
 import { followPhoneHourCycle, isOnboarded, useAppStore } from "@/state/store";
 import { ThemeProvider } from "@/theme";
@@ -115,6 +116,7 @@ export default function RootLayout() {
   // The store itself (AsyncStorage) gets the same deadline: past it, the app starts from defaults.
   const [storeLate, setStoreLate] = useState(false);
   const hydrated = useAppStore((state) => state.hydrated);
+  const loadFailed = useAppStore((state) => state.loadFailed);
   const language = useAppStore((state) => state.preferences.language);
   const sessionReady = useSession((state) => state.ready);
   const session = useSession((state) => state.session);
@@ -169,13 +171,14 @@ export default function RootLayout() {
 
   useEffect(() => {
     // O-21: photos of drinks removed meanwhile (here, on another phone, by another account) go.
-    if (hydrated) pruneDrinkPhotos();
-  }, [hydrated]);
+    if (hydrated && !loadFailed) pruneDrinkPhotos();
+  }, [hydrated, loadFailed]);
 
   useEffect(() => {
-    // Server transport, socket and delta sync follow the session (ADR 0002).
+    // Server transport, socket and delta sync follow the session (ADR 0002), and the account the
+    // saved state belongs to once it could be read.
     if (hydrated && sessionReady) connect(session);
-  }, [hydrated, sessionReady, session]);
+  }, [hydrated, loadFailed, sessionReady, session]);
 
   useEffect(() => {
     // QOL-02: the server learns the phone's time zone; N-06, QOL-21: local reminders follow the parties.
@@ -270,6 +273,19 @@ export default function RootLayout() {
   useEffect(() => {
     if (ready && !onboarded && !open) router.replace("/onboarding");
   }, [ready, onboarded, open]);
+
+  // The saved state came in after the launch went on without it: someone sent to the arrival flow for
+  // want of it goes back where they belong.
+  const ranWithoutStore = useRef(false);
+  const storeRead = hydrated && !loadFailed;
+  useEffect(() => {
+    if (!ready) return;
+    if (!storeRead) ranWithoutStore.current = true;
+    else if (ranWithoutStore.current) {
+      ranWithoutStore.current = false;
+      if (onboarded && first === "onboarding") router.replace("/(tabs)");
+    }
+  }, [ready, storeRead, onboarded, first]);
 
   if (!ready) return null;
 
@@ -387,6 +403,7 @@ export default function RootLayout() {
               </Stack>
               <ConfirmDialogHost />
               <CompatibilityToastHost />
+              <SosAlertNotice />
       <OtaNotices />
               <HeroOverlay />
               <PermissionPrompt />

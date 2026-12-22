@@ -118,20 +118,15 @@ export function toEnginePlayer(player: TablePlayer): Player {
   return { id: player.id, name: player.name, noAlcohol: player.noAlcohol };
 }
 
-/**
- * N-24: a finished game counts once: the player with strictly the fewest
- * penalties wins (a tie names nobody), and a higher record replaces the old one.
- */
+/** N-24: a finished game on this phone: its winner, if one player won alone, and a higher record replaces the old one. */
 export function recordResult(
   gameId: GameId,
-  ranking: readonly { player: { name: string }; penalties: number }[],
+  winner: string | null,
   record: { key: string; name: string; count: number } | null,
 ): void {
   useGamesStore.setState((s) => {
     const entry: HallEntry = s.hall?.[gameId] ?? { played: 0, wins: {}, record: null };
-    const [first, second] = ranking;
-    const wins = { ...entry.wins };
-    if (first && second && first.penalties < second.penalties) wins[first.player.name] = (wins[first.player.name] ?? 0) + 1;
+    const wins = winner ? { ...entry.wins, [winner]: (entry.wins[winner] ?? 0) + 1 } : entry.wins;
     const best = record && (!entry.record || record.count > entry.record.count) ? { ...record, at: Date.now() } : entry.record;
     return { hall: { ...s.hall, [gameId]: { played: entry.played + 1, wins, record: best } } };
   });

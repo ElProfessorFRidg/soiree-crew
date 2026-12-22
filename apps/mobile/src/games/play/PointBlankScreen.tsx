@@ -69,6 +69,7 @@ export function PointBlankScreen({ session, content, onAgain }: GameScreenProps)
     players: table.all,
     activeIds: ids(state.order.players),
     ledger: state.ledger,
+    step: state.phase,
     onRemovePlayer: (id: string) => dispatch({ type: "removePlayer", playerId: id }),
     onAddPlayer: (p: Parameters<typeof table.add>[0]) => dispatch({ type: "addPlayer", player: table.add(p) }),
     onStop: () => dispatch({ type: "stop" }),
@@ -76,8 +77,8 @@ export function PointBlankScreen({ session, content, onAgain }: GameScreenProps)
 
   if (state.phase === "end") {
     return (
-      <GameShell {...shellProps}>
-        <EndScreen gameId={session.gameId} players={table.all} ledger={state.ledger} endReason={state.endReason} startedAt={session.startedAt} record={topOf(state.designations, "records.pointBlank")} onAgain={onAgain} />
+      <GameShell {...shellProps} over onAddPlayer={state.endReason === "notEnoughPlayers" ? shellProps.onAddPlayer : undefined}>
+        <EndScreen session={session} activeIds={shellProps.activeIds} players={table.all} ledger={state.ledger} endReason={state.endReason} record={topOf(state.designations, "records.pointBlank")} onAgain={onAgain} />
       </GameShell>
     );
   }
@@ -187,7 +188,6 @@ export function PointBlankScreen({ session, content, onAgain }: GameScreenProps)
           </>
         ) : (
           <>
-            <Text variant="small">{g.t("games.pointBlank.recordHint")}</Text>
             <PlayerGrid
               players={state.order.players}
               counts={state.fingers}
@@ -203,7 +203,14 @@ export function PointBlankScreen({ session, content, onAgain }: GameScreenProps)
       {state.phase === "secretName" ? (
         <>
           <Text variant="h3">{g.t("games.pointBlank.nameSomeone")}</Text>
-          <PlayerGrid players={state.order.players} onPress={(id) => dispatch({ type: "name", playerId: id })} />
+          <PlayerGrid
+            players={state.order.players}
+            onPress={(id) => {
+              // Face down again: the phone comes back to this step if the named player leaves.
+              setSecretVisible(false);
+              dispatch({ type: "name", playerId: id });
+            }}
+          />
         </>
       ) : null}
       {state.phase === "secretChoice" ? <Text variant="h2">{g.t("games.pointBlank.secretChoice", { name: table.nameOf(state.namedId) })}</Text> : null}

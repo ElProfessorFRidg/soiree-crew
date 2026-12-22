@@ -213,6 +213,56 @@ describe("a game", () => {
     expect(room.hostId).toBe("b");
   });
 
+  it("lets anyone start once the host's phone is gone", () => {
+    const room = lobby(["a", "b", "c", "d"]);
+    const later = T0 + GRIBOUILLE_PRESENCE_MS + 1;
+    for (const id of ["b", "c", "d"]) touchGribouille(room, id, later);
+    startGribouille(room, "b", later, rng());
+    expect(room.phase).toBe("drawing");
+    expect(room.hostId).toBe("b");
+  });
+
+  it("ends when the last player is alone with a seat whose phone never came back", () => {
+    const later = T0 + GRIBOUILLE_PRESENCE_MS + 1;
+    const start = () => {
+      const room = lobby(["a", "b", "c", "d"], 3);
+      for (const id of ["a", "b", "c"]) touchGribouille(room, id, later);
+      startGribouille(room, "a", later, rng());
+      return room;
+    };
+    const gone = start();
+    leaveGribouille(gone, "b", later, rng());
+    leaveGribouille(gone, "c", later, rng());
+    expect(gone).toMatchObject({ phase: "end", endReason: "notEnoughPlayers" });
+
+    // Once back, they are a player like any other.
+    const back = start();
+    touchGribouille(back, "d", later);
+    leaveGribouille(back, "b", later, rng());
+    leaveGribouille(back, "c", later, rng());
+    expect(back.endReason).toBeNull();
+  });
+
+  it("keeps the seat of a player whose phone was away at the start, without a turn to draw", () => {
+    const room = lobby(["a", "b", "c", "d"]);
+    const later = T0 + GRIBOUILLE_PRESENCE_MS + 1;
+    for (const id of ["a", "b", "c"]) touchGribouille(room, id, later);
+    startGribouille(room, "a", later, rng());
+    expect(room.order).not.toContain("d");
+    joinGribouille(room, "d", "d", later);
+    expect(viewGribouille(room, "d", later).players.map((p) => p.id)).toContain("d");
+  });
+
+  it("tells a player their own points as soon as they find the word, and nobody else's", () => {
+    const room = started();
+    const [first, second] = guessersOf(room) as [string, string];
+    guessGribouille(room, first, room.turn!.word, T0 + 1_000);
+    const own = viewGribouille(room, first, T0 + 1_000).turn!.gained;
+    expect(Object.keys(own)).toEqual([first]);
+    expect(own[first]).toBeGreaterThan(0);
+    expect(viewGribouille(room, second, T0 + 1_000).turn!.gained).toEqual({});
+  });
+
   it("lets a dropped phone come back and see the whole picture again", () => {
     const room = started();
     const turn = room.turn!;

@@ -36,7 +36,7 @@ import { OpenSettingsButton } from "@/system/OpenSettingsButton";
 /** Live dashboard refresh while the screen is open, on top of socket hints (O-37). */
 const REFRESH_MS = 20_000;
 
-function MemberRow({ member, me, crewId }: { member: LiveMember; me: boolean; crewId?: string }) {
+function MemberRow({ member, me, crewId, closed }: { member: LiveMember; me: boolean; crewId?: string; closed: boolean }) {
   const i18n = useT();
   // QOL-11: the crew's name for this person, told apart from a namesake.
   const name = useCrewNames(crewId)(member.userId, member.displayName);
@@ -86,7 +86,8 @@ function MemberRow({ member, me, crewId }: { member: LiveMember; me: boolean; cr
           {member.venue ? <Text variant="small">{i18n.t("live.atVenue", { venue: member.venue.name })}</Text> : null}
         </View>
       </View>
-      {absent ? null : member.bac === null ? (
+      {/* Once the party is closed the server sends nobody's level: a missing one says nothing about the person. */}
+      {absent || closed ? null : member.bac === null ? (
         <Text variant="small">{i18n.t("live.noBac")}</Text>
       ) : (
         <View style={styles.bac}>
@@ -173,7 +174,6 @@ function QuietSetting({ partyId, minutes }: { partyId: string; minutes: number }
         decreaseLabel={i18n.t("live.quietSooner")}
         increaseLabel={i18n.t("live.quietLater")}
       />
-      <Text variant="small">{i18n.t("live.quietHint")}</Text>
     </View>
   );
 }
@@ -221,7 +221,7 @@ export default function LiveScreen() {
       <View>
         {members.map((member) => (
           <Animated.View key={member.userId} layout={LinearTransition.duration(duration.reorder).easing(easings.reorder)}>
-            <MemberRow member={member} me={member.userId === me} crewId={live?.party.crewId} />
+            <MemberRow member={member} me={member.userId === me} crewId={live?.party.crewId} closed={live?.party.closedAt != null} />
           </Animated.View>
         ))}
       </View>

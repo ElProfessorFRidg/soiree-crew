@@ -1,6 +1,6 @@
-import { router } from "expo-router";
+import { router, Stack } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { duration, palette, radius, size, space } from "@crew/design-tokens";
@@ -26,6 +26,7 @@ import { useGameUi } from "../hooks";
 import { useGameT, type GameMessageKey } from "../i18n";
 import type { TablePlayer } from "../store";
 import { DrawingCanvas } from "../ui/DrawingCanvas";
+import { DrinkFab } from "../ui/DrinkFab";
 import { GameShell } from "../ui/GameShell";
 import { useGribouilleRoom } from "./useGribouilleRoom";
 
@@ -104,9 +105,13 @@ function Entry({ onEnter }: { onEnter: (view: GribouilleView) => void }) {
     }
   };
 
+  const seat = open.find((room) => room.mine);
+  const joinable = open.filter((room) => room !== seat);
   const lang: GribouilleLanguage = isGribouilleLanguage(language) ? language : "en";
   return (
     <View style={[styles.screen, { backgroundColor: theme.bg }]}>
+      {/* A room closes the swipe back for itself; it is open again here. */}
+      <Stack.Screen options={{ gestureEnabled: true }} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, { paddingTop: insets.top + space.screenTop, paddingBottom: insets.bottom + 24 }]}>
         <View style={styles.top}>
           <IconButton icon="back" accessibilityLabel={i18n.t("common.back")} onPress={() => (router.canGoBack() ? router.back() : router.replace("/(tabs)/games"))} />
@@ -116,7 +121,7 @@ function Entry({ onEnter }: { onEnter: (view: GribouilleView) => void }) {
           <View style={styles.spacer} />
         </View>
         <Text variant="h2">{g.t("games.quickDraw.online.lobby")}</Text>
-        <Text>{g.t("games.quickDraw.online.playHint")}</Text>
+        {seat ? <Button label={g.t("shell.resume")} height={ui.action} loading={busy} onPress={() => run(() => gribouille.join(seat.code))} /> : null}
 
         <Segmented
           accessibilityLabel={g.t("levels.label")}
@@ -141,23 +146,24 @@ function Entry({ onEnter }: { onEnter: (view: GribouilleView) => void }) {
         />
         <Button
           label={g.t("games.quickDraw.online.create")}
+          variant={seat ? "secondary" : "primary"}
           height={ui.action}
           loading={busy}
           onPress={() => run(() => gribouille.create({ crewId: crews[0]?.id ?? null, language: lang, level, rounds }))}
         />
 
-        {open.length > 0 ? (
+        {joinable.length > 0 ? (
           <>
             <Text variant="label">{g.t("games.quickDraw.online.crewRooms")}</Text>
             <View>
-              {open.map((room, index) => (
+              {joinable.map((room, index) => (
                 <Row
                   key={room.id}
                   title={g.t("games.quickDraw.online.roomOf", { name: room.host })}
                   subtitle={`${g.t(`levels.${room.level}`)}, ${g.plural("games.quickDraw.online.playersIn", room.players)}`}
                   leading={<Avatar personId={room.id} name={room.host} />}
                   trailing={<Button label={g.t("games.quickDraw.online.join")} variant="secondary" height={44} onPress={() => run(() => gribouille.join(room.code))} />}
-                  last={index === open.length - 1}
+                  last={index === joinable.length - 1}
                 />
               ))}
             </View>
@@ -176,7 +182,7 @@ function Entry({ onEnter }: { onEnter: (view: GribouilleView) => void }) {
             autoCorrect={false}
             returnKeyType="go"
             onSubmitEditing={() => code.length === 4 && run(() => gribouille.join(code))}
-            style={[styles.input, { backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.text }]}
+            style={[styles.input, styles.flex, { backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.text }]}
           />
           <Button label={g.t("games.quickDraw.online.join")} variant="secondary" disabled={code.length !== 4 || busy} onPress={() => run(() => gribouille.join(code))} />
         </View>
@@ -193,9 +199,11 @@ function Room({ initial, me, onLeft }: { initial: GribouilleView; me: string; on
   const link = useGribouilleRoom(initial, me);
   const { room, transport } = link;
   const turn = room.turn;
-  const isHost = room.hostId === me;
+  // Anyone may start once the host's phone is gone; the server applies the same rule.
+  const canStart = room.hostId === me || !room.players.some((p) => p.id === room.hostId && p.connected);
   const isDrawer = turn?.drawerId === me && room.phase === "drawing";
   const mine = room.players.find((p) => p.id === me);
+  const { height: windowHeight } = useWindowDimensions();
   const nameOf = useCallback((id: string) => room.players.find((p) => p.id === id)?.name ?? "", [room.players]);
   const [colour, setColour] = useState(COLOURS[0]?.colour ?? palette.accent.onAccent);
   const [now, setNow] = useState(Date.now());
@@ -228,9 +236,12 @@ function Room({ initial, me, onLeft }: { initial: GribouilleView; me: string; on
   const tablePlayers: TablePlayer[] = useMemo(() => room.players.map((p) => ({ id: p.id, name: p.name, noAlcohol: false, guest: false, crewMemberId: p.id })), [room.players]);
   const activeIds = useMemo(() => new Set(room.players.filter((p) => !p.left).map((p) => p.id)), [room.players]);
 
-  const leave = () => {
+  const giveUpSeat = () => {
     void gribouille.leave(room.id).catch(() => undefined);
     onLeft();
+  };
+  const leave = () => {
+    giveUpSeat();
     router.replace("/(tabs)/games");
   };
 
@@ -271,6 +282,7 @@ function Room({ initial, me, onLeft }: { initial: GribouilleView; me: string; on
     rules: RULES,
     playerNote: (id: string) => g.plural("games.quickDraw.points", room.players.find((p) => p.id === id)?.score ?? 0),
     onStop: leave,
+    online: true,
   };
 
   // Lobby
@@ -281,8 +293,10 @@ function Room({ initial, me, onLeft }: { initial: GribouilleView; me: string; on
         {...shell}
         status={g.t("games.quickDraw.online.lobby")}
         fab="none"
+        over
+        onBack={giveUpSeat}
         footer={
-          isHost ? (
+          canStart ? (
             <Button label={g.t("games.quickDraw.online.start")} height={ui.action} disabled={missing > 0} onPress={() => act(() => gribouille.start(room.id))} />
           ) : (
             <Text align="center">{g.t("games.quickDraw.online.waitHost", { name: nameOf(room.hostId) })}</Text>
@@ -291,9 +305,6 @@ function Room({ initial, me, onLeft }: { initial: GribouilleView; me: string; on
       >
         {link.offline ? <Offline /> : null}
         <View style={[styles.codeCard, { backgroundColor: palette.dark.text }]}>
-          <Text variant="small" color={palette.light.textMuted}>
-            {g.t("games.quickDraw.online.shareCode")}
-          </Text>
           <Copyable value={room.code}>
             <Numeral size={ui.big ? 64 : 54} color={palette.accent.onAccent}>
               {room.code}
@@ -320,12 +331,13 @@ function Room({ initial, me, onLeft }: { initial: GribouilleView; me: string; on
 
   // End
   if (room.phase === "end") {
-    const top = room.ranking[0];
+    const [top, second] = room.ranking;
+    const won = top && top.score > 0 && top.score > (second?.score ?? 0);
     return (
-      <GameShell {...shell} status={g.t("games.quickDraw.online.resultsTitle")} fab="top" footer={<Button label={g.t("shell.stop")} height={ui.action} onPress={leave} />}>
+      <GameShell {...shell} status={g.t("games.quickDraw.online.resultsTitle")} fab="top" over onBack={leave} footer={<Button label={g.t("end.otherGames")} height={ui.action} onPress={leave} />}>
         {top ? (
           <Animated.View entering={FadeIn.duration(duration.enter)} style={styles.block}>
-            <Text variant="h2">{g.t("games.quickDraw.online.winner", { name: top.name })}</Text>
+            <Text variant="h2">{won ? g.t("games.quickDraw.online.winner", { name: top.name }) : g.t("end.noWinner")}</Text>
             <Text variant="label">{g.t("games.quickDraw.online.resultsTitle")}</Text>
           </Animated.View>
         ) : null}
@@ -380,18 +392,22 @@ function Room({ initial, me, onLeft }: { initial: GribouilleView; me: string; on
       <GameShell
         {...shell}
         status={isDrawer ? g.t("games.quickDraw.online.youDraw") : g.t("games.quickDraw.online.drawerLine", { name: drawerName })}
-        fab="top"
-        scroll={false}
+        fab="none"
+        scroll={!isDrawer}
         footer={footer}
       >
         {link.offline ? <Offline /> : null}
         <View key="head" style={styles.head}>
           <Text variant="small">{g.t("games.quickDraw.online.turnLine", { index: turn.index + 1, total: turn.total })}</Text>
-          {revealing ? null : (
-            <Numeral size={34} color={secondsLeft <= 10 ? theme.danger : theme.text}>
-              {g.t("shell.timeLeft", { seconds: secondsLeft })}
-            </Numeral>
-          )}
+          <View style={styles.headRight}>
+            {revealing ? null : (
+              <Numeral size={34} color={secondsLeft <= 10 ? theme.danger : theme.text}>
+                {g.t("shell.timeLeft", { seconds: secondsLeft })}
+              </Numeral>
+            )}
+            {/* O-32: in the row, because a floating button covers the timer or the tools here. */}
+            <DrinkFab />
+          </View>
         </View>
 
         {isDrawer && turn.word ? (
@@ -441,7 +457,7 @@ function Room({ initial, me, onLeft }: { initial: GribouilleView; me: string; on
           width={ui.big ? 0.022 : 0.016}
           enabled={isDrawer}
           accessibilityLabel={g.t("games.quickDraw.canvas")}
-          height={ui.big ? 240 : room.players.length > 5 ? 250 : 300}
+          height={ui.big ? 240 : room.players.length > 5 || windowHeight < 700 ? 250 : 300}
         />
 
         {isDrawer ? (
@@ -463,8 +479,10 @@ function Room({ initial, me, onLeft }: { initial: GribouilleView; me: string; on
                 </ScalePressable>
               ))}
             </View>
-            <IconButton icon="undo" accessibilityLabel={g.t("games.quickDraw.undo")} onPress={() => transport.send({ type: "undo" })} />
-            <Button label={g.t("games.quickDraw.clear")} variant="secondary" height={44} onPress={() => transport.send({ type: "clear" })} />
+            <View style={styles.erasers}>
+              <IconButton icon="undo" accessibilityLabel={g.t("games.quickDraw.undo")} onPress={() => transport.send({ type: "undo" })} />
+              <Button label={g.t("games.quickDraw.clear")} variant="secondary" height={44} onPress={() => transport.send({ type: "clear" })} />
+            </View>
           </View>
         ) : null}
 
@@ -500,7 +518,7 @@ function Offline() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  flex: { flex: 1 },
+  flex: { flex: 1, minWidth: 0 },
   content: { paddingHorizontal: space.screenX, gap: space.sectionGap },
   top: { flexDirection: "row", alignItems: "center", gap: 12 },
   spacer: { width: size.iconButton },
@@ -511,8 +529,10 @@ const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
   wordCard: { borderRadius: radius.card, padding: 14, flexDirection: "row", alignItems: "center", gap: 12 },
   mask: { letterSpacing: 2 },
-  tools: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-  colours: { flexDirection: "row", gap: 8, flex: 1 },
+  tools: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
+  headRight: { flexDirection: "row", alignItems: "center", gap: 12 },
+  colours: { flexDirection: "row", gap: 8 },
+  erasers: { flexDirection: "row", gap: 8, marginLeft: "auto" },
   swatch: { borderRadius: 999, borderWidth: 3 },
   feed: { gap: 2 },
   guessRow: { flexDirection: "row", gap: 8, alignItems: "center" },

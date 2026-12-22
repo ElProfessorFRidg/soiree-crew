@@ -49,17 +49,25 @@ async function write(copy: KeptCopy | null): Promise<void> {
   await SecureStore.setItemAsync(KEPT_COPY_KEY, JSON.stringify(copy), { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY }).catch(() => undefined);
 }
 
+/** False until the copy was read or found older than the store: one that did not answer is not written over. */
+let replaceable = false;
+
 /**
  * After the store is read back from disk: an empty store with a kept copy is a reinstall, and the
  * copy fills it before anything is shown, so the person lands where they were, not on the age gate.
+ * A disk that cannot be read leaves the store empty too (`fromDisk` is false then).
  * Returns what to merge into the store, or null.
  */
-export async function keptCopyFor(state: Kept | undefined): Promise<Partial<Kept> | null> {
-  if (Platform.OS === "web" || !state) return null;
+export async function keptCopyFor(state: Kept, fromDisk: boolean): Promise<Partial<Kept> | null> {
+  if (Platform.OS === "web") return null;
   const empty = state.ageConfirmedAt === null && state.profile === null && state.drinks.length === 0 && state.customDrinks.length === 0;
-  if (!empty) return null;
+  if (!empty) {
+    if (fromDisk) replaceable = true;
+    return null;
+  }
   try {
     const raw = await SecureStore.getItemAsync(KEPT_COPY_KEY);
+    replaceable = true;
     if (!raw) return null;
     const copy = JSON.parse(raw) as KeptCopy;
     if (copy.v !== 1) return null;
@@ -89,7 +97,7 @@ export function stopKeptCopy(): void {
 export function watchKeptCopy(store: { getState: () => AppState; subscribe: (listener: (state: AppState, previous: AppState) => void) => () => void }): void {
   if (Platform.OS === "web") return;
   store.subscribe((state, previous) => {
-    if (!state.hydrated || stopped) return;
+    if (!state.hydrated || !replaceable || stopped) return;
     if (
       state.ageConfirmedAt === previous.ageConfirmedAt &&
       state.profile === previous.profile &&

@@ -456,7 +456,6 @@ export const es: Messages = {
     minutes: "min",
     quietSooner: "Antes",
     quietLater: "Más tarde",
-    quietHint: "Una batería baja se indica aparte: un móvil apagado no es una desaparición.",
   },
   nightAlerts: {
     dangerTitle: "{name}: estimación por encima de {value}",
@@ -861,7 +860,6 @@ export const es: Messages = {
     currency: "Moneda",
     currencyInvalid: "3 letras, como EUR.",
     rate: "Cambio: 1 {from} en {to}",
-    rateHint: "El cambio al que pagaste. Los saldos siguen en {to}.",
     rateInvalid: "Cambio no válido.",
     inPool: "Cuenta como {amount} en el bote.",
     tiedParty: "Fiesta o viaje",
@@ -2124,7 +2122,6 @@ export const es: Messages = {
     withoutKey: "Sin esta clave",
     withoutKeyBody: "Tu historial no volverá en un móvil nuevo.",
     restoreLabel: "Clave de recuperación",
-    restoreHint: "En un móvil nuevo, escribe la clave anotada para recuperar tu historial.",
     restore: "Restaurar el historial",
     restore_ok: "Historial restaurado.",
     restore_badKey: "Esta clave no abre la copia. Revisa cada carácter.",

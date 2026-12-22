@@ -28,6 +28,7 @@ export function NeverEverScreen({ session, content, onAgain }: GameScreenProps) 
     players: table.all,
     activeIds: ids(state.order.players),
     ledger: state.ledger,
+    step: state.card?.id ?? state.phase,
     onRemovePlayer: (id: string) => dispatch({ type: "removePlayer", playerId: id }),
     onAddPlayer: (p: Parameters<typeof table.add>[0]) => dispatch({ type: "addPlayer", player: table.add(p) }),
     onStop: () => dispatch({ type: "stop" }),
@@ -35,8 +36,9 @@ export function NeverEverScreen({ session, content, onAgain }: GameScreenProps) 
 
   if (state.phase === "end" || !state.card) {
     return (
-      <GameShell {...shellProps}>
-        <EndScreen gameId={session.gameId} players={table.all} ledger={state.ledger} endReason={state.endReason} startedAt={session.startedAt} record={topOf(state.confessions, "records.neverEver")} onAgain={onAgain} />
+      <GameShell {...shellProps} over onAddPlayer={state.endReason === "notEnoughPlayers" ? shellProps.onAddPlayer : undefined}>
+        {state.endReason === "notEnoughPlayers" ? null : <PenaltyList lines={state.lastPenalties} players={table.all} wasted={wasted} forfeits={content.forfeits} />}
+        <EndScreen session={session} activeIds={shellProps.activeIds} players={table.all} ledger={state.ledger} endReason={state.endReason} record={topOf(state.confessions, "records.neverEver")} onAgain={onAgain} />
       </GameShell>
     );
   }

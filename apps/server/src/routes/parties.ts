@@ -172,8 +172,12 @@ export function partyRoutes(app: FastifyInstance, ctx: Context): void {
       .parse(request.body);
     const now = ctx.now();
     // Status is for people at the night; it also marks activity, which counts the night as theirs.
-    const going = await ctx.db.query("select 1 from party_members where party_id = $1 and user_id = $2 and response = 'going'", [party.id, user.id]);
-    if (!going.length) throw new HttpError(403, "not_going");
+    const going = await ctx.db.query<{ last_activity_at: number | null }>("select last_activity_at from party_members where party_id = $1 and user_id = $2 and response = 'going'", [party.id, user.id]);
+    if (!going[0]) throw new HttpError(403, "not_going");
+    // "Home safe" is often answered after the end: it must not move the activity seen during the
+    // night, which is what makes the night count.
+    const live = party.closed_at === null && party.starts_at <= now && party.ends_at >= now;
+    const activityAt = live ? now : (going[0].last_activity_at ?? now);
     // O-37: any status during the night is a sign of life, and the first one is the arrival.
     if (party.closed_at === null && party.starts_at <= now) {
       await ctx.db.query("update party_members set arrived_at = coalesce(arrived_at, $3) where party_id = $1 and user_id = $2", [party.id, user.id, now]);
@@ -182,7 +186,7 @@ export function partyRoutes(app: FastifyInstance, ctx: Context): void {
       // Home safe also means fine: it clears "not feeling well" (N-36).
       await ctx.db.query(
         "update party_members set home_safe_at = $3, last_activity_at = $4, unwell_at = case when $5 then null else unwell_at end where party_id = $1 and user_id = $2",
-        [party.id, user.id, input.homeSafe ? now : null, now, input.homeSafe],
+        [party.id, user.id, input.homeSafe ? now : null, activityAt, input.homeSafe],
       );
     }
     if (input.unwell !== undefined) {
@@ -190,7 +194,7 @@ export function partyRoutes(app: FastifyInstance, ctx: Context): void {
         party.id,
         user.id,
         input.unwell ? now : null,
-        now,
+        activityAt,
       ]);
     }
     if (input.designatedDriver !== undefined) {
@@ -202,9 +206,9 @@ export function partyRoutes(app: FastifyInstance, ctx: Context): void {
         ? (await ctx.db.query<{ sealed: string; at: number }>("select sealed, at from party_locations where party_id = $1 and user_id = $2", [party.id, user.id]))[0]
         : undefined;
       await ctx.db.query(
-        `update party_members set battery_low = $3, last_activity_at = $4, battery_low_at = case when $3 then $4::bigint else null end,
+        `update party_members set battery_low = $3, last_activity_at = $7, battery_low_at = case when $3 then $4::bigint else null end,
            last_known_sealed = $5, last_known_at = $6 where party_id = $1 and user_id = $2`,
-        [party.id, user.id, input.batteryLow, now, position?.sealed ?? null, position?.at ?? null],
+        [party.id, user.id, input.batteryLow, now, position?.sealed ?? null, position?.at ?? null, activityAt],
       );
     }
     const members = await ctx.db.query<{ user_id: string }>("select user_id from party_members where party_id = $1 and response = 'going'", [party.id]);
@@ -253,6 +257,8 @@ export function partyRoutes(app: FastifyInstance, ctx: Context): void {
   app.delete<{ Params: { id: string } }>("/v1/parties/:id/location", async (request, reply) => {
     const user = requireUser(request);
     await ctx.db.query("delete from party_locations where party_id = $1 and user_id = $2", [request.params.id, user.id]);
+    // Ghost mode also takes back the last position kept for a phone with a low battery (QOL-10).
+    await ctx.db.query("update party_members set last_known_sealed = null, last_known_at = null where party_id = $1 and user_id = $2", [request.params.id, user.id]);
     return reply.status(204).send();
   });
 
@@ -448,8 +454,9 @@ export function partyRoutes(app: FastifyInstance, ctx: Context): void {
     // The crew watches over the night from home too, but levels are not for someone who walked in
     // through an open crew and is not there.
     const viewer = (await ctx.db.query<{ via_open: boolean }>("select via_open from crew_members where crew_id = $1 and user_id = $2", [party.crew_id, user.id]))[0];
-    // A guest from outside the crew (no crew row) sees levels only once going (COM-05).
-    const seesLevels = going.includes(user.id) || (viewer !== undefined && !viewer.via_open);
+    // A guest from outside the crew (no crew row) sees levels only once going (COM-05). Levels are for
+    // the night itself: once it is closed, only the recap has them, for the people who were there.
+    const seesLevels = party.closed_at === null && (going.includes(user.id) || (viewer !== undefined && !viewer.via_open));
     const drinkRows = going.length
       ? await ctx.db.query<{ id: string; user_id: string; sealed: string; consumed_at: number; party_id: string | null }>(
           `select id, user_id, sealed, consumed_at, party_id from drinks

@@ -43,6 +43,7 @@ import { Avatar } from "@/ui/Avatar";
 import { Button, IconButton } from "@/ui/Button";
 import { Panel } from "@/ui/controls";
 import { ScalePressable } from "@/ui/Pressable";
+import { SkeletonRows } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import { isGameId } from "@crew/games";
 import { useGameT, type GamePluralKey } from "@/games/i18n";
@@ -174,6 +175,8 @@ export default function RecapScreen() {
   const me = useSession((state) => state.session?.userId);
   const preferences = useAppStore((state) => state.preferences);
   const [recap, setRecap] = useState<Recap | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const loaded = useRef(false);
   const crewName = useCrewNames(recap?.party.crewId);
   const [podium, setPodium] = useState<{
     disabled: boolean;
@@ -195,8 +198,10 @@ export default function RecapScreen() {
     formatClock(at, i18n.language, preferences.hourCycle);
 
   const load = useCallback(() => {
+    setProblem(null);
     void fetchRecap(id)
       .then((data) => {
+        loaded.current = true;
         setRecap(data);
         return fetchLeaderboard(
           data.party.crewId,
@@ -210,9 +215,11 @@ export default function RecapScreen() {
           }),
         );
       })
-      .catch((error: unknown) =>
-        showToast({ tone: "danger", message: failureMessage(error, i18n) }),
-      );
+      .catch((error: unknown) => {
+        const message = failureMessage(error, i18n);
+        if (loaded.current) showToast({ tone: "danger", message });
+        else setProblem(message);
+      });
   }, [id, i18n]);
   useEffect(load, [load]);
 
@@ -267,8 +274,44 @@ export default function RecapScreen() {
   const nameOf = (userId: string | undefined) =>
     crewName(userId, recap?.participants.find((p) => p.userId === userId)?.name ?? "");
 
+  const close = (
+    <IconButton
+      icon="x"
+      accessibilityLabel={i18n.t("common.close")}
+      onPress={() =>
+        router.canGoBack() ? router.back() : router.replace("/(tabs)")
+      }
+    />
+  );
+
   if (!recap) {
-    return <View style={[styles.screen, { backgroundColor: theme.bg }]} />;
+    return (
+      <View
+        style={[
+          styles.screen,
+          { backgroundColor: theme.bg, paddingTop: insets.top + 8 },
+        ]}
+      >
+        <View style={styles.top}>{close}</View>
+        <View style={[styles.content, styles.slide]}>
+          {problem ? (
+            <>
+              <Text variant="h2" accessibilityLiveRegion="polite">
+                {problem}
+              </Text>
+              <Button
+                label={i18n.t("common.retry")}
+                height={64}
+                onPress={load}
+              />
+            </>
+          ) : (
+            <SkeletonRows />
+          )}
+        </View>
+        <ToastHost bottomOffset={insets.bottom + 24} />
+      </View>
+    );
   }
 
   const figures = (
@@ -627,13 +670,7 @@ export default function RecapScreen() {
         ))}
       </View>
       <View style={styles.top}>
-        <IconButton
-          icon="x"
-          accessibilityLabel={i18n.t("common.close")}
-          onPress={() =>
-            router.canGoBack() ? router.back() : router.replace("/(tabs)")
-          }
-        />
+        {close}
         <Button
           label={i18n.t("recap.replay")}
           icon="undo"

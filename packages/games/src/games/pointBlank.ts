@@ -139,8 +139,8 @@ export function pointBlankReducer(state: PointBlankState, action: PointBlankActi
   switch (action.type) {
     case "next": {
       if (state.phase !== "idle" && state.phase !== "result") return state;
-      // The reader role passes to the next player after each card.
-      const order = state.phase === "result" ? nextTurn(state.order) : state.order;
+      // The reader role passes to the next player after each card. If the reader left on the result, it already has.
+      const order = state.phase === "result" && currentPlayer(state.order)?.id === state.readerId ? nextTurn(state.order) : state.order;
       const [card, ...deck] = state.deck;
       if (!card) return { ...state, order, phase: "end", endReason: "completed", lastPenalties: [] };
       const reader = currentPlayer(order);

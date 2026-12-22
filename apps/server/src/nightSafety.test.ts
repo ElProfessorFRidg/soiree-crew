@@ -84,6 +84,24 @@ describe("editing a logged drink (O-23, O-85)", () => {
     expect((await send(jade, { kind: "drink.edit", drink: { ...d, consumedAt: clock + H } })).reason).toBe("future_drink");
     expect((await send(jade, { kind: "drink.edit", drink: drink(clock - MIN) })).reason).toBe("invalid");
   });
+
+  it("leaves a drink in its finished night, unless its new time is outside that night", async () => {
+    const { users, partyId } = await crewWithParty("jade", "malik");
+    const [jade] = users as [User, User];
+    const d = drink(clock - 30 * MIN);
+    await send(jade, { kind: "drink.add", drink: d });
+    await app.inject({ method: "POST", url: `/v1/parties/${partyId}/close`, headers: jade.auth });
+    clock += H;
+    const partyOf = async () => (await db.query<{ party_id: string | null }>("select party_id from drinks where id = $1", [d.id]))[0]!.party_id;
+
+    expect((await send(jade, { kind: "drink.edit", drink: { ...d, food: "light" } })).status).toBe("accepted");
+    expect(await partyOf()).toBe(partyId);
+    expect((await send(jade, { kind: "drink.edit", drink: { ...d, consumedAt: clock - 100 * MIN } })).status).toBe("accepted");
+    expect(await partyOf()).toBe(partyId);
+    // Half an hour after the end.
+    expect((await send(jade, { kind: "drink.edit", drink: { ...d, consumedAt: clock - 30 * MIN } })).status).toBe("accepted");
+    expect(await partyOf()).toBeNull();
+  });
 });
 
 describe("watching over the night", () => {
@@ -171,6 +189,61 @@ describe("watching over the night", () => {
     await app.inject({ method: "POST", url: `/v1/parties/${partyId}/close`, headers: jade.auth });
     expect((await liveOf(jade, partyId)).members.find((m) => m.userId === malik.id)?.lastKnown).toBeNull();
     expect(await db.query("select 1 from party_members where last_known_sealed is not null")).toHaveLength(0);
+  });
+
+  it("takes the last position back with ghost mode (QOL-10)", async () => {
+    const { users, partyId } = await crewWithParty("jade", "malik");
+    const [jade, malik] = users as [User, User];
+    const lastKnown = async () => (await liveOf(jade, partyId)).members.find((m) => m.userId === malik.id)!.lastKnown;
+    await at(malik, partyId, 48.85, 2.35);
+    await status(malik, partyId, { batteryLow: true });
+    expect(await lastKnown()).toMatchObject({ lat: 48.85, lng: 2.35 });
+    expect((await app.inject({ method: "DELETE", url: `/v1/parties/${partyId}/location`, headers: malik.auth })).statusCode).toBe(204);
+    expect(await lastKnown()).toBeNull();
+    expect(await db.query("select 1 from party_members where last_known_sealed is not null")).toHaveLength(0);
+  });
+
+  it("alerts once when several phones look at the same moment (N-29, O-88)", async () => {
+    const { users, partyId } = await crewWithParty("jade", "malik");
+    const [jade, malik] = users as [User, User];
+    await send(malik, { kind: "profile.set", profile });
+    await send(malik, { kind: "drink.add", drink: drink(clock - 30 * MIN, { presetId: "m-bottle", kind: "spirit", volumeMl: 700, abv: 0.4 }) });
+    await db.query("update party_members set danger_alerted_at = null");
+    heard = [];
+    clock += 50 * MIN;
+    await Promise.all(Array.from({ length: 5 }, () => liveOf(jade, partyId)));
+    expect(events("party.quiet").map((h) => h.userId)).toEqual([jade.id]);
+    expect(events("party.danger").map((h) => h.userId)).toEqual([jade.id]);
+  });
+
+  it("stops showing levels once the night is closed (N-07)", async () => {
+    const { users, partyId } = await crewWithParty("jade", "malik");
+    const [jade, malik] = users as [User, User];
+    await send(malik, { kind: "profile.set", profile });
+    await send(malik, { kind: "drink.add", drink: drink(clock - 30 * MIN) });
+    const seen = async () => (await liveOf(jade, partyId)).members.find((m) => m.userId === malik.id)!;
+    expect((await seen()).bac).toBeGreaterThan(0);
+    await app.inject({ method: "POST", url: `/v1/parties/${partyId}/close`, headers: jade.auth });
+    expect(await seen()).toMatchObject({ bac: null, trend: null, drinks: 1 });
+  });
+
+  it("keeps a night counted when home safe or a drink comes after its end (RANK-05)", async () => {
+    const { users, crewId, partyId } = await crewWithParty("jade", "malik", "ines");
+    const [jade, malik, ines] = users as [User, User, User];
+    const nights = async () => {
+      const board = (await app.inject({ method: "GET", url: `/v1/crews/${crewId}/leaderboard?period=month&metric=nights`, headers: jade.auth })).json() as { rows: { userId: string; value: number }[] };
+      return [malik, ines].map((u) => board.rows.find((r) => r.userId === u.id)!.value);
+    };
+    for (const u of [malik, ines]) await send(u, { kind: "water.add", water: { id: randomUUID(), at: clock } });
+    expect(await nights()).toEqual([1, 1]);
+
+    // The end has passed and nothing has closed the party yet: that happens when someone opens it.
+    clock += 7 * H;
+    expect((await status(malik, partyId, { homeSafe: true })).statusCode).toBe(200);
+    await send(ines, { kind: "drink.add", drink: drink(clock - 6 * H) });
+    await liveOf(jade, partyId);
+    expect((await status(ines, partyId, { homeSafe: true })).statusCode).toBe(200);
+    expect(await nights()).toEqual([1, 1]);
   });
 
   it("asks who is home when the night closes (N-25)", async () => {

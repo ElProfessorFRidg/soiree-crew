@@ -44,6 +44,11 @@ function emptyAppFolders(): void {
   }
 }
 
+/** A store that never loaded is closed to writes: erased, there is nothing left to protect. */
+async function openEmptyStore(): Promise<void> {
+  if (!useAppStore.persist.hasHydrated()) await useAppStore.persist.rehydrate();
+}
+
 /**
  * O-07: this phone as if the app had never been installed. Stops the background location, the Live Activity, cancels every
  * reminder and the badge, forgets the Keychain / Keystore secrets, deletes the app's files and its
@@ -58,10 +63,11 @@ export async function eraseEverything(): Promise<void> {
     // In-memory crew, radar, invitations and account-bound caches are not part of AsyncStorage.
     // Clear them too so a web preview cannot show the previous user after a guest reset.
     wipePreviousAccount(null);
-    useSession.setState({ session: null, ready: true });
+    useSession.setState({ session: null, ready: true, known: true });
     // Reset before clearing storage: Zustand persist writes on every state change.
     useAppStore.setState({ ...useAppStore.getInitialState(), hydrated: true });
     await AsyncStorage.clear();
+    await openEmptyStore();
     try {
       globalThis.sessionStorage?.clear();
     } catch {
@@ -91,9 +97,10 @@ export async function eraseEverything(): Promise<void> {
   // In-memory stores and the current session must be invalidated even if a native
   // reload is unavailable (for example in a development build).
   wipePreviousAccount(null);
-  useSession.setState({ session: null, ready: true });
+  useSession.setState({ session: null, ready: true, known: true });
   useAppStore.setState({ ...useAppStore.getInitialState(), hydrated: true });
   await AsyncStorage.clear();
+  await openEmptyStore();
   try {
     await reloadAppAsync("Erased by the user");
   } catch {

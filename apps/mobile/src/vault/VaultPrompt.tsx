@@ -63,7 +63,7 @@ async function run(item: VaultItem, i18n: Translator): Promise<void> {
       await deleteAccount(i18n);
       return;
     case "bigExpense":
-      await addExpense(item.poolId, item.expense);
+      await addExpense(item.poolId, item.id, item.expense);
       return;
     case "deleteCrew":
       await deleteCrew(item.crewId);

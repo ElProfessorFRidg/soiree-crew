@@ -1,21 +1,29 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { mkdtempSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "./app";
+import type { Context } from "./context";
 import { Sealer } from "./crypto";
 import { connectPglite, migrate, type Db } from "./db";
 import { LiveHub } from "./live";
 
 let db: Db;
+let ctx: Context;
 let app: FastifyInstance;
 let live: LiveHub;
+let dir: string;
 const clock = Date.UTC(2026, 10, 7, 21, 0);
 
 beforeEach(async () => {
   db = await connectPglite();
   await migrate(db);
   live = new LiveHub();
-  app = await buildApp({ db, sealer: new Sealer(randomBytes(32).toString("base64")), live, now: () => clock, publicUrl: "https://crew.test", hashSecret: "s" });
+  dir = mkdtempSync(join(tmpdir(), "crew-account-"));
+  ctx = { db, sealer: new Sealer(randomBytes(32).toString("base64")), live, now: () => clock, publicUrl: "https://crew.test", hashSecret: "s", uploadDir: dir };
+  app = await buildApp(ctx);
 });
 afterEach(async () => {
   await app.close();
@@ -183,5 +191,65 @@ describe("health consent withdrawal (SEC-08)", () => {
     expect(sync.profile).toBeNull();
     const exported = (await app.inject({ method: "GET", url: "/v1/me/export", headers: jade.auth })).json() as { drinks: unknown[] };
     expect(exported.drinks).toEqual([]);
+  });
+});
+
+describe("account deletion (O-07)", () => {
+  const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), randomBytes(400), Buffer.from([0xff, 0xd9])]).toString("base64");
+  const jpegs = () => readdirSync(dir).filter((name) => name.endsWith(".jpg"));
+
+  it("leaves what I made for the crew to the others, without an author, and takes my files with me", async () => {
+    const [malik, ines, jade] = [await signUp("malik"), await signUp("ines"), await signUp("jade")];
+    const crewId = ((await app.inject({ method: "POST", url: "/v1/crews", headers: malik.auth, payload: { name: "Crew" } })).json() as { crew: { id: string } }).crew.id;
+    const { code } = (await app.inject({ method: "POST", url: `/v1/crews/${crewId}/invites`, headers: malik.auth })).json() as { code: string };
+    for (const u of [ines, jade]) await app.inject({ method: "POST", url: `/v1/invites/${code}/accept`, headers: u.auth });
+
+    const [venueId, poolId, expenseId, checkInId] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    const post = (url: string, payload: object) => app.inject({ method: "POST", url, headers: jade.auth, payload });
+    expect((await post(`/v1/crews/${crewId}/venues`, { id: venueId, name: "Le Zinc", kind: "bar", lat: 48.85, lng: 2.35 })).statusCode).toBe(201);
+    expect((await post(`/v1/crews/${crewId}/pools`, { id: poolId, name: "Week-end", currency: "EUR", memberIds: [malik.id, ines.id] })).statusCode).toBe(201);
+    const expense = { id: expenseId, payerId: malik.id, amount: 2000, currency: "EUR", description: "Courses", split: { kind: "equal", members: [malik.id, ines.id] } };
+    expect((await post(`/v1/pools/${poolId}/expenses`, expense)).statusCode).toBe(201);
+    expect((await app.inject({ method: "PUT", url: `/v1/pools/${poolId}/expenses/${expenseId}/receipt`, headers: jade.auth, payload: { data: JPEG } })).statusCode).toBe(200);
+    expect((await app.inject({ method: "PUT", url: "/v1/me/photo", headers: jade.auth, payload: { data: JPEG } })).statusCode).toBe(200);
+    await db.query("insert into repayments (id, pool_id, from_id, to_id, amount, currency, created_by, created_at) values ($1, $2, $3, $4, 500, 'EUR', $5, $6)", [
+      randomUUID(),
+      poolId,
+      ines.id,
+      malik.id,
+      jade.id,
+      clock,
+    ]);
+    await db.query(
+      `insert into check_ins (id, user_id, venue_id, at, last_proof_at, verdict, risk, signals, config_version, fix_hash, overturned_by, created_at)
+       values ($1, $2, $3, $4, $4, 'accepted', 90, '[]', 1, 'h', $5, $4)`,
+      [checkInId, malik.id, venueId, clock, jade.id],
+    );
+    expect(jpegs()).toHaveLength(2);
+
+    expect((await app.inject({ method: "DELETE", url: "/v1/me", headers: jade.auth })).statusCode).toBe(204);
+    expect(await db.query("select 1 from users where id = $1", [jade.id])).toHaveLength(0);
+    expect(jpegs()).toEqual([]);
+
+    const venues = (await app.inject({ method: "GET", url: `/v1/crews/${crewId}/venues`, headers: malik.auth })).json() as { venues: { id: string }[] };
+    expect(venues.venues.map((v) => v.id)).toEqual([venueId]);
+    const pool = await app.inject({ method: "GET", url: `/v1/pools/${poolId}`, headers: malik.auth });
+    expect(pool.statusCode).toBe(200);
+    const detail = pool.json() as { expenses: Record<string, unknown>[]; repayments: unknown[] };
+    expect(detail.expenses).toEqual([expect.objectContaining({ id: expenseId, payerId: malik.id, amount: 2000, receiptUrl: null })]);
+    // The app knows this field as a text or nothing, never null.
+    expect(detail.expenses[0]).not.toHaveProperty("createdBy");
+    expect(detail.repayments).toHaveLength(1);
+    expect(await db.query("select verdict, overturned_by from check_ins where id = $1", [checkInId])).toEqual([{ verdict: "accepted", overturned_by: null }]);
+  });
+
+  it("keeps my files when the deletion fails", async () => {
+    const jade = await signUp("jade");
+    await app.inject({ method: "PUT", url: "/v1/me/photo", headers: jade.auth, payload: { data: JPEG } });
+    const failing = await buildApp({ ...ctx, db: { ...db, transaction: () => Promise.reject(new Error("connection lost")) } });
+    expect((await failing.inject({ method: "DELETE", url: "/v1/me", headers: jade.auth })).statusCode).toBe(500);
+    await failing.close();
+    expect(jpegs()).toHaveLength(1);
+    expect((await app.inject({ method: "GET", url: "/v1/me", headers: jade.auth })).statusCode).toBe(200);
   });
 });

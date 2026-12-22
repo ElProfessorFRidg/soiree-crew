@@ -2,7 +2,7 @@ import { fromBase64, newRecoveryKey, normaliseRecoveryKey, openBackup, sealBacku
 import { api } from "@/server/api";
 import { useSession } from "@/server/session";
 import { loadSealed, removeSealed, saveSealed } from "./secure";
-import { updateMeta } from "./engine";
+import { importHistory, startChat, updateMeta } from "./engine";
 import { useChat, type ChatMessage } from "./store";
 
 // MSG-08: an optional encrypted copy of the history, opened only with a recovery key the person
@@ -16,6 +16,9 @@ interface Archive {
   at: number;
   conversations: Record<string, ChatMessage[]>;
 }
+
+/** The last start went through: every conversation and its history are in memory. */
+const historiesRead = () => useChat.getState().ready && useChat.getState().problem === null;
 
 export async function hasRecoveryKey(): Promise<boolean> {
   return Boolean(await loadSealed<string>(keyName()));
@@ -31,6 +34,9 @@ export async function createRecoveryKey(): Promise<string> {
 export async function backupNow(): Promise<number> {
   const key = await loadSealed<string>(keyName());
   if (!key) throw new Error("no_key");
+  // A backup replaces the one on the server: it only leaves once every history was read.
+  if (!historiesRead()) await startChat();
+  if (!historiesRead()) throw new Error("history_not_read");
   const { messages } = useChat.getState();
   // Disappearing messages never go into a backup.
   const conversations = Object.fromEntries(Object.entries(messages).map(([id, list]) => [id, list.filter((m) => m.expiresAt === undefined && !m.deleted && m.status !== "held")]));
@@ -43,6 +49,7 @@ export async function backupNow(): Promise<number> {
 
 /** Once a day at most, when a key exists. */
 export async function backupIfDue(): Promise<void> {
+  if (!historiesRead()) return;
   const { backupAt } = useChat.getState().meta;
   if (backupAt && Date.now() - backupAt < AUTO_EVERY_MS) return;
   if (await hasRecoveryKey()) await backupNow().catch(() => undefined);
@@ -65,15 +72,7 @@ export async function restoreBackup(typed: string): Promise<RestoreResult> {
   } catch {
     return "badKey";
   }
-  useChat.setState((s) => {
-    const messages = { ...s.messages };
-    for (const [id, list] of Object.entries(archive.conversations)) {
-      const known = new Set((messages[id] ?? []).map((m) => m.id));
-      messages[id] = [...list.filter((m) => !known.has(m.id)), ...(messages[id] ?? [])].sort((a, b) => a.at - b.at);
-    }
-    return { messages };
-  });
-  for (const [id, list] of Object.entries(useChat.getState().messages)) await saveSealed(`${useSession.getState().session?.userId}.h.${id}`, list);
+  for (const [id, list] of Object.entries(archive.conversations)) await importHistory(id, list);
   await saveSealed(keyName(), key);
   return "ok";
 }

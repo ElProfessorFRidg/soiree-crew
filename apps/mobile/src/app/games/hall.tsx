@@ -32,7 +32,6 @@ function LocalHall() {
   const played = GAMES.filter((game) => (hall[game.id]?.played ?? 0) > 0);
   return (
     <>
-      <Text variant="small">{g.t("hall.note")}</Text>
       {played.length === 0 ? <EmptyState icon="trophy" text={g.t("hall.empty")} /> : null}
       {played.map((game) => {
         const entry = hall[game.id]!;
