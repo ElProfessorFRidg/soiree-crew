@@ -16,6 +16,7 @@ import { api, ApiError } from "@/server/api";
 import { useSession } from "@/server/session";
 import { newId } from "@/state/store";
 import { vaultClosed } from "@/vault/vault";
+import { mergeHistory, mergeMeta } from "./history";
 import { loadSealed, removeAllSealed, removeSealed, saveSealed } from "./secure";
 import { EMPTY_META, useChat, type ChatMessage, type ChatMeta, type Conversation, type HeldMessage } from "./store";
 
@@ -133,22 +134,67 @@ async function saveGroup(conversationId: string, record: Omit<GroupRecord, "devi
   await saveSealed(name(`g.${conversationId}`), { ...record, deviceId: device!.deviceId });
 }
 
+/** The account whose settings and send queue were read from the phone; nothing is saved over them before. */
+let restoredFor: string | null = null;
+/** Conversations whose saved history was read; nothing is saved over the others. */
+const loadedHistories = new Set<string>();
+
+/** Reads this account's settings and send queue, once. */
+async function restoreLocal(): Promise<void> {
+  const userId = me();
+  if (!userId || restoredFor === userId) return;
+  const [meta, queued] = await Promise.all([loadSealed<ChatMeta>(name("meta")), loadSealed<OutboxItem[]>(name("outbox"))]);
+  if (me() !== userId || restoredFor === userId) return;
+  if (restoredFor !== null) forgetLocal();
+  restoredFor = userId;
+  const early = useChat.getState().meta;
+  const waiting = outbox;
+  outbox = [...(queued ?? []), ...waiting];
+  useChat.setState({ meta: mergeMeta(meta, early) });
+  if (early !== EMPTY_META) saveMetaSoon();
+  if (waiting.length) await saveOutbox();
+}
+
+/** Reads the saved history of a conversation, once, under whatever came in meanwhile. */
+async function loadHistory(conversationId: string): Promise<void> {
+  const userId = me();
+  if (loadedHistories.has(conversationId)) return;
+  const saved = (await loadSealed<ChatMessage[]>(name(`h.${conversationId}`))) ?? [];
+  if (me() !== userId || loadedHistories.has(conversationId)) return;
+  loadedHistories.add(conversationId);
+  const early = useChat.getState().messages[conversationId] ?? [];
+  useChat.setState((s) => ({ messages: { ...s.messages, [conversationId]: mergeHistory(saved, early) } }));
+  if (early.length) saveHistorySoon(conversationId);
+}
+
+async function saveHistory(conversationId: string): Promise<void> {
+  if (!loadedHistories.has(conversationId)) return;
+  const list = useChat.getState().messages[conversationId] ?? [];
+  await saveSealed(name(`h.${conversationId}`), list.slice(-HISTORY_CAP));
+}
+
 const historyTimers = new Map<string, ReturnType<typeof setTimeout>>();
 function saveHistorySoon(conversationId: string): void {
   clearTimeout(historyTimers.get(conversationId));
   historyTimers.set(
     conversationId,
-    setTimeout(() => {
-      const list = useChat.getState().messages[conversationId] ?? [];
-      void saveSealed(name(`h.${conversationId}`), list.slice(-HISTORY_CAP));
-    }, 400),
+    setTimeout(() => void saveHistory(conversationId).catch(() => undefined), 400),
   );
+}
+
+/** Adds the messages of a backup to a conversation; what this phone already has stays as it is. */
+export async function importHistory(conversationId: string, list: ChatMessage[]): Promise<void> {
+  await loadHistory(conversationId);
+  useChat.setState((s) => ({ messages: { ...s.messages, [conversationId]: mergeHistory(list, s.messages[conversationId] ?? []) } }));
+  await saveHistory(conversationId);
 }
 
 let metaTimer: ReturnType<typeof setTimeout> | undefined;
 function saveMetaSoon(): void {
   clearTimeout(metaTimer);
-  metaTimer = setTimeout(() => void saveSealed(name("meta"), useChat.getState().meta), 300);
+  metaTimer = setTimeout(() => {
+    if (restoredFor !== null && restoredFor === me()) void saveSealed(name("meta"), useChat.getState().meta).catch(() => undefined);
+  }, 300);
 }
 
 export function updateMeta(change: (meta: ChatMeta) => ChatMeta): void {
@@ -213,18 +259,11 @@ async function uploadKeyPackages(): Promise<void> {
 export function startChat(): Promise<void> {
   starting ??= (async () => {
     try {
-      const meta = (await loadSealed<ChatMeta>(name("meta"))) ?? EMPTY_META;
-      outbox = (await loadSealed<OutboxItem[]>(name("outbox"))) ?? [];
-      useChat.setState({ meta: { ...EMPTY_META, ...meta, settings: { ...EMPTY_META.settings, ...meta.settings } } });
+      await restoreLocal();
       await ensureDevice();
       await refreshConversations();
+      for (const c of useChat.getState().conversations) await loadHistory(c.id);
       await processWelcomes();
-      for (const c of useChat.getState().conversations) {
-        if (!useChat.getState().messages[c.id]) {
-          const history = (await loadSealed<ChatMessage[]>(name(`h.${c.id}`))) ?? [];
-          useChat.setState((s) => ({ messages: { ...s.messages, [c.id]: history } }));
-        }
-      }
       useChat.setState({ ready: true, problem: null });
       for (const c of useChat.getState().conversations) await syncConversation(c.id).catch(() => undefined);
       await flushOutbox();
@@ -322,6 +361,9 @@ async function pull(conversationId: string, group: ChatGroup, record: GroupRecor
  */
 export function syncConversation(conversationId: string, steer = false): Promise<void> {
   return serial(conversationId, async () => {
+    // Before anything is received: the server sends a message once, the history must be there to keep it.
+    await restoreLocal();
+    await loadHistory(conversationId);
     const mine = await ensureDevice();
     const deviceId = mine.deviceId!;
     let roster = await api<Roster>(`/v1/conversations/${conversationId}/roster`);
@@ -512,7 +554,7 @@ function receive(conversationId: string, senderId: string, payload: ChatPayload,
 }
 
 async function saveOutbox(): Promise<void> {
-  await saveSealed(name("outbox"), outbox);
+  if (restoredFor !== null && restoredFor === me()) await saveSealed(name("outbox"), outbox);
 }
 
 /** Sends what waits for one conversation, in order; anything that fails stays for the next try. */
@@ -724,13 +766,21 @@ export async function reportMessage(conversationId: string, messageId: string, r
   });
 }
 
+/** What an account left in memory; its saved copy is not touched. */
+function forgetLocal(): void {
+  restoredFor = null;
+  loadedHistories.clear();
+  outbox = [];
+  useChat.setState({ messages: {}, meta: EMPTY_META });
+}
+
 /** Sign-out: chat keys and history of this account leave the phone. */
 export async function forgetChat(userId: string): Promise<void> {
   await removeAllSealed(`${userId}.`);
   device = null;
   registered = false;
-  outbox = [];
-  useChat.setState({ ready: false, conversations: [], messages: {}, meta: EMPTY_META, typing: {}, waiting: {} });
+  forgetLocal();
+  useChat.setState({ ready: false, conversations: [], typing: {}, waiting: {} });
 }
 
 export const chatDeviceId = () => device?.deviceId ?? null;

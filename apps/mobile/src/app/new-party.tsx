@@ -18,6 +18,7 @@ import { Stepper } from "@/ui/Stepper";
 import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
 import { useDraft } from "@/state/drafts";
+import { useFormId } from "@/state/formId";
 import { failureMessage } from "@/server/errors";
 
 const MOODS: readonly PartyMood[] = ["party", "home", "apero", "dinner", "games", "movie", "birthday", "champagne", "sunset", "costume", "wine", "fire", "night", "tropical"];
@@ -75,6 +76,7 @@ export default function NewPartyScreen() {
   const [tripDays, setTripDays] = useState(2);
   const theme = useTheme();
   const [busy, setBusy] = useState(false);
+  const [partyId] = useFormId();
   // QOL-16: what this crew's nights usually look like, until the user sets things by hand.
   const [habits, setHabits] = useState<CrewHabits | null>(null);
   const [endTouched, setEndTouched] = useState(false);
@@ -134,13 +136,13 @@ export default function NewPartyScreen() {
           loading={busy}
           onPress={() => {
             setBusy(true);
-            createParty({ crewId, name: name.trim() || autoName, mood, kind, startsAt, endsAt })
-              .then(async (party) => {
+            createParty({ id: partyId, crewId, name: name.trim() || autoName, mood, kind, startsAt, endsAt })
+              .then(async () => {
                 // N-03: the call becomes the party, and everyone who said "in" is going.
-                if (params.outCallId) await linkCallToParty(params.outCallId, party.id).catch(() => undefined);
+                if (params.outCallId) await linkCallToParty(params.outCallId, partyId).catch(() => undefined);
                 haptic.confirmed();
                 clearName();
-                router.replace({ pathname: "/live", params: { id: party.id } });
+                router.replace({ pathname: "/live", params: { id: partyId } });
               })
               .catch((error: unknown) => {
                 haptic.error();

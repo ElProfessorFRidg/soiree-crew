@@ -8,6 +8,7 @@ import { variantKey } from "@/i18n/variants";
 import { useAppStore } from "@/state/store";
 import { REMOTE_PUSH } from "@/notify/remote";
 import { cancelOutingNudge } from "@/location/outing";
+import { limitWarningAt, nextWaterAt, nightOf, settledWater } from "./timing";
 
 const MINUTE_MS = 60_000;
 const WATER_ID = "water-reminder";
@@ -42,13 +43,6 @@ const STREAK_FROM = 2;
 const PEAK_LEAD_MS = 10 * MINUTE_MS;
 /** bac.md §2.5: a drink with no water since the previous one gets a reminder 20 min later. */
 const WATER_AFTER_DRY_DRINK_MS = 20 * MINUTE_MS;
-/** Never two water reminders closer than this. */
-const WATER_MIN_GAP_MS = 20 * MINUTE_MS;
-/** Warn this far below the personal limit (O-26). */
-const LIMIT_MARGIN = 0.05;
-
-/** One occasion per night for the variant picks: noon to noon. */
-const nightOf = (at: number) => new Date(at - 12 * 60 * MINUTE_MS).toDateString();
 
 const supported = Platform.OS === "ios" || Platform.OS === "android";
 
@@ -155,6 +149,19 @@ async function updateNightNotification(estimate: BacEstimate, i18n: Translator, 
   });
 }
 
+/** Takes back what has not gone off yet; what was already shown still counts. */
+async function cancelWaterReminder(now: number): Promise<void> {
+  await Notifications.cancelScheduledNotificationAsync(WATER_ID).catch(() => undefined);
+  const reminder = settledWater(useAppStore.getState().waterReminder, now);
+  if (reminder !== useAppStore.getState().waterReminder || reminder.pendingAt !== null) useAppStore.setState({ waterReminder: { ...reminder, pendingAt: null } });
+}
+
+async function cancelLimitWarning(now: number): Promise<void> {
+  await Notifications.cancelScheduledNotificationAsync(LIMIT_ID).catch(() => undefined);
+  const { limitWarnedAt } = useAppStore.getState();
+  if (limitWarnedAt !== null && limitWarnedAt > now) useAppStore.setState({ limitWarnedAt: null });
+}
+
 /** QOL-30: no reminder until the end of the night, the day boundary of tomorrow morning. */
 export async function muteUntilMorning(): Promise<void> {
   const { dayBoundaryHour } = useAppStore.getState().preferences;
@@ -162,8 +169,8 @@ export async function muteUntilMorning(): Promise<void> {
   if (morning.getHours() >= dayBoundaryHour) morning.setDate(morning.getDate() + 1);
   morning.setHours(dayBoundaryHour, 0, 0, 0);
   useAppStore.setState({ remindersMutedUntil: morning.getTime() });
-  await Notifications.cancelScheduledNotificationAsync(WATER_ID).catch(() => undefined);
-  await Notifications.cancelScheduledNotificationAsync(LIMIT_ID).catch(() => undefined);
+  await cancelWaterReminder(Date.now());
+  await cancelLimitWarning(Date.now());
   await Notifications.cancelScheduledNotificationAsync(PEAK_ID).catch(() => undefined);
   // The morning after stays: it comes once the mute is over.
   for (const id of [FOOD_ID, PACE_ID, RIDE_ID]) await Notifications.cancelScheduledNotificationAsync(id).catch(() => undefined);
@@ -179,6 +186,8 @@ async function clearNightReminders(): Promise<void> {
     await Notifications.dismissNotificationAsync(id).catch(() => undefined);
   }
   await Notifications.dismissNotificationAsync(NIGHT_ID).catch(() => undefined);
+  await cancelWaterReminder(Date.now());
+  await cancelLimitWarning(Date.now());
   // The next night gets its own peak warning and its own extras.
   const { peakWarnedAt, nightNudgesAt, drinks } = useAppStore.getState();
   if (peakWarnedAt !== null) useAppStore.setState({ peakWarnedAt: null });
@@ -312,16 +321,17 @@ export async function refreshReminders(): Promise<void> {
   const taken: number[] = [];
   const backToZero = estimate.backToZeroAt;
   if (interval === null || backToZero === null) {
-    await Notifications.cancelScheduledNotificationAsync(WATER_ID).catch(() => undefined);
+    await cancelWaterReminder(now);
   } else {
     const lastWater = water.reduce((latest, w) => Math.max(latest, w.at), 0);
     const sortedDrinks = drinks.filter((d) => d.abv > 0).map((d) => d.consumedAt).sort((a, b) => b - a);
     const lastDrink = sortedDrinks[0] ?? 0;
     const previousDrink = sortedDrinks[1] ?? 0;
     const dryDrink = lastDrink > lastWater && lastWater < previousDrink;
-    let at = Math.max(lastWater, lastDrink) + interval * MINUTE_MS;
-    if (dryDrink) at = Math.min(at, lastDrink + WATER_AFTER_DRY_DRINK_MS);
-    at = Math.max(at, now + WATER_MIN_GAP_MS);
+    let due = Math.max(lastWater, lastDrink) + interval * MINUTE_MS;
+    if (dryDrink) due = Math.min(due, lastDrink + WATER_AFTER_DRY_DRINK_MS);
+    const waterReminder = settledWater(useAppStore.getState().waterReminder, now);
+    const at = nextWaterAt(due, waterReminder, now);
     if (at < backToZero) {
       // Two drinks or more in a row with no water between: the streak line, with the count.
       const streak = drinks.filter((d) => d.abv > 0 && fullDrink(d) && d.consumedAt > lastWater).length;
@@ -331,9 +341,10 @@ export async function refreshReminders(): Promise<void> {
           ? i18n.t(variantKey("reminders.waterSince", String(at)), { minutes: Math.round((at - lastWater) / MINUTE_MS) })
           : i18n.t(variantKey("reminders.waterNone", String(at)));
       await schedule(WATER_ID, at, i18n.t("reminders.waterTitle"), body, WATER_CATEGORY);
+      useAppStore.setState({ waterReminder: { ...waterReminder, pendingAt: at } });
       taken.push(at);
     } else {
-      await Notifications.cancelScheduledNotificationAsync(WATER_ID).catch(() => undefined);
+      await cancelWaterReminder(now);
     }
   }
 
@@ -344,18 +355,12 @@ export async function refreshReminders(): Promise<void> {
 
   // Personal limit (O-26): one warning before the estimate reaches it, not every drink.
   const limit = preferences.personalLimit;
-  if (limit === null || !preferences.warnNearLimit || !estimate.peak || estimate.peak.bac < limit - LIMIT_MARGIN) {
-    await Notifications.cancelScheduledNotificationAsync(LIMIT_ID).catch(() => undefined);
-    return;
-  }
+  const { limitWarnedAt } = useAppStore.getState();
+  const warnAt = limit === null || !preferences.warnNearLimit ? null : limitWarningAt(estimate.peak, limit, limitWarnedAt, now);
+  if (warnAt === null || !estimate.peak) return cancelLimitWarning(now);
   const time = formatClock(estimate.peak.at, preferences.language, preferences.hourCycle);
-  await schedule(
-    LIMIT_ID,
-    Math.max(now + MINUTE_MS, estimate.peak.at - 15 * MINUTE_MS),
-    i18n.t("reminders.limitTitle"),
-    i18n.t(variantKey("reminders.limitBody", nightOf(now)), { time }),
-    WATER_CATEGORY,
-  );
+  await schedule(LIMIT_ID, warnAt, i18n.t("reminders.limitTitle"), i18n.t(variantKey("reminders.limitBody", nightOf(now)), { time }), WATER_CATEGORY);
+  useAppStore.setState({ limitWarnedAt: warnAt });
 }
 
 /** At the moment a drink is logged: does it take the night over the personal limit? */
@@ -363,8 +368,10 @@ export function crossesPersonalLimit(): { crosses: boolean; at: number | null } 
   const { profile, preferences } = useAppStore.getState();
   const limit = preferences.personalLimit;
   if (!profile || limit === null || !preferences.warnNearLimit) return { crosses: false, at: null };
-  const estimate = estimateBac(intakes(), profile, Date.now());
-  if (!estimate.peak || estimate.peak.bac < limit) return { crosses: false, at: null };
+  const now = Date.now();
+  const estimate = estimateBac(intakes(), profile, now);
+  // A drink logged late may have its peak behind it: nothing left to warn about.
+  if (!estimate.peak || estimate.peak.bac < limit || estimate.peak.at <= now) return { crosses: false, at: null };
   return { crosses: true, at: estimate.peak.at };
 }
 

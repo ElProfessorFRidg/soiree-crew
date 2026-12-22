@@ -48,11 +48,11 @@ export async function setNickname(crewId: string, userId: string, nickname: stri
   try {
     const result = await api<{ nickname: string | null }>(`/v1/crews/${crewId}/members/${userId}/nickname`, { method: "PUT", body: { nickname } });
     patch(result.nickname);
-    await refreshCrews();
   } catch (error) {
     patch(before);
     throw error;
   }
+  await refreshCrews().catch(() => undefined);
 }
 
 /** COM-05: invite someone (and, if they want, their crew) to one of my crew's parties. */
@@ -63,14 +63,14 @@ export async function inviteGuest(partyId: string, userId: string, withCrew: boo
 /** COM-05: a guest brings one of their crews; returns how many people were invited. */
 export async function bringCrew(partyId: string, crewId: string): Promise<number> {
   const { invited } = await api<{ invited: number }>(`/v1/parties/${partyId}/bring-crew`, { method: "POST", body: { crewId } });
-  await refreshParties();
+  await refreshParties().catch(() => undefined);
   return invited;
 }
 
 /** COM-05: the hosts open the party at one of the crew's venues, or close it (null). */
 export async function setPartyOpen(partyId: string, venueId: string | null): Promise<void> {
   await api(`/v1/parties/${partyId}/open`, { method: "PUT", body: { venueId } });
-  await refreshParties();
+  await refreshParties().catch(() => undefined);
 }
 
 export interface OpenParty {

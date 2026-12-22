@@ -88,13 +88,13 @@ export async function clearNightStatus(crewId: string, night: string, me: string
 
 export async function callCrew(crewId: string, note: string): Promise<string> {
   const { id } = await api<{ id: string }>(`/v1/crews/${crewId}/out-calls`, { method: "POST", body: { note } });
-  await refreshRadar(crewId);
+  await refreshRadar(crewId).catch(() => undefined);
   return id;
 }
 
 export async function replyToCall(crewId: string, callId: string, reply: "in" | "maybe" | "no"): Promise<void> {
   await api(`/v1/out-calls/${callId}/reply`, { method: "POST", body: { reply } });
-  await refreshRadar(crewId);
+  await refreshRadar(crewId).catch(() => undefined);
 }
 
 export function linkCallToParty(callId: string, partyId: string): Promise<unknown> {
@@ -108,12 +108,13 @@ export async function refreshSos(): Promise<void> {
   useRadar.setState({ sos: alerts, mine: mine ?? [] });
 }
 
-export async function sendSos(input: { partyId?: string; location?: { lat: number; lng: number; accuracy: number } }): Promise<string[]> {
+/** `id` names the alert, not the try: the server creates it once however many times it arrives. */
+export async function sendSos(input: { id: string; partyId?: string; location?: { lat: number; lng: number; accuracy: number } }): Promise<string[]> {
   const requestSession = useSession.getState().session;
   const { ids } = await api<{ ids: string[] }>("/v1/sos", { method: "POST", body: input });
   if (!sessionStillCurrent(requestSession)) return ids;
   const at = Date.now();
-  useRadar.setState((state) => ({ mine: [...ids.map((id) => ({ id, at })), ...state.mine] }));
+  useRadar.setState((state) => ({ mine: [...ids.map((id) => ({ id, at })), ...state.mine.filter((alert) => !ids.includes(alert.id))] }));
   return ids;
 }
 
@@ -128,6 +129,9 @@ export async function cancelMySos(): Promise<void> {
 }
 
 export async function resolveSos(id: string): Promise<void> {
+  const requestSession = useSession.getState().session;
   await api(`/v1/sos/${id}/resolve`, { method: "POST" });
-  await refreshSos();
+  if (!sessionStillCurrent(requestSession)) return;
+  useRadar.setState((state) => ({ sos: state.sos.filter((alert) => alert.id !== id) }));
+  await refreshSos().catch(() => undefined);
 }

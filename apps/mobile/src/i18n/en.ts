@@ -457,7 +457,6 @@ export const en: Messages = {
     minutes: "min",
     quietSooner: "Sooner",
     quietLater: "Later",
-    quietHint: "A low battery is shown apart: a dead phone is not a missing person.",
   },
   nightAlerts: {
     dangerTitle: "{name}: estimate above {value}",
@@ -862,7 +861,6 @@ export const en: Messages = {
     currency: "Currency",
     currencyInvalid: "3 letters, like EUR.",
     rate: "Rate: 1 {from} in {to}",
-    rateHint: "The rate you paid at. Balances stay in {to}.",
     rateInvalid: "Invalid rate.",
     inPool: "Counts as {amount} in the pool.",
     tiedParty: "Party or trip",
@@ -2125,7 +2123,6 @@ export const en: Messages = {
     withoutKey: "Without this key",
     withoutKeyBody: "Your history will not come back on a new phone.",
     restoreLabel: "Recovery key",
-    restoreHint: "On a new phone, type the key you wrote down to get your history back.",
     restore: "Restore history",
     restore_ok: "History restored.",
     restore_badKey: "This key does not open the backup. Check every character.",
