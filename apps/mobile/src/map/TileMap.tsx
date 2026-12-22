@@ -8,7 +8,7 @@ import { Text } from "@/ui/Text";
 
 export { fitRegion, regionAround, type LatLng } from "@/motion/math/map";
 
-// Raster tile map with no native map SDK and no key: Esri World Dark Gray at night, OpenStreetMap by day
+// Raster tile map with no native map SDK and no key: Esri's coloured street map at night, OpenStreetMap by day
 // (docs/adr/0003-maps.md). Both need their attribution on screen.
 // Gestures move a transformed layer on the UI thread; tiles are recomputed only when a gesture ends.
 
@@ -26,11 +26,12 @@ interface Props {
   accessibilityLabel: string;
 }
 
-const NIGHT_TILES = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray";
-type TileSource = "Base" | "Reference" | "Day";
+type TileSource = "night" | "day";
 
 function tileUri({ zoom, column, row }: MapTile, source: TileSource): string {
-  return source === "Day" ? `https://tile.openstreetmap.org/${zoom}/${column}/${row}.png` : `${NIGHT_TILES}_${source}/MapServer/tile/${zoom}/${row}/${column}`;
+  return source === "day"
+    ? `https://tile.openstreetmap.org/${zoom}/${column}/${row}.png`
+    : `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${zoom}/${row}/${column}`;
 }
 
 const Tiles = memo(function Tiles({ tiles, source }: { tiles: MapTile[]; source: TileSource }) {
@@ -96,10 +97,9 @@ export function TileMap({ center, zoom, markers, onRegionChange, height, accessi
       ground: mapTiles(at, z, width, height, { ring: 1 }),
       // The night tiles come in one size, blurred by a phone's dense screen: deeper ones go on top, in view only.
       sharp: night && PixelRatio.get() >= 2 && z < MAX_ZOOM ? mapTiles(at, z, width, height, { detail: 1 }) : [],
-      names: night ? mapTiles(at, z, width, height, { ring: 1 }) : [],
     };
   }, [width, height, lat, lng, z, night]);
-  const ground = night ? "Base" : "Day";
+  const source = night ? "night" : "day";
 
   return (
     <View
@@ -111,10 +111,9 @@ export function TileMap({ center, zoom, markers, onRegionChange, height, accessi
     >
       <GestureDetector gesture={gesture}>
         <Animated.View style={[StyleSheet.absoluteFill, layer]}>
-          <Tiles tiles={layers.ground} source={ground} />
-          <Tiles tiles={layers.sharp} source="Base" />
+          <Tiles tiles={layers.ground} source={source} />
+          <Tiles tiles={layers.sharp} source={source} />
           {night ? <View style={styles.tint} pointerEvents="none" /> : null}
-          <Tiles tiles={layers.names} source="Reference" />
           {width
             ? markers.map((marker) => {
                 const point = project(marker, z);
@@ -147,8 +146,8 @@ export function TileMap({ center, zoom, markers, onRegionChange, height, accessi
 
 const styles = StyleSheet.create({
   box: { overflow: "hidden", borderRadius: 18 },
-  // The night tiles are a neutral grey: this brings them to the slate of the app.
-  tint: { position: "absolute", top: -TILE, right: -TILE, bottom: -TILE, left: -TILE, backgroundColor: "rgba(8, 46, 36, 0.24)" },
+  // The street map is drawn for daylight: this takes the glare off in a dark bar and keeps its colours.
+  tint: { position: "absolute", top: -TILE, right: -TILE, bottom: -TILE, left: -TILE, backgroundColor: "rgba(18, 26, 34, 0.2)" },
   marker: { position: "absolute", width: 0, height: 0, alignItems: "center", justifyContent: "center", overflow: "visible" },
   attribution: { position: "absolute", right: 0, bottom: 0, paddingHorizontal: 10, paddingVertical: 4, borderTopLeftRadius: 10 },
 });

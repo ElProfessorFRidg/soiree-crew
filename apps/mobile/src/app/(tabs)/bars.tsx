@@ -395,7 +395,7 @@ export default function BarsScreen() {
                   lng: mine.lng,
                   render: () => (
                     <View accessible accessibilityLabel={i18n.t("bars.myPosition")} style={styles.meHalo}>
-                      <View style={[styles.meDot, { backgroundColor: theme.water, borderColor: theme.text }]} />
+                      <View style={styles.meDot} />
                     </View>
                   ),
                 },
@@ -587,8 +587,9 @@ const styles = StyleSheet.create({
   actions: { flexDirection: "row", gap: 10 },
   mapActions: { flexDirection: "row", gap: 10 },
   flex: { flex: 1 },
-  meHalo: { width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(80,150,255,0.25)", alignItems: "center", justifyContent: "center" },
-  meDot: { width: 18, height: 18, borderRadius: 9, borderWidth: 3 },
+  // Fixed colours: the map under it is drawn in daylight colours in both themes.
+  meHalo: { width: 48, height: 48, borderRadius: 24, backgroundColor: "rgba(20,96,214,0.28)", alignItems: "center", justifyContent: "center" },
+  meDot: { width: 22, height: 22, borderRadius: 11, borderWidth: 3, backgroundColor: "#1460D6", borderColor: "#FFFFFF" },
   happyBadge: {
     position: "absolute",
     left: -6,

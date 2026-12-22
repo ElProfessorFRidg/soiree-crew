@@ -1,6 +1,8 @@
 export const MAP_TILE_SIZE = 256;
 export const MIN_MAP_ZOOM = 3;
-export const MAX_MAP_ZOOM = 16;
+export const MAX_MAP_ZOOM = 18;
+/** The closest the map opens by itself: one bar still shows the streets around it. */
+const MAX_FIT_ZOOM = 16;
 
 export interface LatLng {
   lat: number;
@@ -47,7 +49,7 @@ export function fitRegion(points: LatLng[], width: number, height: number): { ce
   const center = { lat: (Math.min(...lats) + Math.max(...lats)) / 2, lng: centerLng };
   const relativeLng = (lng: number) => centerLng + ((((lng - centerLng) % 360) + 540) % 360) - 180;
   const unwrapped = points.map((point) => relativeLng(point.lng));
-  for (let zoom = MAX_MAP_ZOOM; zoom > MIN_MAP_ZOOM; zoom--) {
+  for (let zoom = MAX_FIT_ZOOM; zoom > MIN_MAP_ZOOM; zoom--) {
     const a = project({ lat: Math.max(...lats), lng: Math.min(...unwrapped) }, zoom);
     const b = project({ lat: Math.min(...lats), lng: Math.max(...unwrapped) }, zoom);
     if (b.x - a.x < width * 0.8 && b.y - a.y < height * 0.7) return { center, zoom };

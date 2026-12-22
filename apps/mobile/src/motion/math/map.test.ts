@@ -16,6 +16,10 @@ describe("map regions", () => {
     expect(result.zoom).toBeGreaterThan(8);
   });
 
+  it("keeps the streets around a lone venue in view, though fingers can zoom closer", () => {
+    expect(fitRegion([{ lat: 45.764, lng: 4.8357 }], 350, 390).zoom).toBe(16);
+  });
+
   it("wraps longitude and clamps latitude after a long pan", () => {
     const west = unproject(-1_000_000, -1_000_000, 12);
     const east = unproject(1_000_000, 1_000_000, 12);
