@@ -920,6 +920,16 @@
       },
       "versions": [
         {
+          "version": "0.2.89",
+          "buildVersion": "414",
+          "marketingVersion": "0.2.89 Preview (414)",
+          "date": "2026-12-22T22:39:52Z",
+          "localizedDescription": "• Use Apple's own map on iPhone and iPad\n• Draw the bars map in colour at night\n• Open the bars map on the person's position\n• Publish the IPA before the CI screenshots\n• Keep offline data safe and settings in sync on the phone\n• Make server writes atomic and account deletion complete\n• Fix turn order, online drawing and end screens of the games\n• Bump react-native-qrcode-svg (#49)\n• Bump the other-patches group with 4 updates (#47)",
+          "downloadURL": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.89-preview.60%2Bbuild.414/soiree-crew-ipad-unsigned.ipa",
+          "size": 26157718,
+          "minOSVersion": "16.4"
+        },
+        {
           "version": "0.2.88",
           "buildVersion": "410",
           "marketingVersion": "0.2.88 Preview (410)",
@@ -5756,11 +5766,11 @@
           ]
         }
       ],
-      "version": "0.2.88",
-      "versionDate": "2026-12-22T19:51:44Z",
-      "versionDescription": "• Keep offline data safe and settings in sync on the phone\n• Make server writes atomic and account deletion complete\n• Fix turn order, online drawing and end screens of the games\n• Bump react-native-qrcode-svg (#49)\n• Bump the other-patches group with 4 updates (#47)",
-      "downloadURL": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.88-preview.60%2Bbuild.410/soiree-crew-ipad-unsigned.ipa",
-      "size": 25956752,
+      "version": "0.2.89",
+      "versionDate": "2026-12-22T22:39:52Z",
+      "versionDescription": "• Use Apple's own map on iPhone and iPad\n• Draw the bars map in colour at night\n• Open the bars map on the person's position\n• Publish the IPA before the CI screenshots\n• Keep offline data safe and settings in sync on the phone\n• Make server writes atomic and account deletion complete\n• Fix turn order, online drawing and end screens of the games\n• Bump react-native-qrcode-svg (#49)\n• Bump the other-patches group with 4 updates (#47)",
+      "downloadURL": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.89-preview.60%2Bbuild.414/soiree-crew-ipad-unsigned.ipa",
+      "size": 26157718,
       "screenshotURLs": [
         "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.88-preview.60%2Bbuild.410/ipad/01-party.png",
         "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.88-preview.60%2Bbuild.410/ipad/08-add-drink.png",
@@ -5776,6 +5786,17 @@
     }
   ],
   "news": [
+    {
+      "identifier": "preview-0.2.89-414",
+      "title": "Soirée Crew Preview 0.2.89 (414)",
+      "caption": "• Use Apple's own map on iPhone and iPad\n• Draw the bars map in colour at night\n• Open the bars map on the person's position\n• Publish the IPA before the CI screenshots\n• Keep offline data safe and settings in sync on the phone\n• Make server writes atomic and account deletion complete\n• Fix turn order, online drawing and end screens of the games\n• Bump react-native-qrcode-svg (#49)\n• Bump the other-patches group with 4 updates (#47)",
+      "date": "2026-12-22T22:39:52Z",
+      "tintColor": "F4B33D",
+      "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/header.png",
+      "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.89-preview.60%2Bbuild.414/soiree-crew-ipad-unsigned.ipa",
+      "appID": "app.soireecrew.mobile.preview",
+      "notify": false
+    },
     {
       "identifier": "ota-v0.2.88-preview.60+build.410-ipad-51178224899.1",
       "title": "Soirée Crew Preview 0.2.88 · OTA",
@@ -5980,17 +6001,6 @@
       "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.66-preview.44%2Bbuild.385/soiree-crew-ipad-unsigned.ipa",
       "appID": "app.soireecrew.mobile.preview",
       "notify": false
-    },
-    {
-      "identifier": "release-0.2.64-380",
-      "title": "Soirée Crew 0.2.64 (380)",
-      "caption": "• Améliorer les diagnostics et ajouter un journal local (#39)\n• Bump the other-patches group with 2 updates (#45)\n• Bump vitest (#40)\n• Update settings and changelog UX (OTA) (#38)\n• Reorganise Settings: groups, icons, search, text size, gentler haptics (#36)\n• Show the OTA state in Settings (#35)",
-      "date": "2026-11-26T11:19:29Z",
-      "tintColor": "F4B33D",
-      "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.64%2Bbuild.380/ipad/banner.png",
-      "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.64%2Bbuild.380/soiree-crew-ipad-unsigned.ipa",
-      "appID": "app.soireecrew.mobile",
-      "notify": false
     }
   ],
   "otaChangelog": [
@@ -6144,6 +6154,13 @@
       "buildVersion": "117",
       "date": "2026-11-16T06:34:05Z",
       "localizedDescription": "• Keep AltStore history optional and explain API compatibility changes\n• Publish separate public and Preview apps in AltStore, retain downloadable history and refine screen spacing\n• Keep compact dashboard sections in normal flow and bound the drink form on iPad\n• Build a native iPad interface with adaptive navigation, dashboard, map panes and game grids\n• Keep server configuration available while bundling native apps\n• Reserve a separate network budget for signed photo galleries\n• Add guest public browsing, bounded caches, shared-network quotas and iPad IPA checks\n• Fix stale map responses, removed crew selection and web screen remounts\n• Improve the bars map and social venue discovery\n• Bars map: my position dot and locate button; tapped bar shows ranking, my nights and photos\n• Button: no vertical padding, all buttons keep the same height; short labels fit on one line\n• Revert Button vertical padding: all buttons keep the same height, short labels fit on one line\n• Button: vertical padding so a two-line label is not tight against the border\n• Shorter label for withdrawing the health consent so it stays on one line\n• No-account dot: pink instead of cyan, which the anti-slop lint (D-09) refuses\n• Moi tab: a cyan dot while there is no account\n• Every screen needs the arrival flow first: direct URLs redirect to onboarding\n• Moi: guests get a row to create or open an account\n• Web: screen blocks rise in once, then drop their animated style\n• Web: no rise-in animation on screen blocks, it left blank holes after scrolling\n• Guests can create or open an account; sign-out asks to confirm and needs a password\n• Fix onboarding progress row overlapping the step title\n• Let guests into the app after onboarding: age is optional\n• Preview deployment"
+    },
+    {
+      "bundleIdentifier": "app.soireecrew.mobile.preview",
+      "version": "0.2.89",
+      "buildVersion": "414",
+      "date": "2026-12-22T22:39:52Z",
+      "localizedDescription": "• Use Apple's own map on iPhone and iPad\n• Draw the bars map in colour at night\n• Open the bars map on the person's position\n• Publish the IPA before the CI screenshots\n• Keep offline data safe and settings in sync on the phone\n• Make server writes atomic and account deletion complete\n• Fix turn order, online drawing and end screens of the games\n• Bump react-native-qrcode-svg (#49)\n• Bump the other-patches group with 4 updates (#47)"
     },
     {
       "bundleIdentifier": "app.soireecrew.mobile.preview",

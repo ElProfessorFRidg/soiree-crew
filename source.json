@@ -974,6 +974,16 @@
       },
       "versions": [
         {
+          "version": "0.2.89",
+          "buildVersion": "414",
+          "marketingVersion": "0.2.89 Preview (414)",
+          "date": "2026-12-22T22:39:52Z",
+          "localizedDescription": "• Use Apple's own map on iPhone and iPad\n• Draw the bars map in colour at night\n• Open the bars map on the person's position\n• Publish the IPA before the CI screenshots\n• Keep offline data safe and settings in sync on the phone\n• Make server writes atomic and account deletion complete\n• Fix turn order, online drawing and end screens of the games\n• Bump react-native-qrcode-svg (#49)\n• Bump the other-patches group with 4 updates (#47)",
+          "downloadURL": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.89-preview.60%2Bbuild.414/soiree-crew-unsigned.ipa",
+          "size": 26157665,
+          "minOSVersion": "16.4"
+        },
+        {
           "version": "0.2.88",
           "buildVersion": "410",
           "marketingVersion": "0.2.88 Preview (410)",
@@ -2690,11 +2700,11 @@
           ]
         }
       ],
-      "version": "0.2.88",
-      "versionDate": "2026-12-22T19:51:44Z",
-      "versionDescription": "• Keep offline data safe and settings in sync on the phone\n• Make server writes atomic and account deletion complete\n• Fix turn order, online drawing and end screens of the games\n• Bump react-native-qrcode-svg (#49)\n• Bump the other-patches group with 4 updates (#47)",
-      "downloadURL": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.88-preview.60%2Bbuild.410/soiree-crew-unsigned.ipa",
-      "size": 25956703,
+      "version": "0.2.89",
+      "versionDate": "2026-12-22T22:39:52Z",
+      "versionDescription": "• Use Apple's own map on iPhone and iPad\n• Draw the bars map in colour at night\n• Open the bars map on the person's position\n• Publish the IPA before the CI screenshots\n• Keep offline data safe and settings in sync on the phone\n• Make server writes atomic and account deletion complete\n• Fix turn order, online drawing and end screens of the games\n• Bump react-native-qrcode-svg (#49)\n• Bump the other-patches group with 4 updates (#47)",
+      "downloadURL": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.89-preview.60%2Bbuild.414/soiree-crew-unsigned.ipa",
+      "size": 26157665,
       "screenshotURLs": [
         "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.88-preview.60%2Bbuild.410/iphone/01-party.png",
         "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.88-preview.60%2Bbuild.410/iphone/08-add-drink.png",
@@ -2710,6 +2720,17 @@
     }
   ],
   "news": [
+    {
+      "identifier": "preview-0.2.89-414",
+      "title": "Soirée Crew Preview 0.2.89 (414)",
+      "caption": "• Use Apple's own map on iPhone and iPad\n• Draw the bars map in colour at night\n• Open the bars map on the person's position\n• Publish the IPA before the CI screenshots\n• Keep offline data safe and settings in sync on the phone\n• Make server writes atomic and account deletion complete\n• Fix turn order, online drawing and end screens of the games\n• Bump react-native-qrcode-svg (#49)\n• Bump the other-patches group with 4 updates (#47)",
+      "date": "2026-12-22T22:39:52Z",
+      "tintColor": "F4B33D",
+      "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/header.png",
+      "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.89-preview.60%2Bbuild.414/soiree-crew-unsigned.ipa",
+      "appID": "app.soireecrew.mobile.preview",
+      "notify": false
+    },
     {
       "identifier": "ota-v0.2.88-preview.60+build.410-iphone-51180550614.1",
       "title": "Soirée Crew Preview 0.2.88 · OTA",
@@ -2910,17 +2931,6 @@
       "tintColor": "F4B33D",
       "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.69-preview.44%2Bbuild.387/iphone/banner.png",
       "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.69-preview.44%2Bbuild.387/soiree-crew-unsigned.ipa",
-      "appID": "app.soireecrew.mobile.preview",
-      "notify": false
-    },
-    {
-      "identifier": "preview-0.2.66-385",
-      "title": "Soirée Crew Preview 0.2.66 (385)",
-      "caption": "• CI: drop ccache (measured: Xcode makes no cacheable compiler call), keep restore-only PR caches; document the findings\n• Anchor version reservation tags to published main\n• CI: review fixes (helper archive layout guard, prune buffer and legacy keys, image filter covers i18n) and rewritten cache docs\n• CI: HTTPS helper for ccache, server-side read/write split, live release test hooks, image checks on real builders\n• Validate compiler caching, bound cache retention and recover releases safely\n• CI: optional shared compile cache on the VPS (off until configured), docs\n• Server image: copy the manifests one by one so code changes keep the install layer\n• Server image: install from manifests only, so code changes skip the install layer\n• Server image: prefer the shared store, fall back to the network\n• Server image: install over the fetched store without a TTY prompt\n• Server image: do not fail pnpm fetch on ignored build scripts\n• CI: restore-only PR caches, retry GitHub release calls, shared pnpm cache in the server image",
-      "date": "2026-11-26T14:12:19Z",
-      "tintColor": "F4B33D",
-      "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.66-preview.44%2Bbuild.385/iphone/banner.png",
-      "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.66-preview.44%2Bbuild.385/soiree-crew-unsigned.ipa",
       "appID": "app.soireecrew.mobile.preview",
       "notify": false
     }
@@ -3371,6 +3381,13 @@
       "buildVersion": "2",
       "date": "2026-10-27T00:43:05Z",
       "localizedDescription": ""
+    },
+    {
+      "bundleIdentifier": "app.soireecrew.mobile.preview",
+      "version": "0.2.89",
+      "buildVersion": "414",
+      "date": "2026-12-22T22:39:52Z",
+      "localizedDescription": "• Use Apple's own map on iPhone and iPad\n• Draw the bars map in colour at night\n• Open the bars map on the person's position\n• Publish the IPA before the CI screenshots\n• Keep offline data safe and settings in sync on the phone\n• Make server writes atomic and account deletion complete\n• Fix turn order, online drawing and end screens of the games\n• Bump react-native-qrcode-svg (#49)\n• Bump the other-patches group with 4 updates (#47)"
     },
     {
       "bundleIdentifier": "app.soireecrew.mobile.preview",
