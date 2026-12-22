@@ -20,7 +20,7 @@ vi.mock("./api", () => {
 vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: async () => null, setItem: async () => undefined, removeItem: async () => undefined } }));
 vi.mock("./session", () => ({ sessionStillCurrent: () => true, useSession: { getState: () => ({ session: { userId: "me" } }) } }));
 vi.mock("@/onboarding/firstRunMarks", () => ({ markFirstRun: () => undefined }));
-vi.mock("@/reminders/reminders", () => ({ cancelHomeCheck: async () => undefined, notifyRecapReady: async () => undefined, scheduleHomeCheck: async () => undefined }));
+vi.mock("@/reminders/reminders", () => ({ refreshReminders: async () => undefined, cancelHomeCheck: async () => undefined, notifyRecapReady: async () => undefined, scheduleHomeCheck: async () => undefined }));
 
 import { ApiError } from "./api";
 import { acceptInvite, createCrew, createParty, leaveCrew, respondToParty, setPartyStatus, useCrewData, type Crew, type LiveParty, type Party } from "./crewData";

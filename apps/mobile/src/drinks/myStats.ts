@@ -1,6 +1,6 @@
 import { ethanolGrams } from "@crew/bac";
-import { nightKey } from "@crew/units";
 import type { DrinkEntry, WaterEntry } from "@/sync/types";
+import { eveningOf } from "./evening";
 import type { DrinkKind } from "./presets";
 
 export type DrinkFamily = "all" | "beer" | "wine" | "spirits" | "cocktail" | "other";
@@ -51,11 +51,11 @@ export function myStats(
   water: readonly WaterEntry[],
   options: { from: number; to: number; family: DrinkFamily; dayBoundaryHour: number; bucket: "week" | "month" },
 ): MyStats {
-  const offset = (at: number) => -new Date(at).getTimezoneOffset();
+  const evening = eveningOf(drinks, options.dayBoundaryHour);
   const inRange = drinks.filter((d) => d.consumedAt >= options.from && d.consumedAt < options.to);
   const alcoholic = inRange.filter((d) => d.abv > 0);
   const picked = options.family === "all" ? alcoholic : inRange.filter((d) => familyOf(d.kind) === options.family);
-  const nights = new Set(picked.filter((d) => d.abv > 0).map((d) => nightKey(d.consumedAt, offset(d.consumedAt), options.dayBoundaryHour)));
+  const nights = new Set(picked.filter((d) => d.abv > 0).map((d) => evening(d.consumedAt)));
   const waterIn = water.filter((w) => w.at >= options.from && w.at < options.to).length;
   const byFamily = { beer: 0, wine: 0, spirits: 0, cocktail: 0, other: 0 };
   for (const d of alcoholic) byFamily[familyOf(d.kind)] += 1;
@@ -110,14 +110,14 @@ export function nightsByWeek(
   crewNights: ReadonlySet<string> | null,
   weeks = 52,
 ): { crew: number[]; solo: number[] } {
-  const offset = (at: number) => -new Date(at).getTimezoneOffset();
+  const evening = eveningOf(drinks, dayBoundaryHour);
   const from = to - weeks * 7 * 86_400_000;
   const seen = new Set<string>();
   const crew = new Array<number>(weeks).fill(0);
   const solo = new Array<number>(weeks).fill(0);
   for (const d of drinks) {
     if (d.abv <= 0 || d.consumedAt < from || d.consumedAt >= to) continue;
-    const night = nightKey(d.consumedAt, offset(d.consumedAt), dayBoundaryHour);
+    const night = evening(d.consumedAt);
     if (seen.has(night)) continue;
     seen.add(night);
     const week = Math.min(weeks - 1, Math.floor((d.consumedAt - from) / (7 * 86_400_000)));

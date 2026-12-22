@@ -3,7 +3,8 @@ import { useMemo } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { cancelHomeCheck, notifyRecapReady, scheduleHomeCheck } from "@/reminders/reminders";
+import { providePartyNow } from "@/reminders/context";
+import { cancelHomeCheck, notifyRecapReady, refreshReminders, scheduleHomeCheck } from "@/reminders/reminders";
 import { api, ApiError } from "./api";
 import { sessionStillCurrent, useSession } from "./session";
 
@@ -249,6 +250,8 @@ export async function setPartyStatus(
     if (!live) return state;
     return { live: { ...state.live, [partyId]: { ...live, members: live.members.map((m) => (m.userId === me ? { ...m, ...change } : m)) } } };
   });
+  // Home: the reminders of the night stop at once.
+  if (homeSafe !== undefined) void refreshReminders().catch(() => undefined);
   await refreshLiveParty(partyId).catch(() => undefined);
 }
 
@@ -299,12 +302,28 @@ export async function closeParty(partyId: string): Promise<void> {
   await refreshParties().catch(() => undefined);
 }
 
+/** The party this person is at: they said yes, it has started, nobody closed it and its end is not past. */
+export const isLiveForMe = (p: Party, now: number): boolean => p.myResponse === "going" && p.closedAt === null && p.startsAt <= now && p.endsAt >= now;
+
+providePartyNow(() => {
+  const now = Date.now();
+  const { parties, live } = useCrewData.getState();
+  const party =
+    parties.find((p) => isLiveForMe(p, now)) ??
+    parties
+      .filter((p) => p.myResponse === "going" && p.kind === "party" && (p.closedAt ?? p.endsAt) <= now && now - (p.closedAt ?? p.endsAt) < HOME_CHECK_MS)
+      .sort((a, b) => (b.closedAt ?? b.endsAt) - (a.closedAt ?? a.endsAt))[0];
+  if (!party) return null;
+  const me = useSession.getState().session?.userId;
+  return { liveSince: isLiveForMe(party, now) ? party.startsAt : null, homeSafeAt: live[party.id]?.members.find((m) => m.userId === me)?.homeSafeAt ?? null };
+});
+
 /** The party the user is in right now, if any (HUB-01 opens on it). */
 export function useLiveParty(): { party: Party; live: LiveParty | undefined } | null {
   const parties = useCrewData((state) => state.parties);
   const liveMap = useCrewData((state) => state.live);
   const now = Date.now();
-  const party = parties.find((p) => p.myResponse === "going" && p.closedAt === null && p.startsAt <= now && p.endsAt >= now);
+  const party = parties.find((p) => isLiveForMe(p, now));
   const partyLive = party ? liveMap[party.id] : undefined;
   // Same object while nothing changed, so effects that depend on it do not refetch on every render.
   return useMemo(() => (party ? { party, live: partyLive } : null), [party, partyLive]);

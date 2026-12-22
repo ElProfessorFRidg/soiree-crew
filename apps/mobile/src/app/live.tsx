@@ -4,7 +4,7 @@ import { Linking, StyleSheet, View } from "react-native";
 import Animated, { LinearTransition } from "react-native-reanimated";
 import { duration } from "@crew/design-tokens";
 import { breathRatio, countryRules, formatBacValue } from "@crew/units";
-import { bacColor } from "@/drinks/display";
+import { bacColor, glassesText } from "@/drinks/display";
 import { useT } from "@/i18n";
 import { useCrewNames } from "@/crew/names";
 import { formatClock } from "@/i18n/format";
@@ -79,7 +79,7 @@ function MemberRow({ member, me, crewId, closed }: { member: LiveMember; me: boo
           {member.quiet && !member.batteryLow ? <Tag label={i18n.t("live.quiet", { minutes: quietMinutes })} tone="amber" icon="clock" /> : null}
           {!absent ? (
             <Text variant="small">
-              {i18n.plural("party.drinks", member.drinks)}, {i18n.plural("party.waters", member.water)}
+              {glassesText(member.drinks, member.water, i18n)}
               {pace ? `, ${i18n.plural("live.lastHour", pace.lastHour)}` : ""}
             </Text>
           ) : null}

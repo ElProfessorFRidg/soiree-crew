@@ -148,6 +148,19 @@ describe("crew habits (N-14, N-16)", () => {
 });
 
 describe("my habits and filters (N-13, N-16)", () => {
+  it("counts an after-party that runs past the day boundary as one night", async () => {
+    const { users, crewId } = await crew("aubin");
+    const me = users[0]!;
+    const start = Date.UTC(2026, 9, 31, 21, 0); // 22:00 in Paris
+    const party = await night(crewId, start, [me]);
+    // Until 7:30, an hour and a half past the boundary, without a break of four hours.
+    for (const h of [0, 3, 6, 9.5]) await drink(me, h < 6 ? party : null, start + h * HOUR);
+    const mine = (await app.inject({ method: "GET", url: "/v1/me/stats", headers: me.auth })).json() as { habits: { nights: number; usualLeaving: number | null }; crewNights: string[] };
+    expect(mine.habits.nights).toBe(1);
+    expect(mine.habits.usualLeaving).toBe(19 * 60 + 30);
+    expect(mine.crewNights).toEqual(["2026-10-31"]);
+  });
+
   it("gives the usual leaving time and the nights a venue or a person narrows to", async () => {
     const { users, crewId } = await crew("jade", "malik");
     const [jade, malik] = users as [User, User];

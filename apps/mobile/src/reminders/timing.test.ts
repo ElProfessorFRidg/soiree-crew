@@ -32,7 +32,7 @@ describe("the water reminder", () => {
   it("counts as shown only once its time has come", () => {
     const pending = { pendingAt: evening + MIN, shownAt: null };
     expect(settledWater(pending, evening)).toBe(pending);
-    expect(settledWater(pending, evening + MIN)).toEqual({ pendingAt: null, shownAt: evening + MIN });
+    expect(settledWater(pending, evening + MIN)).toEqual({ pendingAt: null, shownAt: evening + MIN, ignored: 1 });
   });
 });
 

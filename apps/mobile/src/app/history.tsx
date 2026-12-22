@@ -23,7 +23,8 @@ import { Screen } from "@/ui/Screen";
 import { Numeral, Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
 import { EmptyState } from "@/ui/EmptyState";
-import { formatVolume, drinkVolumeUnit, nightKey } from "@crew/units";
+import { formatVolume, drinkVolumeUnit } from "@crew/units";
+import { eveningOf } from "@/drinks/evening";
 
 /** O-23: nights listed in the history, most recent first. */
 const MAX_NIGHTS = 30;
@@ -42,7 +43,7 @@ export default function HistoryScreen() {
   const preferences = useAppStore((state) => state.preferences);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const unit = drinkVolumeUnit(preferences.unitSystem);
-  const nightOf = (at: number) => nightKey(at, -new Date(at).getTimezoneOffset(), preferences.dayBoundaryHour);
+  const nightOf = useMemo(() => eveningOf(drinks, preferences.dayBoundaryHour), [drinks, preferences.dayBoundaryHour]);
   const tonight = nightOf(now);
   const [night, setNight] = useState(tonight);
 
@@ -51,8 +52,7 @@ export default function HistoryScreen() {
     const keys = new Set<string>([tonight]);
     for (const drink of drinks) keys.add(nightOf(drink.consumedAt));
     return [...keys].sort((a, b) => (a < b ? 1 : -1)).slice(0, MAX_NIGHTS);
-    // nightOf only depends on the day boundary.
-  }, [drinks, tonight, preferences.dayBoundaryHour]);
+  }, [drinks, tonight, nightOf]);
 
   const { groups, tonightWater } = useMemo(() => {
     const byKey = new Map<string, DrinkEntry[]>();
@@ -67,7 +67,7 @@ export default function HistoryScreen() {
     }));
     list.sort((a, b) => (b.drinks.at(-1)?.consumedAt ?? 0) - (a.drinks.at(-1)?.consumedAt ?? 0));
     return { groups: list, tonightWater: water.filter((w) => nightOf(w.at) === night) };
-  }, [drinks, water, night, preferences.dayBoundaryHour]);
+  }, [drinks, water, night, nightOf]);
 
   const nightLabel = (key: string) => {
     if (key === tonight) return i18n.t("history.tonight");

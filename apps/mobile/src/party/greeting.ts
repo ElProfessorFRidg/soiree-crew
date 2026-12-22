@@ -16,10 +16,14 @@ export interface GreetingSituation {
   bac: number;
   trend: BacTrend;
   drinksTonight: number;
-  partyLive: boolean;
+  /** How long ago the party going on started, or null outside a party. */
+  partyStartedMs: number | null;
   designatedDriver: boolean;
   homeSafe: boolean;
 }
+
+/** The first-round lines are about people still arriving: past this, someone with no glass logged just does not log. */
+const FIRST_ROUND_MS = 2 * 3_600_000;
 
 /**
  * JOY-02: the Party screen header line follows the night, not only the clock. The situation wins
@@ -27,8 +31,8 @@ export interface GreetingSituation {
  */
 export function greetingKey(s: GreetingSituation): GreetingKey {
   if (s.homeSafe) return "greeting.home";
-  if (s.partyLive && s.designatedDriver) return "greeting.driver";
-  if (s.partyLive && s.drinksTonight === 0) return "greeting.firstRound";
+  if (s.partyStartedMs !== null && s.designatedDriver) return "greeting.driver";
+  if (s.partyStartedMs !== null && s.partyStartedMs < FIRST_ROUND_MS && s.drinksTonight === 0) return "greeting.firstRound";
   if (s.trend === "rising" && s.bac >= 0.5) return "greeting.climbing";
   // "Still standing?" belongs to whoever is still out at 5 am, not to an early riser.
   if (s.hour < 5 || (s.hour < 7 && s.drinksTonight > 0)) return "greeting.lateNight";

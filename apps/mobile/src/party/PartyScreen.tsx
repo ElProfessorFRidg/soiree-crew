@@ -8,7 +8,8 @@ import { duration, palette, size, space } from "@crew/design-tokens";
 import type { BacUnit } from "@crew/units";
 import { lastDrink, logDrink, logWater } from "@/drinks/actions";
 import { offerUndo, offerWaterUndo } from "@/drinks/undoToast";
-import { againLabel, alternateUnit, bacText, drinkShortLabel, unitCycle } from "@/drinks/display";
+import { againLabel, alternateUnit, bacText, drinkShortLabel, glassesText, unitCycle } from "@/drinks/display";
+import { lastEveningOf, tonightOf } from "@/drinks/evening";
 import { defaultPreset, presetFromEntry } from "@/drinks/presets";
 import { withHousePint } from "@/drinks/catalogue";
 import { useHousePintHere } from "@/drinks/housePint";
@@ -69,7 +70,7 @@ function Greeting({ i18n, live, now, drinksTonight }: { i18n: Translator; live: 
     bac: live.estimate.bac,
     trend: live.estimate.trend,
     drinksTonight,
-    partyLive: current !== null && current.party.startsAt <= now,
+    partyStartedMs: current && current.party.startsAt <= now ? now - current.party.startsAt : null,
     designatedDriver: mine?.designatedDriver ?? false,
     homeSafe: mine?.homeSafeAt != null,
   });
@@ -82,21 +83,13 @@ function EveningFood({ i18n, now }: { i18n: Translator; now: number }) {
   return <FoodPicker value={food} title={i18n.t("party.foodTonight")} onChange={(level) => setEveningFood(level)} />;
 }
 
-/** Drinks and water of the current night (QOL-02: a night lasts until the day boundary). */
+/** Drinks and water of this evening alone (QOL-02), the party's when there is one. */
 function useTonight(now: number) {
   const drinks = useAppStore((state) => state.drinks);
   const water = useAppStore((state) => state.water);
   const boundary = useAppStore((state) => state.preferences.dayBoundaryHour);
-  return useMemo(() => {
-    const start = new Date(now);
-    if (start.getHours() < boundary) start.setDate(start.getDate() - 1);
-    start.setHours(boundary, 0, 0, 0);
-    const from = start.getTime();
-    return {
-      drinks: drinks.filter((d) => d.consumedAt >= from),
-      water: water.filter((w) => w.at >= from),
-    };
-  }, [drinks, water, boundary, now]);
+  const partyStartsAt = useLiveParty()?.party.startsAt ?? null;
+  return useMemo(() => tonightOf({ drinks, water }, now, boundary, partyStartsAt), [drinks, water, boundary, now, partyStartsAt]);
 }
 
 /** ADP-08: says why the app looks calmer. */
@@ -125,7 +118,11 @@ const NUDGE_EVERY_MS = 90 * 60_000;
 function LoggingNudge({ i18n, tonight, now, onAgain, onWater, againLabel }: { i18n: Translator; tonight: ReturnType<typeof useTonight>; now: number; onAgain: () => void; onWater: () => void; againLabel: string }) {
   const live = useLiveParty();
   const dismissedAt = useAppStore((state) => state.nudgeDismissedAt);
+  const me = useSession((state) => state.session?.userId);
   if (!live || live.party.startsAt > now) return null;
+  // Already home, or driving tonight: nobody offers them the same again.
+  const mine = live.live?.members.find((m) => m.userId === me);
+  if (mine?.homeSafeAt || mine?.designatedDriver) return null;
   const last = Math.max(live.party.startsAt, ...tonight.drinks.map((d) => d.consumedAt), ...tonight.water.map((w) => w.at));
   if (now - last < NUDGE_AFTER_MS || (dismissedAt !== null && now - dismissedAt < NUDGE_EVERY_MS)) return null;
   const dismiss = () => useAppStore.setState({ nudgeDismissedAt: Date.now() });
@@ -481,13 +478,21 @@ function DrivingPanels(props: LevelProps) {
   );
 }
 
-function StatusRow({ i18n, tonight, pendingDrink }: LevelProps) {
+function StatusRow({ i18n, tonight, pendingDrink, live }: LevelProps) {
+  const stored = useAppStore((state) => state.drinks);
+  const water = useAppStore((state) => state.water);
+  const boundary = useAppStore((state) => state.preferences.dayBoundaryHour);
+  // The day after, the level still above zero comes from last night: "0 drinks" next to it would look like a mistake.
+  const before = useMemo(
+    () => (tonight.drinks.length === 0 && live.estimate.bac > 0 ? lastEveningOf({ drinks: stored, water }, boundary) : null),
+    [tonight.drinks.length, live.estimate.bac > 0, stored, water, boundary],
+  );
   const anySaved = tonight.drinks.length + tonight.water.length > 0;
   const queued = tonight.drinks.some((d) => d.sync === "queued");
   return (
     <View style={styles.statusRow}>
       <Text variant="small">
-        {i18n.plural("party.drinks", tonight.drinks.length)}, {i18n.plural("party.waters", tonight.water.length)}
+        {before ? i18n.t("party.lastNight", { glasses: glassesText(before.drinks.length, before.water.length, i18n) }) : glassesText(tonight.drinks.length, tonight.water.length, i18n)}
       </Text>
       {pendingDrink ? (
         <Tag label={queued ? i18n.t("common.waitingNetwork") : i18n.t("common.sending")} icon="clock" />

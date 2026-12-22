@@ -68,6 +68,12 @@ export function drinkWithArticle(drink: Labelled, i18n: Translator): string {
   return drink.kind === "custom" ? drinkLabel(drink, i18n) : i18n.t(`drinks.article.${drink.kind}`);
 }
 
+/** "6 verres, 2 verres d'eau". A zero is left out of the water: most people drink some and never log it. */
+export function glassesText(drinks: number, water: number, i18n: Translator): string {
+  const glasses = i18n.plural("party.drinks", drinks);
+  return water > 0 ? `${glasses}, ${i18n.plural("party.waters", water)}` : glasses;
+}
+
 /** "8 %", "8,5 %", "37,5 %": tenths only when the label has them. */
 export function strengthText(abv: number, i18n: Translator): string {
   const tenths = Math.round(abv * 1000);

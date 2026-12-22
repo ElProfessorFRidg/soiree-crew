@@ -41,6 +41,7 @@ import {
   MUTE_ACTION,
   muteUntilMorning,
   refreshReminders,
+  shownAt,
 } from "@/reminders/reminders";
 import { flushUploads } from "@/photos/uploads";
 import { DRIVE_URL, PASSENGER_ACTION, silenceAsPassenger } from "@/location/driving";
@@ -73,6 +74,8 @@ if (__DEV__)
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 const hideSplash = () => void SplashScreen.hideAsync().catch(() => undefined);
 // This watchdog does not depend on fonts, hydration, the Keychain or the animation callback.
+/** A tap on a notification handed over later than this keeps the time of the notification. */
+const LATE_TAP_MS = 2 * 3_600_000;
 const splashWatchdog = setTimeout(hideSplash, LAUNCH_STEP_MS * 3);
 
 const fonts = {
@@ -246,7 +249,9 @@ export default function RootLayout() {
         () => undefined,
       );
       if (response.actionIdentifier === LOG_WATER_ACTION) {
-        logWater();
+        // The phone may only hand the tap over hours later, when the app opens again: the glass keeps its evening.
+        const askedAt = shownAt(response.notification.date);
+        logWater(Date.now() - askedAt > LATE_TAP_MS ? askedAt : undefined);
         return;
       }
       if (response.actionIdentifier === MUTE_ACTION) {
