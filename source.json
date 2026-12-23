@@ -2733,6 +2733,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51288288988.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• Write more lines for coming back, going out and quiet mornings",
+      "date": "2026-12-23T08:49:09Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51286941842.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Put water first in the morning, even after a quiet night",
@@ -2902,18 +2911,17 @@
       "appID": "app.soireecrew.mobile.preview",
       "tintColor": "F4B33D",
       "notify": false
-    },
-    {
-      "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51246757685.1",
-      "title": "Soirée Crew Preview 0.2.89 · OTA",
-      "caption": "• Send an update instead of a new app when only design review files were added\n• Show an invitation nobody answered as open, not as a yes\n• Write down why the crew is optional\n• Start a party without a crew: people come in by scanning a code\n• Picture the screens a change touches first, in the situations people really meet\n• Show tonight's invitation on the first screen\n• Say where a party is: a bar, home, a friend's place or outside, recognised by the phone\n• Say who an SOS reaches, and never say it left when nobody was told",
-      "date": "2026-12-23T04:34:59Z",
-      "appID": "app.soireecrew.mobile.preview",
-      "tintColor": "F4B33D",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-iphone-51288288988.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T08:49:09Z",
+      "notes": "• Write more lines for coming back, going out and quiet mornings"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-iphone-51286941842.1",
       "channel": "preview",
