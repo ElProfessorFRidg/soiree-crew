@@ -5839,6 +5839,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51285201039.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• Keep every label on small phones, in every language",
+      "date": "2026-12-23T08:28:11Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51282038454.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Open the curve again, and catch the mistake that closed it",
@@ -6008,18 +6017,17 @@
       "appID": "app.soireecrew.mobile.preview",
       "tintColor": "F4B33D",
       "notify": false
-    },
-    {
-      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51242268829.1",
-      "title": "Soirée Crew Preview 0.2.89 · OTA",
-      "caption": "• Give the live night, the morning after and the figures their real state\n• Trust company and presence before raising a silence alert",
-      "date": "2026-12-23T04:03:39Z",
-      "appID": "app.soireecrew.mobile.preview",
-      "tintColor": "F4B33D",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-ipad-51285201039.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T08:28:11Z",
+      "notes": "• Keep every label on small phones, in every language"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-ipad-51282038454.1",
       "channel": "preview",
