@@ -130,6 +130,22 @@ export function dareOf(own: readonly string[], deck: readonly string[], crewId: 
   return { dare: pool[(start + turn) % pool.length], ours };
 }
 
+/** The night is over at this hour for whoever logged nothing; before it, someone may still be out. */
+const MORNING_STARTS_HOUR = 5;
+const NOON = 12;
+/** Until this hour, a level left from last night is this morning's business. */
+const AFTER_A_NIGHT_ENDS_HOUR = 15;
+
+/**
+ * A morning at home: water is the first button and nobody is asked about dinner. It ends at noon,
+ * or in the afternoon while last night still shows in the figure; a first drink or a party ends it at once.
+ */
+export function isMorning({ hour, bac, drinksTonight, atParty }: { hour: number; bac: number; drinksTonight: number; atParty: boolean }): boolean {
+  if (drinksTonight > 0 || atParty) return false;
+  if (bac > 0) return hour < AFTER_A_NIGHT_ENDS_HOUR;
+  return hour >= MORNING_STARTS_HOUR && hour < NOON;
+}
+
 export const liveRoute = (partyId: string) => ({ pathname: "/live" as const, params: { id: partyId } });
 
 /** A night leads to what it is now: the live screen while it goes on, its recap once over. */

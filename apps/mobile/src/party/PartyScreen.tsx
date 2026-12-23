@@ -56,7 +56,7 @@ import { FoodPicker } from "@/drinks/FoodPicker";
 import { setEveningFood, useEveningFood } from "@/drinks/food";
 import { feastOf, greetingKey } from "./greeting";
 import { nudgeDue } from "./nudge";
-import { eveningStart } from "./rules";
+import { eveningStart, isMorning } from "./rules";
 import { NightAlerts } from "./NightAlerts";
 import { PartyBoard } from "./PartyBoard";
 import { DetectedSettingsCard, FirstNightPreview, FirstRunChecklist, NoEstimateCard } from "@/onboarding/FirstRun";
@@ -128,9 +128,6 @@ function LivingBackground({ mine, level }: { mine: number; level: number }) {
   const others = live?.live?.members.filter((m) => m.userId !== me).reduce((sum, m) => sum + m.drinks, 0) ?? 0;
   return <BubbleField drinks={mine + others} mood={(live?.party.mood as PartyMood | undefined) ?? "party"} level={level} />;
 }
-
-/** Until this hour, a level left from last night is this morning's business. */
-const MORNING_ENDS_HOUR = 15;
 
 /**
  * QOL-32: during a live party, after a long while with nothing logged, a quiet line offering the
@@ -229,8 +226,7 @@ export function PartyScreen() {
     return { preset, label, shown, key: drinkKey({ presetId: preset.id, kind: preset.kind, volumeMl: preset.volumeMl, abv: preset.abv, name: preset.name }) };
   })();
 
-  // The morning after: what is left comes from last night. Water first, and nobody asks how to get home.
-  const morning = tonight.drinks.length === 0 && live.estimate.bac > 0 && !party && new Date(now).getHours() < MORNING_ENDS_HOUR;
+  const morning = isMorning({ hour: new Date(now).getHours(), bac: live.estimate.bac, drinksTonight: tonight.drinks.length, atParty: party !== null });
 
   const onAgain = () => {
     const drink = logDrink(again.preset, Date.now());
@@ -364,7 +360,7 @@ interface LevelProps {
   unit: BacUnit;
   flipUnit: () => void;
   tonight: ReturnType<typeof useTonight>;
-  /** Last night is still in the figure and this evening has not begun. */
+  /** This evening has not begun: water first (isMorning). */
   morning: boolean;
   againLabel: string;
   /** What the Encore button shows: the drink's name alone when it has one. */
@@ -670,7 +666,7 @@ function LevelZero(props: LevelProps) {
       </View>
       {props.morning ? null : <MyDrinksRow now={now} exclude={props.againKey} big={false} />}
       <StatusRow {...props} />
-      <EveningFood i18n={i18n} now={now} />
+      {props.morning ? null : <EveningFood i18n={i18n} now={now} />}
       </View>
       <View style={[styles.dashboardColumn, layout.split ? styles.flex : undefined]}>
       <FirstNightPreview />
@@ -704,7 +700,9 @@ function LevelOne(props: LevelProps) {
           <Greeting i18n={i18n} live={props.live} now={props.now} tonight={props.tonight} />
           <Text variant="h3">{i18n.t(props.morning ? "party.thisMorning" : "party.tonight")}</Text>
         </View>
-        <Tag label={i18n.t("party.level", { level: 1 })} tone="amber" />
+        <View>
+          <Tag label={i18n.t("party.level", { level: 1 })} tone="amber" />
+        </View>
         <NotificationBell />
       </View>
       <BacHero {...props} size={140} />
@@ -748,7 +746,7 @@ function LevelOne(props: LevelProps) {
         trailing={<Icon name="chev" size={22} color={theme.textMuted} />}
         onPress={() => router.push("/history")}
       />
-      <Row title={i18n.t("cheers.title")} trailing={<Icon name="chev" size={22} color={theme.textMuted} />} onPress={() => router.push("/cheers")} />
+      {props.morning ? null : <Row title={i18n.t("cheers.title")} trailing={<Icon name="chev" size={22} color={theme.textMuted} />} onPress={() => router.push("/cheers")} />}
       <Button label={i18n.t("party.sos")} icon="alert" variant="danger" height={60} fontSize={18} onPress={() => router.push("/sos")} />
       <LevelPicker {...props} />
     </>
@@ -766,7 +764,9 @@ function LevelTwo(props: LevelProps) {
         </Numeral>
         <Text variant="h3">{i18n.t(`units.${unit}`)}</Text>
         <View style={styles.flex} />
-        <Tag label={i18n.t("party.level", { level: 2 })} tone="amber" />
+        <View>
+          <Tag label={i18n.t("party.level", { level: 2 })} tone="amber" />
+        </View>
         <NotificationBell />
       </View>
       <EstimateNotice i18n={i18n} />

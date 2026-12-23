@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { currentParty, dareOf, endedParty, eveningStart, homeActionParty, homeCheckPlan, homeCheckView, homeStill, liveRoute, paceTrend, planActions, silenceMs, wasThere, type PartyTimes } from "./rules";
+import { currentParty, dareOf, endedParty, eveningStart, homeActionParty, homeCheckPlan, homeCheckView, homeStill, isMorning, liveRoute, paceTrend, planActions, silenceMs, wasThere, type PartyTimes } from "./rules";
 
 const HOUR = 3_600_000;
 const at = (hour: number, minute = 0, day = 19) => new Date(2026, 11, day, hour, minute).getTime();
@@ -157,6 +157,21 @@ describe("where the evening starts", () => {
     expect(eveningStart(night("a"))).toBe(at(21));
     expect(eveningStart(night("a", { kind: "trip" }))).toBeNull();
     expect(eveningStart(null)).toBeNull();
+  });
+});
+
+describe("a morning at home", () => {
+  const calm = { hour: 10, bac: 0, drinksTonight: 0, atParty: false };
+  it("puts water first until noon, longer when last night still shows", () => {
+    expect(isMorning(calm)).toBe(true);
+    expect(isMorning({ ...calm, hour: 12 })).toBe(false);
+    expect(isMorning({ ...calm, hour: 14, bac: 0.2 })).toBe(true);
+    expect(isMorning({ ...calm, hour: 16, bac: 0.2 })).toBe(false);
+  });
+  it("is not said to someone still out, at a party or on their first drink", () => {
+    expect(isMorning({ ...calm, hour: 3 })).toBe(false);
+    expect(isMorning({ ...calm, atParty: true })).toBe(false);
+    expect(isMorning({ ...calm, drinksTonight: 1 })).toBe(false);
   });
 });
 
