@@ -19,6 +19,9 @@ Not set yet: the private build runs on a server the crew hosts itself. Before an
 | SOS alerts | Crew safety | `sos_alerts`, location sealed | Account deletion |
 | Pools, expenses, repayments, IBAN | Splitting costs | `expenses`, `repayments`, `payment_details` (sealed) | Account deletion (expenses paid by others stay for them, without the name of whoever added them) |
 | Session tokens | Staying signed in | `sessions`, SHA-256 hashes only | Sign-out or account deletion |
+| Tokens signed out from another phone | Telling that phone it was signed out, so it erases what it holds | `revoked_sessions`, SHA-256 hash and date, no owner | 90 days |
+| Date the health consent was last withdrawn | Keeping an older phone from sending the erased data again | `users.health_withdrawn_at` | Account deletion |
+| Muted conversations | Not notifying someone who asked for silence | `chat` membership, on or off | Leaving the conversation or account deletion |
 | Chat messages, photos, voice notes | Crew, party and friend chats (MSG-01) | `chat_messages`, `chat_blobs`: ciphertext only, the server cannot open it (ADR 0005) | The conversation's disappearing timer, else 30 days for messages and files, 90 days for group changes |
 | Chat devices and keys | Adding each phone to its groups | `chat_devices` (public signature key), `chat_key_packages` (public, single use) | Public keys kept for checking old groups; packages until used |
 | Chat membership metadata | Routing ciphertext | `conversations`, `conversation_devices`: who is in which chat, timer, order of messages | Leaving the crew, party or friendship; account deletion |
