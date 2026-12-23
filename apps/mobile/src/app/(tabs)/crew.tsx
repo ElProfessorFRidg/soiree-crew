@@ -335,7 +335,7 @@ export default function CrewScreen() {
       ) : null}
       {view === "mine" && showAdd && crews.length !== 1 ? addPanel : null}
 
-      {view === "mine" && selected && !(adding && crews.length > 1) ? <CrewPage key={`page-${selected.id}`} crew={selected} upcoming={going.filter(ofSelected)} declined={declined.filter(ofSelected)} /> : null}
+      {view === "mine" && selected && !(adding && crews.length > 1) ? <CrewPage key={`page-${selected.id}`} crew={selected} upcoming={going.filter(ofSelected)} declined={declined.filter(ofSelected)} invited={invitations.some(ofSelected)} /> : null}
 
       {/* One crew: no switcher, the way to a second one sits under the crew, and opens right there. */}
       {view === "mine" && crews.length === 1 ? (

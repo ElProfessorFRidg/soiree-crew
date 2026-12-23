@@ -132,17 +132,18 @@ export function Segmented<T extends string | number>({
   const theme = useTheme();
   const reduceMotion = useReducedMotion();
   const [width, setWidth] = useState(0);
-  // An invitation nobody answered yet has no pill: on the first item it read as a yes.
-  const chosen = items.findIndex((item) => item.value === value);
-  const answered = useRef(chosen >= 0);
-  const index = Math.max(0, chosen);
+  const index = items.findIndex((item) => item.value === value);
+  // Nothing chosen yet lights nothing: the first item is not an answer. The pill then appears where it is put.
+  const chosen = index >= 0;
+  const wasChosen = useRef(chosen);
   // The light pill slides to the chosen item instead of jumping (DESIGN.md §5, toggle).
   const pillWidth = items.length ? (width - SEG_PAD * 2 - SEG_GAP * (items.length - 1)) / items.length : 0;
   const x = useSharedValue(0);
   useEffect(() => {
-    const target = index * (pillWidth + SEG_GAP);
-    x.value = reduceMotion || pillWidth <= 0 || !answered.current ? target : withTiming(target, { duration: duration.toggle, easing: easings.toggle });
-    answered.current = chosen >= 0;
+    const target = Math.max(0, index) * (pillWidth + SEG_GAP);
+    const slides = wasChosen.current && chosen;
+    wasChosen.current = chosen;
+    x.value = reduceMotion || pillWidth <= 0 || !slides ? target : withTiming(target, { duration: duration.toggle, easing: easings.toggle });
   }, [index, chosen, pillWidth, reduceMotion, x]);
   const pill = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
   return (
@@ -152,7 +153,7 @@ export function Segmented<T extends string | number>({
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
       style={[styles.seg, { backgroundColor: theme.surface2 }]}
     >
-      {pillWidth > 0 && chosen >= 0 ? (
+      {pillWidth > 0 && chosen ? (
         <Animated.View
           pointerEvents="none"
           style={[styles.segPill, { width: pillWidth, top: SEG_PAD, bottom: SEG_PAD, left: SEG_PAD, backgroundColor: theme.text }, pill]}
@@ -173,7 +174,7 @@ export function Segmented<T extends string | number>({
             }}
             // The 38 px token is under the 44 px touch rule: the hit area covers the gap.
             hitSlop={{ top: 3, bottom: 3 }}
-            style={[styles.segItem, { minHeight: height, backgroundColor: on && pillWidth <= 0 ? theme.text : "transparent" }]}
+            style={[styles.segItem, { minHeight: height, backgroundColor: on && pillWidth <= 0 ? theme.text : chosen ? "transparent" : theme.surfaceRaised }]}
           >
             {/* One line in every segment: a label that wrapped made its pill taller than its neighbours. */}
             <Text

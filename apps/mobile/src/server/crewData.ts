@@ -95,6 +95,8 @@ export interface Party {
   withoutCrew?: boolean;
   /** My first sign of being there, null for none yet. Missing on servers that also cannot move, cancel or reopen a party. */
   myArrivedAt?: number | null;
+  /** Who said yes, and who of them is there now. */
+  going?: { id: string; name: string; there: boolean }[];
 }
 
 export interface LiveMember {

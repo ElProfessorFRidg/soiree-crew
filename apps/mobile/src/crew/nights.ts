@@ -27,6 +27,12 @@ export function splitParties(parties: readonly Party[], now: number): { invitati
   };
 }
 
+/** The party of this evening I have not answered: the one under way first, else the next to start. */
+export function inviteTonight(parties: readonly Party[], now: number): Party | null {
+  const night = (at: number) => new Date(at - NIGHT_ENDS_HOUR * HOUR_MS).toDateString();
+  return splitParties(parties, now).invitations.find((p) => p.myResponse === "invited" && (p.startsAt <= now || night(p.startsAt) === night(now))) ?? null;
+}
+
 function daysBetween(night: string, at: number): number {
   const [y, m, d] = night.split("-").map(Number) as [number, number, number];
   const evening = new Date(at - NIGHT_ENDS_HOUR * HOUR_MS);

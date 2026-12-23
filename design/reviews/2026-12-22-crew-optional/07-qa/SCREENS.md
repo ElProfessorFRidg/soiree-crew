@@ -31,7 +31,7 @@ The score is one agent's opinion, not that of users. It was given before the las
 | Three amber buttons in the Crew tab | One at most |
 | Alone at a party on a small phone, the code was under the tab bar | It comes before my drinks |
 
-Found on the CI captures afterwards, and older than this change: an invitation nobody had answered showed "J'y vais" as already chosen, in pale text on a pale pill. Nothing is chosen now until a tap.
+Found on the CI captures afterwards, and older than this change: an invitation nobody had answered showed "J'y vais" as already chosen, in pale text on a pale pill. It asks with two buttons now, and shows who is going or already there (from the base branch).
 
 ## Known and left
 

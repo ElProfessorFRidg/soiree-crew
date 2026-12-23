@@ -28,7 +28,7 @@ function BeforeParty({ height = 52 }: { height?: number }) {
   const offer = useInvitations((state) => state.crewOffers?.[0]);
   // A link opened before there was an account: joining is what they came for.
   const waiting = usePendingInvite((state) => state.invite) !== null;
-  if (invited) return <InvitationCard party={invited.party} crewName={invited.crewName} />;
+  if (invited) return <InvitationCard party={invited.party} crewName={invited.crewName} secondary />;
   return (
     <>
       {offer ? <CrewOfferRow offer={offer} /> : null}

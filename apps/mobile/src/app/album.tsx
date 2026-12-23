@@ -79,8 +79,8 @@ export default function AlbumScreen() {
     <Screen back title={i18n.t("album.title")} withToasts>
       <Text variant="small">{i18n.t("album.private")}</Text>
       <View style={styles.actions}>
-        <Button label={i18n.t("album.take")} icon="camera" height={52} style={styles.flex} onPress={() => add("camera")} />
-        <Button label={i18n.t("album.pick")} icon="image" variant="secondary" height={52} style={styles.flex} onPress={() => add("library")} />
+        <Button label={i18n.t("album.take")} icon="camera" height={56} style={styles.flex} onPress={() => add("camera")} />
+        <Button label={i18n.t("album.pick")} icon="image" variant="secondary" height={56} style={styles.flex} onPress={() => add("library")} />
       </View>
       {photos.length >= 2 ? (
         <Button label={i18n.t("strip.open")} icon="x:film" variant="outline" height={48} onPress={() => router.push({ pathname: "/photo-strip", params: { partyId } })} />

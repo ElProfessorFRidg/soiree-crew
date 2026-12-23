@@ -2,6 +2,7 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { partyWhen } from "@/crew/CrewPage";
 import { moodIcon } from "@/crew/moods";
+import { inviteTonight } from "@/crew/nights";
 import { useT } from "@/i18n";
 import { haptic } from "@/motion/haptics";
 import { useCrewData, type Party } from "@/server/crewData";
@@ -16,9 +17,10 @@ import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
 import { PartyAnswer } from "./PartyAnswer";
 import { placeText } from "./PartyPlace";
+import { WhoIsGoing } from "./WhoIsGoing";
 
 /** O-36: a party someone asked me to, with the answer in one tap. */
-export function InvitationCard({ party, crewName }: { party: Party; crewName: string }) {
+export function InvitationCard({ party, crewName, secondary }: { party: Party; crewName: string; secondary?: boolean }) {
   const me = useSession((state) => state.session?.userId);
   const i18n = useT();
   const theme = useTheme();
@@ -39,7 +41,8 @@ export function InvitationCard({ party, crewName }: { party: Party; crewName: st
         {party.guest ? i18n.t("crew.guestInvite", { name: party.guest.invitedBy ?? "?" }) : crewName}, {partyWhen(party, i18n, hourCycle)}
         {party.place ? `, ${placeText(party.place, me, i18n)}` : null}
       </Text>
-      <PartyAnswer party={party} title={party.name || i18n.t(`newParty.moods.${party.mood}`)} />
+      <WhoIsGoing party={party} />
+      <PartyAnswer party={party} title={party.name || i18n.t(`newParty.moods.${party.mood}`)} secondary={secondary} />
       {mayBring ? (
         <>
           <Text variant="small">{i18n.t("crew.bringCrewHint")}</Text>
@@ -69,15 +72,11 @@ export function InvitationCard({ party, crewName }: { party: Party; crewName: st
   );
 }
 
-/** An invitation further away than this waits on the Crew tab. */
-const TONIGHT_MS = 12 * 3_600_000;
-
 /** The invitation for tonight, on the first screen: nobody has to know it waits on another tab. */
 export function useTonightInvitation(): { party: Party; crewName: string } | null {
   const parties = useCrewData((state) => state.parties);
   const crews = useCrewData((state) => state.crews);
-  const now = Date.now();
-  const party = parties.find((p) => p.myResponse === "invited" && p.closedAt === null && p.endsAt > now && p.startsAt - now < TONIGHT_MS);
+  const party = inviteTonight(parties, Date.now());
   if (!party) return null;
   return { party, crewName: crews.find((c) => c.id === party.crewId)?.name ?? "" };
 }

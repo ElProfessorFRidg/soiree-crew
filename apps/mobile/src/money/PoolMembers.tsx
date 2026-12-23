@@ -40,9 +40,7 @@ export function PoolMembers({ detail, nameOf, onAdded }: { detail: PoolDetail; n
   return (
     <View style={styles.block}>
       <Text variant="small">
-        {i18n.plural("money.members", detail.members.length)}
-        {": "}
-        {detail.members.map((m) => nameOf(m.userId, m.name)).join(", ")}
+        {new Intl.ListFormat(i18n.locale, { type: "conjunction" }).format(detail.members.map((m) => nameOf(m.userId, m.name)))}
       </Text>
       {outside.length && !open ? <Button label={i18n.t("money.addMembers")} icon="plus" variant="outline" height={40} onPress={() => setOpen(true)} /> : null}
       {open ? (

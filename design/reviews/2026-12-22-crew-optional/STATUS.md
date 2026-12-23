@@ -2,7 +2,7 @@
 
 - **Subject**: the crew becomes something you add, not the way in.
 - **Mode**: standard. The owner said to go on after the prototype (22 December, "continue").
-- **Baseline**: `main` at c447729; work branch on top of PR #60, first at f14ac94, then merged with 3dd9920, 96a9601 and aa19a76.
+- **Baseline**: `main` at c447729; work branch on top of PR #60, first at f14ac94, then merged with 3dd9920, 96a9601, aa19a76 and ef84270.
 - **Deployed**: nothing. The server in production does not have migrations 057 to 061.
 
 | Gate | State | Proof |
@@ -36,7 +36,7 @@ Left as they are, on purpose:
 
 ## Tests on the merged code
 
-Server 492, app and packages 943, both typechecks and the slop lint pass. The scenarios of `07-qa/SCREENS.md` were replayed on the web build after the last merge.
+Server 493, app and packages 946, both typechecks and the slop lint pass. The scenarios of `07-qa/SCREENS.md` were replayed on the web build after the last merge.
 
 ## Not tested
 

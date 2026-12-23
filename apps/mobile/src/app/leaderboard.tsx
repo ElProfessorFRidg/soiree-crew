@@ -29,7 +29,7 @@ import {
   type LeaderboardPeriod,
   type LeaderboardRow,
 } from "@/server/venueData";
-import { formatClock, formatDate } from "@/i18n/format";
+import { formatClock, formatDate, seasonName } from "@/i18n/format";
 import { isEmptyBoard, shownRank } from "@/stats/board";
 import { useAppStore } from "@/state/store";
 import { useTheme } from "@/theme";
@@ -63,7 +63,6 @@ function Honours({ crewId, metric }: { crewId: string; metric: LeaderboardMetric
   const months = history.months.filter((m) => m.champions.length);
   const weeks = history.weeks.filter((w) => w.champions.length);
   if (!months.length && !weeks.length) return null;
-  const monthName = (season: string) => new Intl.DateTimeFormat(i18n.locale, { month: "long", year: "numeric" }).format(new Date(`${season}-15T12:00:00`));
   const weekOf = (from: number) => formatDate(from, i18n, { day: "numeric", month: "short" });
   return (
     <Panel>
@@ -77,7 +76,7 @@ function Honours({ crewId, metric }: { crewId: string; metric: LeaderboardMetric
           </Text>
         ))}
       {months.map((m) => (
-        <Row key={m.season} title={monthName(m.season)} subtitle={won(m.champions)} leading={<Icon name="crown" color={theme.amberText} />} />
+        <Row key={m.season} title={seasonName(m.season, i18n)} subtitle={won(m.champions)} leading={<Icon name="crown" color={theme.amberText} />} />
       ))}
       {weeks.map((w, index) => (
         <Row key={w.from} title={i18n.t("ranking.weekOf", { date: weekOf(w.from) })} subtitle={won(w.champions)} last={index === weeks.length - 1} />

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Party } from "@/server/crewData";
-import { birthdayParty, splitParties, whoIsOutText } from "./nights";
+import { birthdayParty, inviteTonight, splitParties, whoIsOutText } from "./nights";
 
 const HOUR = 3_600_000;
 const now = new Date(2026, 11, 22, 18, 0).getTime();
@@ -39,6 +39,18 @@ describe("the parties of the Crew tab", () => {
       now,
     );
     expect([ids(split.invitations), ids(split.going), ids(split.declined)]).toEqual([[], ["soon", "late"], []]);
+  });
+});
+
+describe("tonight's unanswered invitation", () => {
+  const asked = (id: string, startsAt: number) => party(id, { myResponse: "invited", startsAt, endsAt: startsAt + 6 * HOUR });
+  it("is the one under way, then tonight's, never tomorrow's", () => {
+    expect(inviteTonight([asked("tomorrow", now + 27 * HOUR)], now)).toBeNull();
+    expect(inviteTonight([asked("tomorrow", now + 27 * HOUR), asked("tonight", now + 3 * HOUR)], now)?.id).toBe("tonight");
+    expect(inviteTonight([asked("tonight", now + 3 * HOUR), asked("live", now - HOUR)], now)?.id).toBe("live");
+  });
+  it("goes once I answered", () => {
+    expect(inviteTonight([party("yes", { startsAt: now - HOUR })], now)).toBeNull();
   });
 });
 

@@ -92,7 +92,7 @@ export default function GoingHomeScreen() {
       {live ? (
         <>
           <Panel>
-            <Text variant="h3">{i18n.t("goingHome.allHome")}</Text>
+            <Text variant="h3">{i18n.t(home === present.length && home > 1 ? "goingHome.allHomeDone" : "goingHome.allHome")}</Text>
             <Text>{i18n.t("goingHome.homeCount", { home, total: present.length })}</Text>
             <View style={styles.row}>
               {present.map((m) => (
@@ -153,14 +153,17 @@ export default function GoingHomeScreen() {
           {alone.map((m) => (
             <View key={m.userId} style={[styles.alone, { borderBottomColor: theme.line }]}>
               <Avatar personId={m.userId} name={crewName(m.userId, m.displayName)} size={34} />
-              <Text style={styles.flex}>{i18n.t("goingHome.alone", { name: crewName(m.userId, m.displayName) })}</Text>
+              <View style={styles.flex}>
+                <Text variant="h3">{crewName(m.userId, m.displayName)}</Text>
+                <Text variant="small">{i18n.t("goingHome.alone")}</Text>
+              </View>
               {m.homeOfferFrom === me ? (
                 <Tag label={i18n.t("goingHome.offered")} tone="ok" />
               ) : (
                 <Button
                   label={i18n.t("goingHome.offer")}
                   variant="outline"
-                  height={36}
+                  height={44}
                   onPress={() => {
                     act({ offerTo: m.userId });
                     showToast({ message: i18n.t("goingHome.offered") });
@@ -179,6 +182,10 @@ export default function GoingHomeScreen() {
                 items={MODES.map((mode) => ({ value: mode, label: i18n.t(`goingHome.${mode}`) }))}
                 onChange={(mode) => act({ mode: mode === "none" ? null : mode })}
               />
+              {/* A car is fine with the right person driving: said only to someone who drank. */}
+              {mine.homeMode === "car" && mine.drinks > 0 ? (
+                <Text>{driver && driver.userId !== me ? i18n.t("goingHome.driverIs", { name: nameOf(driver.userId) }) : i18n.t("goingHome.driverSober")}</Text>
+              ) : null}
               {mine.homeMode === "ride" && !urgent ? rides : null}
             </>
           ) : null}

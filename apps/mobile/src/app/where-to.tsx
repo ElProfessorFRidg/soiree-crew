@@ -178,7 +178,7 @@ export default function WhereToScreen() {
             <Text variant="h3">{o.name}</Text>
             <View style={styles.tags}>
               {isCurrent(o, openVenueId) ? <Tag label={i18n.t("whereTo.youAreHere")} icon="pin" /> : null}
-              {o.distanceM !== null ? <Text variant="small">{distanceText(o.distanceM, imperial, i18n)}</Text> : null}
+              {o.distanceM !== null && !isCurrent(o, openVenueId) ? <Text variant="small">{distanceText(o.distanceM, imperial, i18n)}</Text> : null}
               <OpenTags openNow={o.openNow} happyNow={o.happyNow} />
               {price !== null && o.currency ? (
                 <Text variant="small">{i18n.t(o.pint !== null ? "whereTo.pint" : "whereTo.average", { price: formatMoney(price, o.currency, i18n.locale) })}</Text>
