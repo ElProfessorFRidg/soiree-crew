@@ -33,6 +33,7 @@
     "expo-live-activity": "^0.4.2",
     "expo-localization": "~58.0.5",
     "expo-location": "~58.0.22",
+    "expo-maps": "~58.0.11",
     "expo-notifications": "~58.1.9",
     "expo-quick-actions": "6.0.2",
     "expo-router": "~58.0.32",
@@ -72,5 +73,14 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit"
   },
-  "private": true
+  "private": true,
+  "expo": {
+    "autolinking": {
+      "android": {
+        "exclude": [
+          "expo-maps"
+        ]
+      }
+    }
+  }
 }

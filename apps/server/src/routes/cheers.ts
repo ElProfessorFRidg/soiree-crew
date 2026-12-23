@@ -5,11 +5,11 @@ import { AC_CONFIG } from "../anticheat";
 import { assertCrewMember, requireUser, type Context } from "../context";
 import { RateLimiter } from "../ratelimit";
 import { updateBoss } from "../territory";
+import { OPEN_CHECK_IN_MS } from "../partyLife";
 
 /** Two knocks closer than this, by the server's clock, are one cheers. */
 const MATCH_MS = 1_500;
 /** A check-in this recent and still open is "where you are" for the proximity proof. */
-const OPEN_CHECK_IN_MS = 6 * 3_600_000;
 
 /**
  * JOY-01: phones knocked together. The server pairs two knocks from the same crew; both phones then
@@ -41,10 +41,11 @@ export function cheersRoutes(app: FastifyInstance, ctx: Context): void {
       // Same bar, both still there. A cheers vouches like a one-tap confirmation (AC-04), with the same
       // rules: only someone whose own check-in stood on its own signals can vouch, the nightly cap
       // applies, and two unverified check-ins can never lift each other.
-      const open = await tx.query<{ id: string; user_id: string; venue_id: string; private: boolean; verdict: string; corroborated: boolean }>(
-        `select distinct on (user_id) id, user_id, venue_id, private, verdict, corroborated from check_ins
-         where user_id = any($1::uuid[]) and ended_at is null and at > $2 and verdict in ('accepted', 'unverified')
-         order by user_id, at desc`,
+      const open = await tx.query<{ id: string; user_id: string; venue_id: string; venue_crew: string; private: boolean; verdict: string; corroborated: boolean }>(
+        `select distinct on (c.user_id) c.id, c.user_id, c.venue_id, v.crew_id as venue_crew, c.private, c.verdict, c.corroborated
+         from check_ins c join venues v on v.id = c.venue_id
+         where c.user_id = any($1::uuid[]) and c.ended_at is null and c.at > $2 and c.verdict in ('accepted', 'unverified')
+         order by c.user_id, c.at desc`,
         [[user.id, other.user_id], now - OPEN_CHECK_IN_MS],
       );
       const mine = open.find((c) => c.user_id === user.id);
@@ -68,10 +69,11 @@ export function cheersRoutes(app: FastifyInstance, ctx: Context): void {
         }
       }
       await tx.query("insert into cheers (id, crew_id, user_a, user_b, venue_id, at) values ($1, $2, $3, $4, $5, $6)", [randomUUID(), crewId, other.user_id, user.id, venueId, now]);
-      return { with: other.user_id, venueId, lifted, private: Boolean(mine?.private || theirs?.private) };
+      return { with: other.user_id, venueId, venueCrew: mine?.venue_crew ?? crewId, lifted, private: Boolean(mine?.private || theirs?.private) };
     });
     if (!outcome) return { matched: false };
-    if (outcome.lifted && outcome.venueId && !outcome.private) await updateBoss(ctx, crewId, outcome.venueId);
+    // Two friends can cheers in one crew at a bar of another: the crown belongs to the bar's own crew.
+    if (outcome.lifted && outcome.venueId && !outcome.private) await updateBoss(ctx, outcome.venueCrew, outcome.venueId);
     const names = await ctx.db.query<{ id: string; display_name: string }>("select id, display_name from users where id = any($1::uuid[])", [[user.id, outcome.with]]);
     const nameOf = (id: string) => names.find((n) => n.id === id)?.display_name ?? "";
     ctx.live.notify([outcome.with], { type: "cheers", withUserId: user.id, withName: nameOf(user.id), proof: outcome.venueId !== null });

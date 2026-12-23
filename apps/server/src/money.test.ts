@@ -284,6 +284,83 @@ describe("rounds (N-18)", () => {
     expect(await db.query("select 1 from drinks where deleted_at is not null")).toHaveLength(0);
   });
 
+  type Seen = { userId: string; seen: boolean; driver: boolean };
+  const roundsOf = async (party: string, u: User) =>
+    (await app.inject({ method: "GET", url: `/v1/parties/${party}/rounds`, headers: u.auth })).json() as {
+      nextPayerId: string | null;
+      rotation: string[];
+      present: Seen[];
+      rounds: { id: string; share: number | null; drink: { presetId: string; kind: string; volumeMl: number; name: string | null } | null }[];
+    };
+  const status = (party: string, u: User, payload: object) => app.inject({ method: "POST", url: `/v1/parties/${party}/status`, headers: u.auth, payload });
+
+  it("asks the next round from people seen tonight, never from the driver, and flags both", async () => {
+    const { users, partyId } = await crewWithParty("jade", "malik", "ines", "theo");
+    const [jade, malik, ines, theo] = users as [User, User, User, User];
+    // Nobody gave a sign of life yet: everyone who said yes is in the rotation.
+    expect((await roundsOf(partyId, jade)).rotation).toHaveLength(4);
+    for (const u of [jade, malik]) await status(partyId, u, { designatedDriver: false });
+    await status(partyId, theo, { designatedDriver: true });
+    const state = await roundsOf(partyId, jade);
+    expect(state.rotation.sort()).toEqual([jade.id, malik.id].sort());
+    expect([jade.id, malik.id]).toContain(state.nextPayerId);
+    const flags = (u: User) => state.present.find((p) => p.userId === u.id);
+    expect(flags(ines)).toMatchObject({ seen: false, driver: false });
+    expect(flags(theo)).toMatchObject({ seen: true, driver: true });
+    expect(flags(jade)).toMatchObject({ seen: true, driver: false });
+  });
+
+  it("names nobody for the next round when I am alone", async () => {
+    const { users, partyId } = await crewWithParty("jade");
+    const state = await roundsOf(partyId, users[0]!);
+    expect(state.nextPayerId).toBeNull();
+  });
+
+  it("tells each member who paid and their share, and the payer that their round was logged", async () => {
+    const { users, partyId } = await crewWithParty("jade", "malik", "ines", "tom");
+    const [jade, malik, ines, tom] = users as [User, User, User, User];
+    // Tom holds the phone; Jade paid, and did not drink.
+    const { id: roundId } = (await logRound(partyId, tom, jade.id, [malik.id, ines.id, tom.id], 2100)).json() as Summary;
+    const told = async (u: User) => {
+      for (let i = 0; i < 50; i++) {
+        const { items } = (await app.inject({ method: "GET", url: "/v1/notifications", headers: u.auth })).json() as { items: { kind: string; refId: string; params: Record<string, unknown> }[] };
+        const mine = items.filter((item) => item.kind === "round");
+        if (mine.length) return mine;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      return [];
+    };
+    expect(await told(malik)).toEqual([expect.objectContaining({ refId: roundId, params: { name: "jade", payer: "jade", share: 700, currency: "EUR" } })]);
+    expect(await told(jade)).toEqual([expect.objectContaining({ refId: roundId, params: { name: "tom", payer: "jade", payerIsYou: true } })]);
+    expect((await app.inject({ method: "GET", url: "/v1/notifications", headers: tom.auth })).body).not.toContain('"round"');
+    // Jade can say she saw it, though she had no drink in it.
+    expect((await app.inject({ method: "POST", url: `/v1/parties/${partyId}/rounds/${roundId}/reply`, headers: jade.auth, payload: { reply: "ok" } })).statusCode).toBe(200);
+  });
+
+  it("shows me my own share and my own drink of a round, party guests included", async () => {
+    const { users, partyId } = await crewWithParty("jade", "malik");
+    const [jade, malik] = users as [User, User];
+    const guest = await account("guest");
+    await db.query("insert into party_members (party_id, user_id, response, guest) values ($1, $2, 'going', true)", [partyId, guest.id]);
+    await logRound(partyId, jade, jade.id, [malik.id, guest.id], 1200);
+    expect((await roundsOf(partyId, guest)).rounds[0]).toMatchObject({ share: 600, drink: { presetId: "m-pint", kind: "pint", volumeMl: 500 } });
+    expect((await roundsOf(partyId, jade)).rounds[0]).toMatchObject({ share: null, drink: null });
+    const stranger = await account("stranger");
+    expect((await app.inject({ method: "GET", url: `/v1/parties/${partyId}/rounds`, headers: stranger.auth })).statusCode).toBe(404);
+  });
+
+  it("gives the same shares in the round's summary and in the pool, leftover cents included", async () => {
+    const { users, crewId, partyId } = await crewWithParty("jade", "malik", "ines");
+    const [jade, malik, ines] = users as [User, User, User];
+    for (let i = 0; i < 4; i++) {
+      const { shares } = (await logRound(partyId, jade, jade.id, [jade.id, malik.id, ines.id], 2000)).json() as Summary;
+      const mine = (await roundsOf(partyId, malik)).rounds.map((r) => r.share);
+      expect(mine).toContain(shares[malik.id]);
+      const { pools } = (await app.inject({ method: "GET", url: `/v1/crews/${crewId}/pools`, headers: malik.auth })).json() as { pools: { myBalance: number }[] };
+      expect(pools[0]!.myBalance).toBe(-mine.reduce<number>((sum, share) => sum + (share ?? 0), 0));
+    }
+  });
+
   it("answers 400, not 500, to a round id that is not a UUID", async () => {
     const { users, partyId } = await crewWithParty("jade", "malik");
     const res = await app.inject({ method: "POST", url: `/v1/parties/${partyId}/rounds/not-a-uuid/reply`, headers: users[0]!.auth, payload: { reply: "ok" } });

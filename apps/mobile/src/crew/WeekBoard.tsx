@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { palette } from "@crew/design-tokens";
 import { useT, type Translator } from "@/i18n";
 import { useCrewNames } from "@/crew/names";
 import { formatClock } from "@/i18n/format";
@@ -38,7 +37,7 @@ export function statusLook(status: NightStatus | undefined, theme: Theme): { bg:
     case "maybe":
       return { bg: theme.ok, fg: theme.onAccent, icon: "flame", border: "transparent" };
     case "home":
-      return { bg: palette.tint.waterBg, fg: palette.tint.waterText, icon: "home", border: "transparent" };
+      return { bg: theme.tint.waterBg, fg: theme.tint.waterText, icon: "home", border: "transparent" };
     case "unavailable":
       return { bg: theme.surfaceRaised, fg: theme.textMuted, icon: "x", border: "transparent" };
     default:
@@ -69,13 +68,13 @@ function groupOf(night: string, tonight: string, firstDay: number): Group {
 }
 
 /** N-02: the crew's next seven nights, as a calendar grid by person or as a list grouped by when. */
-export function WeekBoard({ radar, me, selected, onPick }: { radar: Radar; me: string; selected: string; onPick: (night: string) => void }) {
+export function WeekBoard({ radar, crewId, me, selected, onPick }: { radar: Radar; crewId: string; me: string; selected: string; onPick: (night: string) => void }) {
   const i18n = useT();
   const theme = useTheme();
   const hourCycle = useAppStore((state) => state.preferences.hourCycle);
   const firstDay = useFirstDayOfWeek();
   const [view, setView] = useState<"calendar" | "list">("calendar");
-  const crewName = useCrewNames();
+  const crewName = useCrewNames(crewId);
   const nameOf = (id: string) => (id === me ? i18n.t("crew.you") : crewName(id, radar.members.find((m) => m.userId === id)?.name ?? ""));
   const statusOf = (userId: string, night: string) => radar.statuses.find((s) => s.userId === userId && s.night === night);
   const weekday = (night: string, style: "narrow" | "long") => new Intl.DateTimeFormat(i18n.locale, { weekday: style }).format(nightDay(night));

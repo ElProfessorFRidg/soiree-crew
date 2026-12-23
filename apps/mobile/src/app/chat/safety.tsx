@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import QRCode from "react-native-qrcode-svg";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { palette } from "@crew/design-tokens";
 import { fromBase64, groupDigits, keySetTag, safetyNumber } from "@crew/mls";
@@ -14,29 +14,32 @@ import { useSession } from "@/server/session";
 import { Button } from "@/ui/Button";
 import { Panel } from "@/ui/controls";
 import { Screen } from "@/ui/Screen";
-import { SkeletonRows } from "@/ui/Skeleton";
+import { Loading, useLoading } from "@/ui/Loading";
 import { Numeral, Text } from "@/ui/Text";
 
 type Devices = { devices: { deviceId: string; signatureKey: string }[] };
 
 /** MSG-05: the number two people compare, out loud or side by side, to be sure nobody sits in between. */
 export default function SafetyNumberScreen() {
-  const { userId } = useLocalSearchParams<{ userId: string; conversationId?: string }>();
+  const { userId, conversationId } = useLocalSearchParams<{ userId: string; conversationId?: string }>();
   const i18n = useT();
-  const name = useNames();
+  const name = useNames(useChat((s) => s.conversations.find((c) => c.id === conversationId)?.crewId));
   const me = useSession((s) => s.session?.userId ?? "");
   const meta = useChat((s) => s.meta);
   const [result, setResult] = useState<{ number: string; tag: string } | "none" | null>(null);
 
-  useEffect(() => {
-    void Promise.all([api<Devices>(`/v1/chat/users/${me}/devices`), api<Devices>(`/v1/chat/users/${userId}/devices`)])
+  const { problem, follow } = useLoading();
+  const load = useCallback(() => follow(
+    Promise.all([api<Devices>(`/v1/chat/users/${me}/devices`), api<Devices>(`/v1/chat/users/${userId}/devices`)])
       .then(([mine, theirs]) => {
         if (!mine.devices.length || !theirs.devices.length) return setResult("none");
         const keys = (d: Devices) => d.devices.map((x) => fromBase64(x.signatureKey));
         setResult({ number: safetyNumber({ userId: me, keys: keys(mine) }, { userId, keys: keys(theirs) }), tag: keySetTag(keys(theirs)) });
-      })
-      .catch(() => setResult("none"));
-  }, [me, userId]);
+      }),
+  ), [me, userId, follow]);
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   const who = name(userId);
   const verified = result && result !== "none" && meta.verified[userId] === result.tag;
@@ -49,7 +52,7 @@ export default function SafetyNumberScreen() {
           <Text variant="small">{i18n.t("chat.keyChanged", { name: who })}</Text>
         </Panel>
       ) : null}
-      {result === null ? <SkeletonRows /> : null}
+      {result === null ? <Loading problem={problem} onRetry={load} /> : null}
       {result === "none" ? <Text>{i18n.t("chat.noKeysYet", { name: who })}</Text> : null}
       {result && result !== "none" ? (
         <Panel style={styles.center}>
@@ -90,7 +93,7 @@ export default function SafetyNumberScreen() {
           onPress={() => router.push({ pathname: "/chat/scan", params: { userId, expected: result.number, tag: result.tag } })}
         />
       ) : null}
-      <Text>{i18n.t("chat.safetyHow", { name: who })}</Text>
+      {result && result !== "none" ? <Text>{i18n.t("chat.safetyHow", { name: who })}</Text> : null}
       {meta.keyChanged[userId] ? (
         <Button
           label={i18n.t("chat.keyChangedOk")}

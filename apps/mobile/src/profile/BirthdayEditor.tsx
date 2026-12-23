@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useRef, useState, type ComponentRef } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { space } from "@crew/design-tokens";
 import { Field } from "@/crew/Field";
 import { useT } from "@/i18n";
+import { formatDate } from "@/i18n/format";
 import { haptic } from "@/motion/haptics";
 import { showFailure } from "@/server/errors";
 import { saveProfile } from "@/server/profileData";
@@ -20,8 +21,37 @@ const daysIn = (month: number, year?: number) => new Date(year ?? 2000, month, 0
  * QOL-21: day and month for the crew's reminders; the year is optional and never shown to
  * anyone else. Who sees the birthday is the "birthday" audience below, crew mates by default.
  */
-export function BirthdayEditor({ initial, onSaved }: { initial: Birthday | undefined; onSaved: (b: Birthday | null) => void }) {
+export function BirthdayEditor({ onFile, ...props }: { initial: Birthday | undefined; /** The account knows the date already. */ onFile: boolean; onSaved: (b: Birthday | null) => void }) {
+  return onFile && !props.initial ? <ShowBirthday onSaved={props.onSaved} /> : <DateEditor {...props} />;
+}
+
+/** The date of birth was given at sign-up: one tap shows its day and month, nothing to type again. */
+function ShowBirthday({ onSaved }: { onSaved: (b: Birthday | null) => void }) {
   const i18n = useT();
+  const [busy, setBusy] = useState(false);
+  const show = () => {
+    setBusy(true);
+    void saveProfile({ birthday: "account" })
+      .then(({ birthday }) => {
+        haptic.confirmed();
+        onSaved(birthday ?? null);
+      })
+      .catch(showFailure(i18n))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <Panel>
+      <Text variant="label">{i18n.t("people.birthday")}</Text>
+      <Button label={i18n.t("people.birthdayShow")} icon="cal" variant="secondary" height={48} loading={busy} onPress={show} />
+    </Panel>
+  );
+}
+
+function DateEditor({ initial, onSaved }: { initial: Birthday | undefined; onSaved: (b: Birthday | null) => void }) {
+  const i18n = useT();
+  // 1 January is only where the picker starts: it is nobody's birthday until it was touched.
+  const [chosen, setChosen] = useState(!!initial);
+  const months = useRef<ComponentRef<typeof ScrollView>>(null);
   const [month, setMonth] = useState(initial?.month ?? 1);
   const [day, setDay] = useState(initial?.day ?? 1);
   const [year, setYear] = useState(initial?.year ? String(initial.year) : "");
@@ -48,17 +78,19 @@ export function BirthdayEditor({ initial, onSaved }: { initial: Birthday | undef
   return (
     <Panel>
       <Text variant="label">{i18n.t("people.birthday")}</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.monthRow} contentContainerStyle={styles.months} accessibilityLabel={i18n.t("people.birthdayMonth")}>
+      <ScrollView ref={months} horizontal showsHorizontalScrollIndicator={false} style={styles.monthRow} contentContainerStyle={styles.months} accessibilityLabel={i18n.t("people.birthdayMonth")}>
         {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
-          <Chip key={m} label={monthName(m)} selected={m === month} onPress={() => setMonth(m)} />
+          <View key={m} onLayout={initial?.month === m ? ({ nativeEvent }) => months.current?.scrollTo({ x: Math.max(0, nativeEvent.layout.x - 80), animated: false }) : undefined}>
+            <Chip label={monthName(m)} selected={chosen && m === month} onPress={() => { setMonth(m); setChosen(true); }} />
+          </View>
         ))}
       </ScrollView>
       <Stepper
         value={shownDay}
         min={1}
         max={maxDay}
-        onChange={setDay}
-        format={(d) => new Intl.DateTimeFormat(i18n.locale, { day: "numeric", month: "long" }).format(new Date(2000, month - 1, d))}
+        onChange={(d) => { setDay(d); setChosen(true); }}
+        format={(d) => formatDate(new Date(2000, month - 1, d), i18n, { day: "numeric", month: "long" }).replace(/ /g, "\u00A0\u00A0")}
         decreaseLabel={i18n.t("people.birthdayEarlier")}
         increaseLabel={i18n.t("people.birthdayLater")}
       />
@@ -79,7 +111,7 @@ export function BirthdayEditor({ initial, onSaved }: { initial: Birthday | undef
           height={44}
           style={styles.flex}
           loading={busy}
-          disabled={yearBad}
+          disabled={yearBad || !chosen}
           onPress={() => save({ month, day: shownDay, ...(yearNumber ? { year: yearNumber } : {}) })}
         />
       </View>

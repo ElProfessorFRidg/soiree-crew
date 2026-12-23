@@ -3,10 +3,11 @@ import { useCallback, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { backupNow, createRecoveryKey, hasRecoveryKey, restoreBackup, turnOffBackup } from "@/chat/backup";
 import { releaseHeld, updateMeta } from "@/chat/engine";
+import { conversationTitle, useNames } from "@/chat/names";
 import { useChat } from "@/chat/store";
 import { Field } from "@/crew/Field";
 import { useT } from "@/i18n";
-import { formatClock } from "@/i18n/format";
+import { formatClock, formatDate } from "@/i18n/format";
 import { haptic } from "@/motion/haptics";
 import { fetchFriends, type FriendsList } from "@/server/profileData";
 import { useAppStore } from "@/state/store";
@@ -25,6 +26,7 @@ export default function ChatBackupScreen() {
   const hourCycle = useAppStore((s) => s.preferences.hourCycle);
   const meta = useChat((s) => s.meta);
   const conversations = useChat((s) => s.conversations);
+  const name = useNames();
   const [hasKey, setHasKey] = useState<boolean | null>(null);
   const [newKey, setNewKey] = useState<string | null>(null);
   const [revealed, setRevealed] = useState(false);
@@ -35,7 +37,9 @@ export default function ChatBackupScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      void hasRecoveryKey().then(setHasKey);
+      void hasRecoveryKey()
+        .then(setHasKey)
+        .catch(() => undefined);
       void fetchFriends()
         .then((f) => setFriends(f.friends))
         .catch(() => undefined);
@@ -56,7 +60,10 @@ export default function ChatBackupScreen() {
   };
 
   const guarded = meta.settings.guarded;
-  const titleOf = (conversationId: string) => conversations.find((c) => c.id === conversationId)?.title ?? "";
+  const titleOf = (conversationId: string) => {
+    const held = conversations.find((c) => c.id === conversationId);
+    return held ? conversationTitle(held, name) : "";
+  };
 
   return (
     <Screen back title={i18n.t("chat.backupTitle")} withToasts>
@@ -87,7 +94,7 @@ export default function ChatBackupScreen() {
           </>
         ) : hasKey ? (
           <>
-            <Text variant="small">{meta.backupAt ? i18n.t("chat.lastBackup", { date: new Intl.DateTimeFormat(i18n.locale, { day: "numeric", month: "long" }).format(new Date(meta.backupAt)), time: formatClock(meta.backupAt, i18n.language, hourCycle) }) : i18n.t("chat.noBackupYet")}</Text>
+            <Text variant="small">{meta.backupAt ? i18n.t("chat.lastBackup", { date: formatDate(meta.backupAt, i18n, { day: "numeric", month: "long" }), time: formatClock(meta.backupAt, i18n.language, hourCycle) }) : i18n.t("chat.noBackupYet")}</Text>
             <Button label={i18n.t("chat.backupNow")} height={48} loading={busy} onPress={() => void run(backupNow, i18n.t("chat.backupDone"))} />
             <Button
               label={i18n.t("chat.backupOff")}
@@ -121,7 +128,7 @@ export default function ChatBackupScreen() {
         <Text variant="small">{i18n.t("chat.withoutKeyBody")}</Text>
       </Panel>
 
-      <Field label={i18n.t("chat.restoreLabel")} value={typed} onChangeText={setTyped} autoCapitalize="characters" autoCorrect={false} placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" hint={i18n.t("chat.restoreHint")} />
+      <Field label={i18n.t("chat.restoreLabel")} value={typed} onChangeText={setTyped} autoCapitalize="characters" autoCorrect={false} placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" />
       <Button
         label={i18n.t("chat.restore")}
         variant="secondary"
@@ -137,6 +144,7 @@ export default function ChatBackupScreen() {
                 setHasKey(true);
               }
             })
+            .catch((error: unknown) => showToast({ tone: "danger", message: failureMessage(error, i18n) }))
             .finally(() => setBusy(false));
         }}
       />

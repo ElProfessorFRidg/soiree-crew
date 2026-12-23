@@ -2,13 +2,14 @@ import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useT } from "@/i18n";
-import { formatClock } from "@/i18n/format";
+import { formatClock, formatDate } from "@/i18n/format";
 import { haptic } from "@/motion/haptics";
 import { ReportItem } from "@/moderation/ReportItem";
 import { decideReport, decideWorkplace, fetchCrewWorkplaceRequests, fetchReports, type CrewReport, type WorkplaceRequest } from "@/server/profileData";
 import { useAppStore } from "@/state/store";
 import { Button } from "@/ui/Button";
 import { Panel } from "@/ui/controls";
+import { Loading, useLoading } from "@/ui/Loading";
 import { Screen } from "@/ui/Screen";
 import { Text } from "@/ui/Text";
 import { showFailure } from "@/server/errors";
@@ -25,19 +26,19 @@ export default function ReportsScreen() {
   const [reports, setReports] = useState<CrewReport[] | null>(null);
   const [staff, setStaff] = useState<WorkplaceRequest[]>([]);
   const offline = showFailure(i18n);
+  const { problem, follow } = useLoading();
   const load = useCallback(() => {
-    void fetchReports(crewId)
-      .then((data) => setReports(data.reports))
-      .catch(showFailure(i18n));
+    void follow(fetchReports(crewId).then((data) => setReports(data.reports)));
     void fetchCrewWorkplaceRequests(crewId)
       .then((data) => setStaff(data.requests))
       .catch(() => setStaff([]));
-  }, [crewId, i18n]);
+  }, [crewId, follow]);
   useEffect(load, [load]);
-  const when = (at: number) => `${new Intl.DateTimeFormat(i18n.locale, { day: "numeric", month: "short" }).format(new Date(at))}, ${formatClock(at, i18n.language, hourCycle)}`;
+  const when = (at: number) => `${formatDate(at, i18n, { day: "numeric", month: "short" })}, ${formatClock(at, i18n.language, hourCycle)}`;
 
   return (
     <Screen back title={i18n.t("people.reports")} withToasts onRefresh={async () => load()}>
+      {reports === null ? <Loading problem={problem} onRetry={load} /> : null}
       {staff.length ? (
         <Panel>
           <Text variant="label">{i18n.t("people.staffRequests")}</Text>

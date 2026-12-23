@@ -139,6 +139,48 @@ describe("Gribouille rooms", () => {
     expect((back.json() as GribouilleView).players.find((p) => p.id === users[guesserIndex]!.id)!.connected).toBe(true);
   });
 
+  const leave = async (user: User, id: string) => expect((await call(user, "POST", `/v1/gribouille/${id}/leave`)).statusCode).toBeLessThan(300);
+
+  it("gives the lobby to somebody else when its host leaves for good", async () => {
+    const { users, id } = await table(["ann", "bob", "cat", "dan"]);
+    await leave(users[0]!, id);
+    const left = await view(users[1]!, id);
+    expect(left.players.map((p) => p.id)).toEqual(users.slice(1).map((u) => u.id));
+    expect(left.hostId).toBe(users[1]!.id);
+    expect((await call(users[1]!, "POST", `/v1/gribouille/${id}/start`)).statusCode).toBe(200);
+  });
+
+  it("ends the turn when the drawer leaves for good, and plays on with the others", async () => {
+    const { users, id } = await table(["ann", "bob", "cat", "dan"]);
+    await call(users[0]!, "POST", `/v1/gribouille/${id}/start`);
+    const drawerId = (await view(users[0]!, id)).turn!.drawerId;
+    const drawer = users.find((u) => u.id === drawerId)!;
+    const others = users.filter((u) => u !== drawer);
+    await leave(drawer, id);
+    const [seen] = await pollAll(others, id);
+    expect(seen!.phase).toBe("reveal");
+    expect(seen!.turn!.endReason).toBe("drawerGone");
+    const drew = new Set<string>();
+    for (let step = 0; step < 12; step++) {
+      clock += 7_000;
+      const [now] = await pollAll(others, id);
+      if (now!.phase === "end") break;
+      if (now!.phase === "drawing") drew.add(now!.turn!.drawerId);
+      clock += 75_000;
+      await pollAll(others, id);
+    }
+    expect([...drew].sort()).toEqual(others.map((u) => u.id).sort());
+    expect((await view(others[0]!, id)).phase).toBe("end");
+  });
+
+  it("stops when too few are left to play", async () => {
+    const { users, id } = await table(["ann", "bob", "cat"]);
+    await call(users[0]!, "POST", `/v1/gribouille/${id}/start`);
+    await leave(users[1]!, id);
+    await leave(users[2]!, id);
+    expect((await view(users[0]!, id)).phase).toBe("end");
+  });
+
   it("refuses strangers and late joiners", async () => {
     const { users, id, code } = await table(["ann", "bob", "cat"]);
     const outsider = await account("dan");
@@ -160,6 +202,17 @@ describe("Gribouille rooms", () => {
     expect(((await call(bob, "GET", "/v1/gribouille/open")).json() as { rooms: { id: string }[] }).rooms).toHaveLength(1);
     expect(((await call(eve, "GET", "/v1/gribouille/open")).json() as { rooms: unknown[] }).rooms).toHaveLength(0);
     expect((await call(eve, "POST", "/v1/gribouille", { crewId, language: "fr" })).statusCode).toBe(404);
+  });
+
+  it("lists the running room I have a seat in, so a restarted app finds its way back", async () => {
+    const { users, id } = await table(["ann", "bob", "cat"]);
+    const outsider = await account("dan");
+    await call(users[0]!, "POST", `/v1/gribouille/${id}/start`);
+    const rooms = async (user: User) => ((await call(user, "GET", "/v1/gribouille/open")).json() as { rooms: { id: string; mine: boolean }[] }).rooms.map((r) => ({ id: r.id, mine: r.mine }));
+    expect(await rooms(users[1]!)).toEqual([{ id, mine: true }]);
+    expect(await rooms(outsider)).toEqual([]);
+    await call(users[1]!, "POST", `/v1/gribouille/${id}/leave`);
+    expect(await rooms(users[1]!)).toEqual([]);
   });
 
   it("hides filtered guesses from the feed", async () => {

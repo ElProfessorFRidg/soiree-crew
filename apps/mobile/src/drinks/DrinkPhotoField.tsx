@@ -51,7 +51,7 @@ export function DrinkPhotoField({ uri, icon, name, onPick, onRemove }: Props) {
             </Animated.View>
           ) : (
             <View accessible accessibilityLabel={i18n.t("myGlass.noPhoto")}>
-              <Icon name={`glass:${icon}`} size={36} color={theme.amber} />
+              <Icon name={`glass:${icon}`} size={36} color={theme.amberText} />
             </View>
           )}
         </View>

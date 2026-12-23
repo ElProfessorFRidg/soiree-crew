@@ -3,11 +3,16 @@ import { readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { balances, convertAmount, inPoolCurrency, parseRate, settle, shares, SplitError, type Expense, type Split } from "@crew/money";
+import { amountDue, balances, convertAmount, inPoolCurrency, isSettled, parseRate, settle, shares, SplitError, type Expense, type Split } from "@crew/money";
+import { eveningsOf } from "@crew/units";
 import { assertCrewMember, HttpError, requireUser, type Context } from "../context";
 import { newId } from "../crypto";
+import type { Db } from "../db";
+import { personalClock } from "../habits";
 import { RateLimiter } from "../ratelimit";
+import { seenAlive } from "../partyLife";
 import { dropFromRound, presentAt, rotationFor } from "../rounds";
+import { nightOf, offsetMinutes } from "../time";
 import { photoDir } from "./photos";
 import { checkOvertakes, notifyRound } from "../notifications/producers";
 
@@ -18,15 +23,10 @@ const MAX_POOL_AMOUNT = 1_000_000_000;
 const RECEIPT_MAX_BYTES = 4 * 1024 * 1024;
 const RECEIPT_LINK_TTL_MS = 60 * 60_000;
 
-const receiptPath = (ctx: Context, id: string) => join(photoDir(ctx), `receipt-${id}.jpg`);
+export const receiptPath = (ctx: Context, id: string) => join(photoDir(ctx), `receipt-${id}.jpg`);
 /** Its own scope, so a party-photo link can never open a receipt and the other way round. */
 const receiptSignature = (ctx: Context, id: string, exp: number) => createHmac("sha256", ctx.hashSecret).update(`receipt:${id}:${exp}`).digest("base64url");
 
-/** N-19, O-07: receipt files of expenses a person created go when that data is erased. */
-export async function deleteReceiptFiles(ctx: Context, userId: string): Promise<void> {
-  const rows = await ctx.db.query<{ receipt_id: string }>("select receipt_id from expenses where created_by = $1 and receipt_id is not null", [userId]);
-  for (const r of rows) await unlink(receiptPath(ctx, r.receipt_id)).catch(() => undefined);
-}
 const splitSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("equal"), members: z.array(uuid).min(1) }),
   z.object({ kind: z.literal("shares"), shares: z.record(uuid, z.number().positive().max(1000)) }),
@@ -42,7 +42,8 @@ interface ExpenseRow {
   description: string;
   split: string;
   created_at: number;
-  created_by: string;
+  /** Null once the person who added it deleted their account (O-07). */
+  created_by: string | null;
   rate: string | null;
   pool_amount: number | null;
   party_id: string | null;
@@ -54,14 +55,14 @@ interface ExpenseRow {
 }
 
 /**
- * A pool, for one of its own members who is still in the crew. Being in the crew is not enough:
- * the pool shows its members' payment details (N-19, red team AC-10).
+ * A pool, for one of its own members. Being in the crew is not enough: the pool shows its members'
+ * payment details (N-19, red team AC-10). Someone who left the crew still opens it, to settle.
  */
 async function poolForMember(ctx: Context, poolId: string, userId: string) {
-  const rows = await ctx.db.query<{ id: string; crew_id: string; party_id: string | null; name: string; currency: string; created_by: string }>(
-    `select p.id, p.crew_id, p.party_id, p.name, p.currency, p.created_by from pools p
-     join crew_members m on m.crew_id = p.crew_id and m.user_id = $2
-     join pool_members pm on pm.pool_id = p.id and pm.user_id = $2
+  const rows = await ctx.db.query<{ id: string; crew_id: string; party_id: string | null; name: string; currency: string; created_by: string | null; in_crew: boolean }>(
+    `select p.id, p.crew_id, p.party_id, p.name, p.currency, p.created_by,
+            exists (select 1 from crew_members m where m.crew_id = p.crew_id and m.user_id = $2) as in_crew
+     from pools p join pool_members pm on pm.pool_id = p.id and pm.user_id = $2
      where p.id = $1`,
     [poolId, userId],
   );
@@ -69,20 +70,28 @@ async function poolForMember(ctx: Context, poolId: string, userId: string) {
   return rows[0];
 }
 
-async function poolState(ctx: Context, poolId: string) {
-  const pool = (await ctx.db.query<{ currency: string }>("select currency from pools where id = $1", [poolId]))[0]!;
-  const members = await ctx.db.query<{ user_id: string; display_name: string; added_at: number | null }>(
-    "select pm.user_id, u.display_name, pm.added_at from pool_members pm join users u on u.id = pm.user_id where pm.pool_id = $1 order by u.display_name",
+/** What adds to a pool or takes away from it stays with the crew. */
+async function poolForCrewMember(ctx: Context, poolId: string, userId: string) {
+  const pool = await poolForMember(ctx, poolId, userId);
+  if (!pool.in_crew) throw new HttpError(403, "not_in_crew");
+  return pool;
+}
+
+async function poolState(db: Db, poolId: string) {
+  const pool = (await db.query<{ currency: string; created_at: number }>("select currency, created_at from pools where id = $1", [poolId]))[0]!;
+  const members = await db.query<{ user_id: string; display_name: string; added_at: number | null; has_left: boolean }>(
+    `select pm.user_id, u.display_name, pm.added_at, not exists (select 1 from crew_members m where m.crew_id = p.crew_id and m.user_id = pm.user_id) as has_left
+     from pool_members pm join users u on u.id = pm.user_id join pools p on p.id = pm.pool_id where pm.pool_id = $1 order by u.display_name`,
     [poolId],
   );
-  const expenseRows = await ctx.db.query<ExpenseRow>(
+  const expenseRows = await db.query<ExpenseRow>(
     `select e.id, e.payer_id, e.amount, e.currency, e.description, e.split, e.created_at, e.created_by, e.rate, e.pool_amount,
             e.party_id, p.name as party_name, p.kind as party_kind, e.venue_id, v.name as venue_name, e.receipt_id
      from expenses e left join parties p on p.id = e.party_id left join venues v on v.id = e.venue_id
      where e.pool_id = $1 and e.deleted_at is null order by e.created_at desc`,
     [poolId],
   );
-  const repaymentRows = await ctx.db.query<{ id: string; from_id: string; to_id: string; amount: number; currency: string; created_at: number }>(
+  const repaymentRows = await db.query<{ id: string; from_id: string; to_id: string; amount: number; currency: string; created_at: number }>(
     "select id, from_id, to_id, amount, currency, created_at from repayments where pool_id = $1 order by created_at desc",
     [poolId],
   );
@@ -95,9 +104,39 @@ async function poolState(ctx: Context, poolId: string) {
   const currencies = [...new Set([pool.currency, ...expenses.map((e) => e.currency)])];
   const perCurrency = currencies.map((c) => {
     const balance = balances(expenses, repayments, c);
-    return { currency: c, balance, transfers: settle(balance) };
+    return { currency: c, balance, transfers: settle(balance, c) };
   });
-  return { members, expenseRows, repaymentRows, perCurrency, expenses };
+  const lastAt = Math.max(Number(pool.created_at), ...expenseRows.map((e) => Number(e.created_at)), ...repaymentRows.map((r) => Number(r.created_at)));
+  return { members, expenseRows, repaymentRows, perCurrency, expenses, lastAt };
+}
+
+interface PoolRow {
+  id: string;
+  name: string;
+  currency: string;
+  party_id: string | null;
+}
+
+/** "Owed to you / you owe" at a glance (O-70): open balances first, then the pools that moved last. */
+async function poolSummaries<P extends PoolRow>(ctx: Context, pools: readonly P[], userId: string) {
+  const summaries = [];
+  for (const pool of pools) {
+    const state = await poolState(ctx.db, pool.id);
+    const main = state.perCurrency.find((c) => c.currency === pool.currency)!;
+    summaries.push({
+      row: pool,
+      summary: {
+        id: pool.id,
+        name: pool.name,
+        currency: pool.currency,
+        partyId: pool.party_id,
+        myBalance: amountDue(main.transfers, userId),
+        members: state.members.length,
+        lastAt: state.lastAt,
+      },
+    });
+  }
+  return summaries.sort((a, b) => Number(b.summary.myBalance !== 0) - Number(a.summary.myBalance !== 0) || b.summary.lastAt - a.summary.lastAt);
 }
 
 /** The ids of a pool's members. */
@@ -114,6 +153,8 @@ export function moneyRoutes(app: FastifyInstance, ctx: Context): void {
     const valid = await ctx.db.query<{ user_id: string }>("select user_id from crew_members where crew_id = $1 and user_id = any($2::uuid[])", [request.params.id, wanted]);
     // O-70: the member picker only offers crew members; anything else is refused, not dropped.
     if (valid.length !== wanted.length) throw new HttpError(400, "not_in_crew");
+    // A party's pool takes its rounds and its members, so it belongs to the party's own crew.
+    if (input.partyId && !(await ctx.db.query("select 1 from parties where id = $1 and crew_id = $2", [input.partyId, request.params.id])).length) throw new HttpError(400, "not_in_crew");
     const created = await ctx.db.transaction(async (tx) => {
       const inserted = await tx.query(
         "insert into pools (id, crew_id, party_id, name, currency, created_by, created_at) values ($1, $2, $3, $4, $5, $6, $7) on conflict (id) do nothing returning id",
@@ -122,7 +163,7 @@ export function moneyRoutes(app: FastifyInstance, ctx: Context): void {
       // An existing id is a replay of my own request (the id is the idempotency key) or a refusal:
       // members are only added by the call that created the pool.
       if (!inserted.length) {
-        const existing = await tx.query<{ crew_id: string; created_by: string }>("select crew_id, created_by from pools where id = $1", [input.id]);
+        const existing = await tx.query<{ crew_id: string; created_by: string | null }>("select crew_id, created_by from pools where id = $1", [input.id]);
         return existing[0]?.created_by === user.id && existing[0].crew_id === request.params.id;
       }
       for (const member of valid)
@@ -139,7 +180,7 @@ export function moneyRoutes(app: FastifyInstance, ctx: Context): void {
    */
   app.post<{ Params: { id: string } }>("/v1/pools/:id/members", async (request) => {
     const user = requireUser(request);
-    const pool = await poolForMember(ctx, request.params.id, user.id);
+    const pool = await poolForCrewMember(ctx, request.params.id, user.id);
     const input = z.object({ userIds: z.array(uuid).min(1).max(50) }).parse(request.body);
     const wanted = [...new Set(input.userIds)];
     const crewMates = await ctx.db.query<{ user_id: string }>("select user_id from crew_members where crew_id = $1 and user_id = any($2::uuid[])", [pool.crew_id, wanted]);
@@ -156,37 +197,47 @@ export function moneyRoutes(app: FastifyInstance, ctx: Context): void {
     return { added };
   });
 
-  /** "Owed to you / you owe" at a glance, per pool (O-70). */
   app.get<{ Params: { id: string } }>("/v1/crews/:id/pools", async (request) => {
     const user = requireUser(request);
     await assertCrewMember(ctx, request.params.id, user.id);
-    const pools = await ctx.db.query<{ id: string; name: string; currency: string; party_id: string | null; created_at: number }>(
-      "select p.id, p.name, p.currency, p.party_id, p.created_at from pools p join pool_members m on m.pool_id = p.id and m.user_id = $2 where p.crew_id = $1 order by p.created_at desc",
+    const pools = await ctx.db.query<PoolRow>(
+      "select p.id, p.name, p.currency, p.party_id from pools p join pool_members m on m.pool_id = p.id and m.user_id = $2 where p.crew_id = $1",
       [request.params.id, user.id],
     );
-    const result = [];
-    for (const pool of pools) {
-      const state = await poolState(ctx, pool.id);
-      const main = state.perCurrency.find((c) => c.currency === pool.currency)!;
-      result.push({ id: pool.id, name: pool.name, currency: pool.currency, partyId: pool.party_id, myBalance: main.balance[user.id] ?? 0, members: state.members.length });
-    }
-    return { pools: result };
+    return { pools: (await poolSummaries(ctx, pools, user.id)).map((p) => p.summary), former: await formerPools(user.id) };
   });
+
+  /** The pools of crews I left, while my balance there is open: leaving a crew settles nothing (O-70). */
+  async function formerPools(userId: string) {
+    const pools = await ctx.db.query<PoolRow & { crew_name: string }>(
+      `select p.id, p.name, p.currency, p.party_id, c.name as crew_name from pools p
+       join pool_members pm on pm.pool_id = p.id and pm.user_id = $1 join crews c on c.id = p.crew_id
+       where not exists (select 1 from crew_members m where m.crew_id = p.crew_id and m.user_id = $1)`,
+      [userId],
+    );
+    const open = (await poolSummaries(ctx, pools, userId)).filter((p) => p.summary.myBalance !== 0);
+    return open.map((p) => ({ ...p.summary, crewName: p.row.crew_name }));
+  }
+
+  /** For someone with no crew left to read them from. */
+  app.get("/v1/me/former-pools", async (request) => ({ former: await formerPools(requireUser(request).id) }));
 
   app.get<{ Params: { id: string } }>("/v1/pools/:id", async (request) => {
     const user = requireUser(request);
     const pool = await poolForMember(ctx, request.params.id, user.id);
-    const state = await poolState(ctx, pool.id);
+    const state = await poolState(ctx.db, pool.id);
+    // Someone who left sees the payment details of the people they pay back, no one else's.
+    const payees = new Set(state.perCurrency.flatMap((c) => c.transfers.filter((t) => t.fromId === user.id).map((t) => t.toId)));
     const details = await ctx.db.query<{ user_id: string; sealed: string }>(
       "select user_id, sealed from payment_details where user_id = any($1::uuid[])",
-      [state.members.map((m) => m.user_id)],
+      [state.members.map((m) => m.user_id).filter((id) => pool.in_crew || id === user.id || payees.has(id))],
     );
     const exp = ctx.now() + RECEIPT_LINK_TTL_MS;
     return {
       pool: { id: pool.id, crewId: pool.crew_id, name: pool.name, currency: pool.currency, partyId: pool.party_id },
       members: state.members.map((m) => {
         const sealed = details.find((d) => d.user_id === m.user_id)?.sealed;
-        return { userId: m.user_id, name: m.display_name, addedAt: m.added_at, payment: sealed ? ctx.sealer.open<{ iban?: string; link?: string }>(sealed) : null };
+        return { userId: m.user_id, name: m.display_name, addedAt: m.added_at, payment: sealed ? ctx.sealer.open<{ iban?: string; link?: string }>(sealed) : null, ...(m.has_left ? { left: true } : {}) };
       }),
       expenses: state.expenseRows.map((e) => ({
         id: e.id,
@@ -199,7 +250,7 @@ export function moneyRoutes(app: FastifyInstance, ctx: Context): void {
         description: e.description,
         split: JSON.parse(e.split),
         at: e.created_at,
-        createdBy: e.created_by,
+        ...(e.created_by ? { createdBy: e.created_by } : {}),
         party: e.party_id ? { id: e.party_id, name: e.party_name ?? "", kind: e.party_kind ?? "party" } : null,
         venue: e.venue_id ? { id: e.venue_id, name: e.venue_name ?? "" } : null,
         // Only pool members reach this route, so only they ever get a working link.
@@ -212,7 +263,7 @@ export function moneyRoutes(app: FastifyInstance, ctx: Context): void {
 
   app.post<{ Params: { id: string } }>("/v1/pools/:id/expenses", async (request, reply) => {
     const user = requireUser(request);
-    const pool = await poolForMember(ctx, request.params.id, user.id);
+    const pool = await poolForCrewMember(ctx, request.params.id, user.id);
     const input = z
       .object({
         id: uuid,
@@ -259,7 +310,7 @@ export function moneyRoutes(app: FastifyInstance, ctx: Context): void {
         input.amount,
         input.currency,
         input.description,
-        JSON.stringify(input.split),
+        JSON.stringify({ ...input.split, turns: true }),
         user.id,
         ctx.now(),
         rate,
@@ -278,7 +329,7 @@ export function moneyRoutes(app: FastifyInstance, ctx: Context): void {
   const receiptUploads = new RateLimiter(100, 24 * 3_600_000, ctx.now);
   app.put<{ Params: { id: string; expenseId: string } }>("/v1/pools/:id/expenses/:expenseId/receipt", { bodyLimit: 8 * 1024 * 1024 }, async (request) => {
     const user = requireUser(request);
-    const pool = await poolForMember(ctx, request.params.id, user.id);
+    const pool = await poolForCrewMember(ctx, request.params.id, user.id);
     receiptUploads.check(user.id);
     const input = z.object({ data: z.string().min(100).max(7_000_000) }).parse(request.body);
     const expense = (
@@ -315,12 +366,16 @@ export function moneyRoutes(app: FastifyInstance, ctx: Context): void {
 
   /**
    * N-20: what tonight cost me so far, for the personal budget alert: my share of every expense of
-   * the party's pools or tied to the party, per currency (the pool's, after conversion).
+   * the party's pools or tied to the party, per currency (the pool's, after conversion). A trip
+   * lasts days: only its expenses of the current evening count.
    */
   app.get<{ Params: { id: string } }>("/v1/parties/:id/spend", async (request) => {
     const user = requireUser(request);
     const party = (
-      await ctx.db.query<{ id: string }>("select p.id from parties p join crew_members m on m.crew_id = p.crew_id and m.user_id = $2 where p.id = $1", [request.params.id, user.id])
+      await ctx.db.query<{ id: string; kind: string }>("select p.id, p.kind from parties p join crew_members m on m.crew_id = p.crew_id and m.user_id = $2 where p.id = $1", [
+        request.params.id,
+        user.id,
+      ])
     )[0];
     if (!party) throw new HttpError(404, "not_found");
     const pools = await ctx.db.query<{ id: string; party_id: string | null }>(
@@ -328,23 +383,34 @@ export function moneyRoutes(app: FastifyInstance, ctx: Context): void {
        where p.party_id = $1 or exists (select 1 from expenses e where e.pool_id = p.id and e.party_id = $1 and e.deleted_at is null)`,
       [party.id, user.id],
     );
-    const totals = new Map<string, number>();
+    const mine: { at: number; currency: string; amount: number }[] = [];
     for (const pool of pools) {
-      const state = await poolState(ctx, pool.id);
-      const tied = new Set(state.expenseRows.filter((e) => e.party_id === party.id).map((e) => e.id));
-      for (const expense of state.expenses) {
+      const state = await poolState(ctx.db, pool.id);
+      for (const [i, expense] of state.expenses.entries()) {
+        const row = state.expenseRows[i]!;
         // A pool opened for the party counts whole; another pool only for what was tied to tonight.
-        if (pool.party_id !== party.id && !tied.has(expense.id)) continue;
-        const mine = shares(expense)[user.id] ?? 0;
-        if (mine) totals.set(expense.currency, (totals.get(expense.currency) ?? 0) + mine);
+        if (pool.party_id !== party.id && row.party_id !== party.id) continue;
+        const amount = shares(expense)[user.id] ?? 0;
+        if (amount) mine.push({ at: Number(row.created_at), currency: expense.currency, amount });
       }
     }
+    const clock = await personalClock(ctx, user.id);
+    const evening = eveningsOf(
+      mine.map((e) => e.at),
+      {
+        keyOf: (at) => nightOf(at, clock.timeZone, clock.dayBoundaryHour),
+        hourOf: (at) => new Date(at + offsetMinutes(at, clock.timeZone) * 60_000).getUTCHours(),
+      },
+    );
+    const tonight = evening(ctx.now());
+    const totals = new Map<string, number>();
+    for (const e of mine) if (party.kind !== "trip" || evening(e.at) === tonight) totals.set(e.currency, (totals.get(e.currency) ?? 0) + e.amount);
     return { spent: [...totals.entries()].map(([c, amount]) => ({ currency: c, amount })) };
   });
 
   app.delete<{ Params: { id: string; expenseId: string } }>("/v1/pools/:id/expenses/:expenseId", async (request, reply) => {
     const user = requireUser(request);
-    const pool = await poolForMember(ctx, request.params.id, user.id);
+    const pool = await poolForCrewMember(ctx, request.params.id, user.id);
     const rows = await ctx.db.query(
       "update expenses set deleted_at = $3 where id = $1 and pool_id = $2 and (created_by = $4 or payer_id = $4) and deleted_at is null returning id",
       [request.params.expenseId, pool.id, ctx.now(), user.id],
@@ -353,19 +419,55 @@ export function moneyRoutes(app: FastifyInstance, ctx: Context): void {
     return reply.status(204).send();
   });
 
-  /** Marks a repayment as made (O-70): either side can record it. */
+  /**
+   * Marks a repayment as made (O-70): either side can record it, and when both do, only one counts.
+   * What is owed is read again under a lock on the pool, so the second tap never turns the debt around.
+   */
   app.post<{ Params: { id: string } }>("/v1/pools/:id/repayments", async (request, reply) => {
     const user = requireUser(request);
     const pool = await poolForMember(ctx, request.params.id, user.id);
     const input = z.object({ id: uuid, fromId: uuid, toId: uuid, amount: z.number().int().positive(), currency }).parse(request.body);
     if (input.fromId !== user.id && input.toId !== user.id) throw new HttpError(403, "forbidden");
-    await ctx.db.query(
-      "insert into repayments (id, pool_id, from_id, to_id, amount, currency, created_by, created_at) values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (id) do nothing",
-      [input.id, pool.id, input.fromId, input.toId, input.amount, input.currency, user.id, ctx.now()],
-    );
-    const members = await ctx.db.query<{ user_id: string }>("select user_id from pool_members where pool_id = $1", [pool.id]);
-    ctx.live.notify(members.map((m) => m.user_id), { type: "crew.changed", crewId: pool.crew_id });
+    const refusal = await ctx.db.transaction(async (tx) => {
+      await tx.query("select 1 from pools where id = $1 for update", [pool.id]);
+      // The answer to the first try was lost: this is the same repayment.
+      if ((await tx.query("select 1 from repayments where id = $1", [input.id])).length) return null;
+      const state = await poolState(tx, pool.id);
+      const balance = state.perCurrency.find((c) => c.currency === input.currency)?.balance ?? {};
+      const open = Math.min(-(balance[input.fromId] ?? 0), balance[input.toId] ?? 0);
+      if (input.amount > open && !isSettled(input.amount - open, input.currency)) {
+        const noted = state.repaymentRows.some((r) => r.from_id === input.fromId && r.to_id === input.toId && r.amount === input.amount && r.currency === input.currency);
+        return noted ? "already_settled" : "balance_changed";
+      }
+      await tx.query("insert into repayments (id, pool_id, from_id, to_id, amount, currency, created_by, created_at) values ($1, $2, $3, $4, $5, $6, $7, $8)", [
+        input.id,
+        pool.id,
+        input.fromId,
+        input.toId,
+        input.amount,
+        input.currency,
+        user.id,
+        ctx.now(),
+      ]);
+      return null;
+    });
+    if (refusal) throw new HttpError(409, refusal);
+    ctx.live.notify(await poolMemberIds(ctx, pool.id), { type: "crew.changed", crewId: pool.crew_id });
     return reply.status(201).send({ id: input.id });
+  });
+
+  /** O-70: a repayment marked by mistake, cancelled by the person who gave or the one who got it. */
+  app.delete<{ Params: { id: string; repaymentId: string } }>("/v1/pools/:id/repayments/:repaymentId", async (request, reply) => {
+    const user = requireUser(request);
+    const pool = await poolForMember(ctx, request.params.id, user.id);
+    const rows = await ctx.db.query("delete from repayments where id = $1 and pool_id = $2 and (from_id = $3 or to_id = $3) returning id", [
+      uuid.parse(request.params.repaymentId),
+      pool.id,
+      user.id,
+    ]);
+    if (!rows.length) throw new HttpError(404, "not_found");
+    ctx.live.notify(await poolMemberIds(ctx, pool.id), { type: "crew.changed", crewId: pool.crew_id });
+    return reply.status(204).send();
   });
 
   /** N-19 payment shortcuts: my IBAN or payment link, sealed, shown to my pools only. */
@@ -379,32 +481,49 @@ export function moneyRoutes(app: FastifyInstance, ctx: Context): void {
     return { ok: true };
   });
 
+  /** N-18: the open pool a party's rounds go to, always one of the party's own crew. */
+  const partyPool = async (partyId: string, crewId: string) =>
+    (await ctx.db.query<{ id: string; currency: string }>("select id, currency from pools where party_id = $1 and crew_id = $2 and closed_at is null limit 1", [partyId, crewId]))[0];
+
+  /** Each member's share of a round, read from its expense so it is the figure the pool counts. */
+  const roundShares = (r: { payer_id: string; amount: number; currency: string; expense_id: string | null; split: string | null }): Record<string, number> =>
+    r.expense_id && r.split ? shares({ id: r.expense_id, payerId: r.payer_id, amount: r.amount, currency: r.currency, split: JSON.parse(r.split) as Split }) : {};
+
   /**
-   * N-18: tonight's rounds, who is there, and the fair rotation computed here from the crew's whole
-   * round history. The phone only shows it: it never sends a rotation back.
+   * N-18: tonight's rounds, who is there, and the fair rotation computed here from the crew's
+   * rounds. The phone only shows it: it never sends a rotation back. A guest of the party is told
+   * about their rounds, so they can open them too.
    */
   app.get<{ Params: { id: string } }>("/v1/parties/:id/rounds", async (request) => {
     const user = requireUser(request);
     const party = (
-      await ctx.db.query<{ crew_id: string }>("select p.crew_id from parties p join crew_members m on m.crew_id = p.crew_id and m.user_id = $2 where p.id = $1", [
-        request.params.id,
-        user.id,
-      ])
+      await ctx.db.query<{ crew_id: string }>(
+        `select p.crew_id from parties p where p.id = $1
+         and (exists (select 1 from crew_members m where m.crew_id = p.crew_id and m.user_id = $2)
+              or exists (select 1 from party_members g where g.party_id = p.id and g.user_id = $2 and g.response = 'going'))`,
+        [request.params.id, user.id],
+      )
     )[0];
     if (!party) throw new HttpError(404, "not_found");
-    const rounds = await ctx.db.query<{ id: string; payer_id: string; amount: number; currency: string; member_ids: string; created_at: number }>(
-      "select id, payer_id, amount, currency, member_ids, created_at from rounds where party_id = $1 order by created_at desc",
+    const rounds = await ctx.db.query<{ id: string; payer_id: string; amount: number; currency: string; member_ids: string; created_at: number; expense_id: string | null; split: string | null }>(
+      `select r.id, r.payer_id, r.amount, r.currency, r.member_ids, r.created_at, e.id as expense_id, e.split
+       from rounds r left join expenses e on e.id = r.expense_id and e.deleted_at is null where r.party_id = $1 order by r.created_at desc`,
       [request.params.id],
     );
-    const present = await presentAt(ctx.db, request.params.id);
-    const rotation = await rotationFor(
-      ctx.db,
-      party.crew_id,
-      request.params.id,
-      present.map((p) => p.user_id),
+    const myDrinks = await ctx.db.query<{ round_id: string; kind: string; preset_id: string; sealed: string }>(
+      "select d.round_id, d.kind, d.preset_id, d.sealed from drinks d join rounds r on r.id = d.round_id where r.party_id = $1 and d.user_id = $2 and d.deleted_at is null",
+      [request.params.id, user.id],
     );
+    const drinkOf = (roundId: string) => {
+      const drink = myDrinks.find((d) => d.round_id === roundId);
+      if (!drink) return null;
+      const { volumeMl, abv, name } = ctx.sealer.open<{ volumeMl: number; abv: number; name: string | null }>(drink.sealed);
+      return { presetId: drink.preset_id, kind: drink.kind, volumeMl, abv, name };
+    };
+    const present = await presentAt(ctx.db, request.params.id);
+    const rotation = await rotationFor(ctx.db, party.crew_id, request.params.id, present);
     // The round's expense lands in this pool, so its amount has to be in the pool's currency.
-    const pool = (await ctx.db.query<{ id: string; currency: string }>("select id, currency from pools where party_id = $1 and closed_at is null limit 1", [request.params.id]))[0];
+    const pool = await partyPool(request.params.id, party.crew_id);
     const confirmed = rounds.length
       ? await ctx.db.query<{ round_id: string; user_id: string }>("select round_id, user_id from round_replies where round_id = any($1::uuid[]) and reply = 'ok'", [
           rounds.map((r) => r.id),
@@ -419,8 +538,11 @@ export function moneyRoutes(app: FastifyInstance, ctx: Context): void {
         memberIds: JSON.parse(r.member_ids) as string[],
         confirmedIds: confirmed.filter((c) => c.round_id === r.id).map((c) => c.user_id),
         at: r.created_at,
+        // Mine only: what I owe for it, and the drink it added to my night.
+        share: roundShares(r)[user.id] ?? null,
+        drink: drinkOf(r.id),
       })),
-      present: present.map((p) => ({ userId: p.user_id, name: p.display_name })),
+      present: present.map((p) => ({ userId: p.user_id, name: p.display_name, seen: p.seen, driver: p.driver })),
       nextPayerId: rotation.order[0] ?? null,
       rotation: rotation.order,
       standings: rotation.standings,
@@ -434,18 +556,14 @@ export function moneyRoutes(app: FastifyInstance, ctx: Context): void {
    */
   async function roundSummary(roundId: string, crewId: string, partyId: string) {
     const round = (
-      await ctx.db.query<{ amount: number; currency: string; payer_id: string; member_ids: string; expense_id: string | null }>(
-        "select amount, currency, payer_id, member_ids, expense_id from rounds where id = $1",
+      await ctx.db.query<{ amount: number; currency: string; payer_id: string; member_ids: string; expense_id: string | null; split: string | null }>(
+        `select r.amount, r.currency, r.payer_id, r.member_ids, e.id as expense_id, e.split
+         from rounds r left join expenses e on e.id = r.expense_id and e.deleted_at is null where r.id = $1`,
         [roundId],
       )
     )[0];
     const present = await presentAt(ctx.db, partyId);
-    const rotation = await rotationFor(
-      ctx.db,
-      crewId,
-      partyId,
-      present.map((p) => p.user_id),
-    );
+    const rotation = await rotationFor(ctx.db, crewId, partyId, present);
     if (!round) return { id: roundId, drinksAdded: 0, amount: 0, currency: null, shares: {}, nextPayerId: rotation.order[0] ?? null };
     const memberIds = JSON.parse(round.member_ids) as string[];
     return {
@@ -453,7 +571,7 @@ export function moneyRoutes(app: FastifyInstance, ctx: Context): void {
       drinksAdded: memberIds.length,
       amount: round.expense_id ? round.amount : 0,
       currency: round.currency,
-      shares: round.expense_id ? shares({ id: roundId, payerId: round.payer_id, amount: round.amount, currency: round.currency, split: { kind: "equal", members: memberIds } }) : {},
+      shares: roundShares(round),
       nextPayerId: rotation.order[0] ?? null,
     };
   }
@@ -500,7 +618,7 @@ export function moneyRoutes(app: FastifyInstance, ctx: Context): void {
     // Only people still out tonight: someone home safe does not get a drink added to their night.
     const present = new Set((await presentAt(ctx.db, request.params.id)).map((p) => p.user_id));
     if (!present.has(input.payerId) || memberIds.some((m) => !present.has(m))) throw new HttpError(400, "not_in_party");
-    const pool = (await ctx.db.query<{ id: string; currency: string }>("select id, currency from pools where party_id = $1 and closed_at is null limit 1", [request.params.id]))[0];
+    const pool = await partyPool(request.params.id, party.crew_id);
     if (input.amount > 0 && pool && pool.currency !== input.currency) throw new HttpError(400, "currency_mismatch");
     roundLogs.check(user.id);
 
@@ -533,7 +651,7 @@ export function moneyRoutes(app: FastifyInstance, ctx: Context): void {
             input.amount,
             input.currency,
             input.description ?? input.drink.name ?? input.drink.kind,
-            JSON.stringify({ kind: "equal", members: memberIds }),
+            JSON.stringify({ kind: "equal", members: memberIds, turns: true }),
             user.id,
             now,
             request.params.id,
@@ -553,18 +671,25 @@ export function moneyRoutes(app: FastifyInstance, ctx: Context): void {
       for (const memberId of memberIds) {
         const sealed = ctx.sealer.seal({ volumeMl: input.drink.volumeMl, abv: input.drink.abv, withFood: false, name: input.drink.name ?? null });
         await tx.query(
-          `insert into drinks (id, user_id, party_id, kind, preset_id, sealed, consumed_at, logged_at, updated_at, round_id) values ($1, $2, $3, $4, $5, $6, $7, $7, $7, $8)`,
-          [newId(), memberId, request.params.id, input.drink.kind, input.drink.presetId, sealed, now, input.id],
+          `insert into drinks (id, user_id, party_id, kind, preset_id, sealed, consumed_at, logged_at, updated_at, round_id, alcoholic) values ($1, $2, $3, $4, $5, $6, $7, $7, $7, $8, $9)`,
+          [newId(), memberId, request.params.id, input.drink.kind, input.drink.presetId, sealed, now, input.id, input.drink.abv > 0],
         );
-        await tx.query("update party_members set last_activity_at = $3 where party_id = $1 and user_id = $2", [request.params.id, memberId, now]);
+        await tx.query("update party_members m set last_activity_at = $3 from parties p where p.id = m.party_id and p.ends_at >= $3 and m.party_id = $1 and m.user_id = $2", [
+          request.params.id,
+          memberId,
+          now,
+        ]);
       }
     });
+    // N-29: whoever holds the phone is fine; the people they poured for may be asleep in a corner.
+    await seenAlive(ctx, user.id);
     ctx.live.notify(going, { type: "party.changed", partyId: request.params.id });
     ctx.live.notify(going, { type: "sync", reason: "own_write" });
     if (input.amount > 0) ctx.live.notify(going, { type: "crew.changed", crewId: party.crew_id });
-    await notifyRound(ctx, request.params.id, input.id, memberIds, user.id);
+    const summary = await roundSummary(input.id, party.crew_id, request.params.id);
+    await notifyRound(ctx, request.params.id, input.id, memberIds, user.id, { payerId: input.payerId, shares: summary.shares, currency: input.currency });
     await checkOvertakes(ctx, request.params.id);
-    return reply.status(201).send(await roundSummary(input.id, party.crew_id, request.params.id));
+    return reply.status(201).send(summary);
   });
 
   /**
@@ -611,7 +736,7 @@ export function moneyRoutes(app: FastifyInstance, ctx: Context): void {
     uuid.parse(request.params.roundId);
     const { reply } = z.object({ reply: z.enum(["ok", "notMe"]) }).parse(request.body);
     const round = (
-      await ctx.db.query<{ member_ids: string; expense_id: string | null }>("select member_ids, expense_id from rounds where id = $1 and party_id = $2", [
+      await ctx.db.query<{ member_ids: string; payer_id: string }>("select member_ids, payer_id from rounds where id = $1 and party_id = $2", [
         request.params.roundId,
         request.params.id,
       ])
@@ -625,7 +750,8 @@ export function moneyRoutes(app: FastifyInstance, ctx: Context): void {
       throw new HttpError(409, "conflict");
     }
     const members = JSON.parse(round.member_ids) as string[];
-    if (!members.includes(user.id)) throw new HttpError(404, "not_found");
+    // Someone who paid without drinking is told too, and has nothing to be taken out of.
+    if (!members.includes(user.id) && !(reply === "ok" && round.payer_id === user.id)) throw new HttpError(404, "not_found");
     const now = ctx.now();
 
     if (reply === "ok") {

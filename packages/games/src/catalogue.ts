@@ -91,8 +91,7 @@ export function isGameId(value: string): value is GameId {
 
 export type LockReason =
   | { kind: "needsFriends"; friends: number; missing: number }
-  | { kind: "needsPlayers"; min: number; missing: number }
-  | { kind: "tooManyPlayers"; max: number };
+  | { kind: "needsPlayers"; min: number; missing: number };
 
 /** O-48: whether a game with a friends unlock is open for someone who knows `knownPeople` people in the app. */
 export function isUnlocked(game: GameDefinition, knownPeople: number): boolean {
@@ -110,7 +109,6 @@ export function lockReason(game: GameDefinition, playerCount: number, knownPeopl
     return { kind: "needsFriends", friends, missing: friends - knownPeople };
   }
   if (playerCount < game.minPlayers) return { kind: "needsPlayers", min: game.minPlayers, missing: game.minPlayers - playerCount };
-  if (playerCount > game.maxPlayers) return { kind: "tooManyPlayers", max: game.maxPlayers };
   return null;
 }
 

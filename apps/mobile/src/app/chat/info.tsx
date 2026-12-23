@@ -2,14 +2,14 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { CIPHERSUITE } from "@crew/mls";
-import { setDisappearing, updateMeta } from "@/chat/engine";
+import { setDisappearing, setQuiet, updateMeta } from "@/chat/engine";
 import { timerLabel } from "@/chat/format";
-import { TIMER_CHOICES, useNames } from "@/chat/names";
+import { conversationTitle, TIMER_CHOICES, useNames } from "@/chat/names";
 import { useChat } from "@/chat/store";
 import { useT } from "@/i18n";
 import { api } from "@/server/api";
-import { leaveCrew, respondToParty } from "@/server/crewData";
-import { guarded } from "@/vault/vault";
+import { askLeaveCrew } from "@/crew/askLeave";
+import { respondToParty } from "@/server/crewData";
 import { useSession } from "@/server/session";
 import { Avatar } from "@/ui/Avatar";
 import { Button } from "@/ui/Button";
@@ -25,9 +25,9 @@ import { useCrewData } from "@/server/crewData";
 export default function ConversationInfoScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const i18n = useT();
-  const name = useNames();
   const me = useSession((s) => s.session?.userId ?? "");
   const conversation = useChat((s) => s.conversations.find((c) => c.id === id));
+  const name = useNames(conversation?.crewId);
   const meta = useChat((s) => s.meta);
   const [showKeyDetails, setShowKeyDetails] = useState(false);
   const [devices, setDevices] = useState<{ expected: number; inGroup: number } | null>(null);
@@ -45,8 +45,22 @@ export default function ConversationInfoScreen() {
   const admins = new Set(crews.find((c) => c.id === conversation.crewId)?.members.filter((m) => m.role === "admin").map((m) => m.id) ?? []);
   const setting = (key: "readReceipts" | "typing", value: boolean) => updateMeta((m) => ({ ...m, settings: { ...m.settings, [key]: value } }));
 
+  // Leaving the crew or the party is what takes this phone out of the group (MLS remove).
+  const leave = async () => {
+    if (conversation.kind === "crew" && conversation.crewId) {
+      const crewId = conversation.crewId;
+      const members = crews.find((c) => c.id === crewId)?.members.length ?? conversation.members.length;
+      if (await askLeaveCrew({ id: crewId, name: conversation.title, members }, i18n)) router.back();
+      return;
+    }
+    const { partyId } = conversation;
+    const ok = await confirmAction({ title: i18n.t("chat.leavePartyConfirm"), confirmLabel: i18n.t("chat.leaveParty"), cancelLabel: i18n.t("crew.leaveKeep"), destructive: false });
+    if (!ok || !partyId) return;
+    await respondToParty(partyId, "declined").then(() => router.back(), showFailure(i18n));
+  };
+
   return (
-    <Screen back title={conversation.title} withToasts>
+    <Screen back title={conversationTitle(conversation, name)} withToasts>
       {others.some((u) => meta.keyChanged[u]) ? (
         <Panel tint="amber">
           {others
@@ -98,7 +112,7 @@ export default function ConversationInfoScreen() {
             <Switch
               value={Boolean(meta.quiet?.includes(id))}
               accessibilityLabel={i18n.t("chat.quiet")}
-              onValueChange={(on) => updateMeta((m) => ({ ...m, quiet: on ? [...(m.quiet ?? []), id] : (m.quiet ?? []).filter((q) => q !== id) }))}
+              onValueChange={(on) => setQuiet(id, on)}
             />
           }
         />
@@ -131,21 +145,7 @@ export default function ConversationInfoScreen() {
           label={conversation.kind === "crew" ? i18n.t("chat.leaveCrew") : i18n.t("chat.leaveParty")}
           variant="danger"
           height={48}
-          onPress={() =>
-            void confirmAction({
-              title: conversation.kind === "crew" ? i18n.t("crew.leaveConfirm", { crew: conversation.title }) : i18n.t("chat.leavePartyConfirm"),
-              confirmLabel: i18n.t("crew.leave"),
-              cancelLabel: i18n.t("crew.leaveKeep"),
-            }).then((ok) => {
-              if (!ok) return;
-              // Leaving the crew or the party is what takes this phone out of the group (MLS remove).
-              if (conversation.kind === "crew" && conversation.crewId) {
-                const ran = guarded({ kind: "leaveCrew", crewId: conversation.crewId, crewName: conversation.title }, () => void leaveCrew(conversation.crewId!).catch(() => undefined));
-                if (!ran) showToast({ message: i18n.t("vault.queued") });
-              } else if (conversation.partyId) void respondToParty(conversation.partyId, "declined").catch(() => undefined);
-              router.back();
-            })
-          }
+          onPress={() => void leave()}
         />
       ) : null}
     </Screen>

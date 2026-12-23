@@ -4,9 +4,12 @@ import { StyleSheet, TextInput, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { duration, radius } from "@crew/design-tokens";
 import { useCrewLabels } from "@/crew/names";
-import { useT, type Translator } from "@/i18n";
+import { people } from "@/crew/people";
+import { useT } from "@/i18n";
 import { haptic } from "@/motion/haptics";
+import { nightRoute } from "@/party/rules";
 import { useCrewData } from "@/server/crewData";
+import { askRemoval } from "@/ui/removal";
 import { showFailure } from "@/server/errors";
 import { useSession } from "@/server/session";
 import {
@@ -32,7 +35,7 @@ import { Chip, Tag } from "@/ui/controls";
 import { Icon, type AnyIconName } from "@/ui/Icon";
 import { ScalePressable } from "@/ui/Pressable";
 import { Screen } from "@/ui/Screen";
-import { SkeletonRows } from "@/ui/Skeleton";
+import { Loading } from "@/ui/Loading";
 import { Text } from "@/ui/Text";
 import { EmptyState } from "@/ui/EmptyState";
 import { inputText } from "@/ui/inputText";
@@ -50,15 +53,6 @@ const ICONS: Record<FeedLine["kind"], AnyIconName> = {
   quote: "chat",
   reactions: "star",
 };
-
-/** « Jade », « Jade et Malik », « Jade, Malik et 2 autres ». */
-function people(ids: string[], nameOf: (id: string) => string, i18n: Translator): string {
-  const names = ids.map(nameOf);
-  if (names.length === 0) return i18n.t("feed.someone");
-  if (names.length === 1) return names[0]!;
-  if (names.length === 2) return i18n.t("feed.two", { a: names[0]!, b: names[1]! });
-  return i18n.plural("feed.many", names.length - 2, { a: names[0]!, b: names[1]! });
-}
 
 /** The words a comment is made of, with each @mention of a crew mate marked. */
 function mentionParts(text: string, mentions: string[], labelOf: (id: string) => string): { text: string; mention: boolean }[] {
@@ -174,7 +168,7 @@ function CommentRow({ crewId, comment, canDelete, onChange }: { crewId: string; 
           icon="trash"
           size={32}
           accessibilityLabel={i18n.t("feed.deleteComment")}
-          onPress={() => void deleteFeedComment(crewId, comment.id).then(onChange).catch(showFailure(i18n))}
+          onPress={() => void askRemoval(i18n, mentionParts(comment.text, comment.mentions, labelOf).map((part) => part.text).join("")).then((ok) => (ok ? deleteFeedComment(crewId, comment.id).then(onChange).catch(showFailure(i18n)) : undefined))}
         />
       ) : null}
     </View>
@@ -263,16 +257,21 @@ export default function FeedScreen() {
   const labels = useCrewLabels(crewId);
   const pulse = useFeedPulse((state) => (crewId ? (state[crewId] ?? 0) : 0));
   const [items, setItems] = useState<FeedEntry[] | null>(null);
+  const [failed, setFailed] = useState<unknown>(null);
+  const [names, setNames] = useState<Record<string, string>>({});
   const [open, setOpen] = useState<Set<string>>(new Set());
   const load = useCallback(
     () =>
       fetchFeed(crewId)
         .then((data) => {
           setItems(data.items);
+          setFailed(null);
+          setNames(data.names ?? {});
           // The markers were seen with this load: they clear now, the highlight stays until the next one.
           if (data.unseenMentions > 0) void markFeedSeen(crewId).catch(() => undefined);
         })
-        .catch(() => setItems((list) => list ?? [])),
+        // No network is not an empty crew: what was loaded stays, else the screen says so.
+        .catch(setFailed),
     [crewId],
   );
   useFocusEffect(
@@ -290,29 +289,36 @@ export default function FeedScreen() {
     // My own name, not "you": every line is a third-person sentence.
     const label = labels.get(id);
     if (id === me && !label) return myName ?? "?";
-    return label ?? "?";
+    // Someone who left the crew keeps the name the server knows them by.
+    return label ?? names[id] ?? "?";
   };
+  // Every line leads to what it talks about: the bar, the night under way, or its recap once over.
+  const toVenue = (id: string | undefined) => (id ? () => router.push({ pathname: "/venue", params: { id, crewId } }) : undefined);
+  const toParty = (id: string | undefined) =>
+    id ? () => router.push(nightRoute(id, useCrewData.getState().parties)) : undefined;
+  const wasThere = (id: string) => (useCrewData.getState().parties.find((p) => p.id === id)?.myResponse ?? "going") === "going";
   const line = (item: Line): { title: string; onPress?: () => void } => {
     switch (item.kind) {
       case "checkins":
-        return { title: i18n.t("feed.checkins", { who: people(item.userIds, nameOf, i18n), venue: item.venueName }) };
+        return { title: i18n.t("feed.checkins", { who: people(item.userIds, nameOf, i18n), venue: item.venueName }), onPress: toVenue(item.venueId) };
       case "photos":
         return {
           title: i18n.plural("feed.photos", item.count, { who: people(item.userIds, nameOf, i18n), party: item.partyName }),
-          onPress: () => router.push({ pathname: "/album", params: { partyId: item.partyId } }),
+          // The album is for those who were there; the others still have the night itself.
+          onPress: wasThere(item.partyId) ? () => router.push({ pathname: "/album", params: { partyId: item.partyId } }) : toParty(item.partyId),
         };
       case "party":
-        return { title: i18n.t("feed.party", { who: nameOf(item.by), name: item.name }) };
+        return { title: i18n.t("feed.party", { who: nameOf(item.by), name: item.name }), onPress: toParty(item.partyId) };
       case "poll":
         return { title: i18n.t("feed.poll", { who: nameOf(item.by), title: item.title }), onPress: () => router.push({ pathname: "/polls", params: { crewId } }) };
       case "takeover":
-        return { title: i18n.t("feed.takeover", { who: nameOf(item.userId), venue: item.venueName }) };
+        return { title: i18n.t("feed.takeover", { who: nameOf(item.userId), venue: item.venueName }), onPress: toVenue(item.venueId) };
       case "cheat":
-        return { title: i18n.t("feed.cheat", { who: nameOf(item.userId), venue: item.venueName }) };
+        return { title: i18n.t("feed.cheat", { who: nameOf(item.userId), venue: item.venueName }), onPress: toVenue(item.venueId) };
       case "joined":
         return { title: i18n.plural("feed.joined", item.userIds.length, { who: people(item.userIds, nameOf, i18n) }) };
       case "quote":
-        return { title: i18n.t("feed.quote", { text: item.text, who: item.saidBy ? nameOf(item.saidBy) : i18n.t("feed.someone") }) };
+        return { title: i18n.t("feed.quote", { text: item.text, who: item.saidBy ? nameOf(item.saidBy) : i18n.t("feed.someone") }), onPress: toParty(item.partyId) };
       case "reactions":
         return {
           title: i18n.plural("feed.reactions", item.count, { party: item.partyName }),
@@ -348,7 +354,7 @@ export default function FeedScreen() {
 
   return (
     <Screen back title={i18n.t("feed.title")} onRefresh={load} withToasts>
-      {items === null ? <SkeletonRows /> : null}
+      {items === null ? <Loading problem={failed} onRetry={() => { setFailed(null); void load(); }} /> : null}
       {items?.length === 0 ? <EmptyState icon="flame" text={i18n.t("feed.empty")} /> : null}
       {items?.map((item) => {
         if (item.kind !== "digest") return renderLine(item);

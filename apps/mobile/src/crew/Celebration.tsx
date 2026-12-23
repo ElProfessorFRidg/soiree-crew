@@ -6,9 +6,11 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { duration, radius, spring } from "@crew/design-tokens";
 import { useT, type Translator } from "@/i18n";
+import { formatDate } from "@/i18n/format";
 import { haptic } from "@/motion/haptics";
 import { Confetti } from "@/recap/Podium";
-import { fetchCrewStats } from "@/server/statsData";
+import { useSession } from "@/server/session";
+import { fetchCrewStats, type CrewStats } from "@/server/statsData";
 import { useTheme } from "@/theme";
 import { Button } from "@/ui/Button";
 import { Icon } from "@/ui/Icon";
@@ -31,8 +33,10 @@ export function momentText(moment: CrewMoment, i18n: Translator): string {
  * with confetti and a heavy haptic, the first time this phone sees it. With Reduce Motion the
  * card fades in, no confetti, same text.
  */
-export function Celebration({ crewId, moments }: { crewId: string; moments: readonly CrewMoment[] }) {
+export function Celebration({ crewId, moments, honours }: { crewId: string; moments: readonly CrewMoment[]; honours: CrewStats["honours"] }) {
   const i18n = useT();
+  const me = useSession((state) => state.session?.userId);
+  const joinedAt = honours.find((h) => h.userId === me)?.joinedAt;
   const theme = useTheme();
   const reduceMotion = useReducedMotion();
   const seen = useCelebrated((state) => state.seen[crewId]);
@@ -45,13 +49,16 @@ export function Celebration({ crewId, moments }: { crewId: string; moments: read
 
   useEffect(() => {
     if (moment || !hydrated) return;
-    const next = momentToCelebrate(moments, seen ?? [], Date.now());
-    if (!next) return;
+    const next = momentToCelebrate(moments, seen, Date.now(), joinedAt);
+    if (!next) {
+      if (!seen) useCelebrated.setState((state) => ({ seen: { ...state.seen, [crewId]: moments.map((m) => m.id) } }));
+      return;
+    }
     // Every moment known now counts as seen: one celebration, never a queue of them.
     useCelebrated.setState((state) => ({ seen: { ...state.seen, [crewId]: moments.map((m) => m.id) } }));
     setMoment(next);
     haptic.heavy();
-  }, [crewId, moments, seen, moment, hydrated]);
+  }, [crewId, moments, seen, moment, hydrated, joinedAt]);
 
   useEffect(() => {
     if (!moment) return;
@@ -66,12 +73,12 @@ export function Celebration({ crewId, moments }: { crewId: string; moments: read
       <View style={[styles.backdrop, { backgroundColor: theme.scrim }]}>
         <Confetti replay={1} delayMs={0} />
         <Animated.View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.amber }, style]} accessibilityViewIsModal accessibilityLiveRegion="polite">
-          <Icon name={moment.kind === "firstConquest" ? "crown" : "star"} color={theme.amber} size={40} />
+          <Icon name={moment.kind === "firstConquest" ? "crown" : "star"} color={theme.amberText} size={40} />
           <Text variant="h1" align="center">
             {momentText(moment, i18n)}
           </Text>
           <Text variant="small" align="center">
-            {new Intl.DateTimeFormat(i18n.locale, { day: "numeric", month: "long", year: "numeric" }).format(new Date(`${moment.night}T12:00:00`))}
+            {formatDate(new Date(`${moment.night}T12:00:00`), i18n, { day: "numeric", month: "long", year: "numeric" })}
           </Text>
           <Button label={i18n.t("common.close")} height={52} onPress={() => setMoment(null)} />
         </Animated.View>
@@ -82,13 +89,13 @@ export function Celebration({ crewId, moments }: { crewId: string; moments: read
 
 /** On the Crew tab: looks for a new moment once per visit, so the celebration does not wait for the stats screen. */
 export function CrewCelebration({ crewId }: { crewId: string }) {
-  const [moments, setMoments] = useState<CrewMoment[] | null>(null);
+  const [stats, setStats] = useState<CrewStats | null>(null);
   useEffect(() => {
     void fetchCrewStats(crewId)
-      .then((stats) => setMoments(stats.moments ?? []))
+      .then(setStats)
       .catch(() => undefined);
   }, [crewId]);
-  return moments?.length ? <Celebration crewId={crewId} moments={moments} /> : null;
+  return stats?.moments?.length ? <Celebration crewId={crewId} moments={stats.moments} honours={stats.honours} /> : null;
 }
 
 const styles = StyleSheet.create({

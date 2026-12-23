@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { breathRatio, countryRules, drivingLimit, formatBacValue, nightKey } from "@crew/units";
+import { breathRatio, countryRules, drivingLimit, formatBacValue } from "@crew/units";
+import { eveningOf, tonightOf } from "@/drinks/evening";
 import { useCrewNames } from "@/crew/names";
 import { FilterChips } from "@/stats/FilterChips";
 import { useMyStats } from "@/stats/useMyStats";
 import { BacChart } from "@/curve/BacChart";
 import { buildSeries, gramStats, type CurvePeriod } from "@/curve/series";
 import { useT } from "@/i18n";
-import { formatClock } from "@/i18n/format";
+import { formatClock, formatDate } from "@/i18n/format";
 import { RecapCurves } from "@/recap/RecapCurves";
 import { useLiveParty } from "@/server/crewData";
 import { fetchRecap, type Recap } from "@/server/recapData";
@@ -20,11 +21,12 @@ import { Numeral, Text } from "@/ui/Text";
 
 const PERIODS: readonly CurvePeriod[] = ["day", "week", "month", "total", "average"];
 
-function nightStart(now: number, boundaryHour: number): number {
+/** The day boundary before `now`, or the evening's first glass when it goes on past it. */
+function nightStart(now: number, boundaryHour: number, tonight: readonly { consumedAt: number }[]): number {
   const start = new Date(now);
   if (start.getHours() < boundaryHour) start.setDate(start.getDate() - 1);
   start.setHours(boundaryHour, 0, 0, 0);
-  return start.getTime();
+  return Math.min(start.getTime(), ...tonight.map((d) => d.consumedAt));
 }
 
 export default function CurveScreen() {
@@ -39,15 +41,15 @@ export default function CurveScreen() {
   const mine = useMyStats();
   const crewName = useCrewNames();
   const nights = period === "day" ? null : mine.nights;
+  const evening = useMemo(() => eveningOf(allIntakes, preferences.dayBoundaryHour), [allIntakes, preferences.dayBoundaryHour]);
   const intakes = useMemo(
-    () => (nights ? allIntakes.filter((d) => nights.has(nightKey(d.consumedAt, -new Date(d.consumedAt).getTimezoneOffset(), preferences.dayBoundaryHour))) : allIntakes),
-    [allIntakes, nights, preferences.dayBoundaryHour],
+    () => (nights ? allIntakes.filter((d) => nights.has(evening(d.consumedAt))) : allIntakes),
+    [allIntakes, nights, evening],
   );
 
   const rules = countryRules(preferences.legalCountry);
   const ratio = breathRatio(rules);
   const legalLimit = drivingLimit(rules, preferences.driverCategory);
-  const offsetMinutes = -new Date(now).getTimezoneOffset();
 
   const series = useMemo(
     () =>
@@ -56,22 +58,20 @@ export default function CurveScreen() {
             intakes,
             profile,
             now,
-            nightStart: nightStart(now, preferences.dayBoundaryHour),
-            offsetMinutes,
-            boundaryHour: preferences.dayBoundaryHour,
+            nightStart: nightStart(now, preferences.dayBoundaryHour, tonightOf({ drinks: allIntakes, water: [] }, now, preferences.dayBoundaryHour).drinks),
+            eveningOf: evening,
           })
         : null,
-    [period, intakes, profile, now, preferences.dayBoundaryHour, offsetMinutes],
+    [period, intakes, allIntakes, profile, now, preferences.dayBoundaryHour, evening],
   );
-  const stats = useMemo(() => gramStats(intakes, now, offsetMinutes, preferences.dayBoundaryHour), [intakes, now, offsetMinutes, preferences.dayBoundaryHour]);
+  const stats = useMemo(() => gramStats(intakes, now, evening), [intakes, now, evening]);
 
   if (!series || !storedProfile) return null;
 
   const unitLabel = i18n.t(`units.${preferences.bacUnit}`);
   const formatValue = (gPerL: number) => `${formatBacValue(gPerL, preferences.bacUnit, ratio, i18n.locale)} ${unitLabel}`;
-  const dateFormat = new Intl.DateTimeFormat(i18n.locale, { day: "numeric", month: "short" });
   const formatX = (at: number) =>
-    series.kind === "timeline" ? formatClock(at, i18n.language, preferences.hourCycle) : dateFormat.format(new Date(at));
+    series.kind === "timeline" ? formatClock(at, i18n.language, preferences.hourCycle) : formatDate(at, i18n, { day: "numeric", month: "short" });
   const body = i18n.t(`profile.${storedProfile.declaredBody}`).toLocaleLowerCase(i18n.locale);
 
   return (

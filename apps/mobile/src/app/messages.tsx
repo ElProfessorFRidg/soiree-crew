@@ -4,8 +4,8 @@ import { StyleSheet, View } from "react-native";
 import { avatarColor, palette, radius } from "@crew/design-tokens";
 import { refreshConversations, startChat } from "@/chat/engine";
 import { RelativeTime } from "@/ui/RelativeTime";
-import { useNames } from "@/chat/names";
-import { unreadCount, useChat, type ChatMessage, type Conversation } from "@/chat/store";
+import { conversationTitle, useNames } from "@/chat/names";
+import { lastMessage, unreadCount, useChat, type ChatMessage, type Conversation } from "@/chat/store";
 import { Field } from "@/crew/Field";
 import { useT } from "@/i18n";
 import { useSession } from "@/server/session";
@@ -20,12 +20,12 @@ import { Text } from "@/ui/Text";
 import { EmptyState } from "@/ui/EmptyState";
 
 /** Groups get a rounded square, people a circle, as in the prototype. */
-function ConversationMark({ conversation }: { conversation: Conversation }) {
-  if (conversation.kind === "direct") return <Avatar personId={conversation.otherUserId ?? conversation.id} name={conversation.title} />;
+function ConversationMark({ conversation, title }: { conversation: Conversation; title: string }) {
+  if (conversation.kind === "direct") return <Avatar personId={conversation.otherUserId ?? conversation.id} name={title} />;
   return (
     <View style={[styles.square, { backgroundColor: avatarColor(conversation.id) }]}>
       <Text variant="h3" color={palette.accent.onAccent} style={styles.squareText}>
-        {initials(conversation.title)}
+        {initials(title)}
       </Text>
     </View>
   );
@@ -48,7 +48,7 @@ export default function MessagesScreen() {
 
   const preview = (c: Conversation): string => {
     if (c.readOnly && c.kind === "party") return i18n.t("chat.archived");
-    const last = [...(messages[c.id] ?? [])].reverse().find((m) => m.kind !== "timer");
+    const last = lastMessage(messages[c.id]);
     if (!last) return c.kind === "direct" ? i18n.t("chat.sayHello") : i18n.t("chat.noMessages");
     const text = last.deleted
       ? i18n.t("chat.deleted")
@@ -59,7 +59,8 @@ export default function MessagesScreen() {
             ? i18n.t("chat.videoPreview")
             : i18n.t("chat.photoPreview")
         : (last.body ?? "");
-    return c.kind === "direct" || last.senderId === me ? text : i18n.t("chat.fromName", { name: name(last.senderId), text });
+    if (last.senderId === me) return last.deleted ? text : i18n.t("chat.fromMe", { text });
+    return c.kind === "direct" ? text : i18n.t("chat.fromName", { name: name(last.senderId, c.crewId), text });
   };
 
   const results = useMemo(() => {
@@ -85,7 +86,7 @@ export default function MessagesScreen() {
             {results.map(({ conversation, message }, index) => (
               <Row
                 key={`${conversation.id}-${message.id}`}
-                title={conversation.title}
+                title={conversationTitle(conversation, name)}
                 subtitle={message.body}
                 leading={<Icon name="search" color={theme.textMuted} />}
                 trailing={<RelativeTime at={message.at} />}
@@ -112,16 +113,16 @@ export default function MessagesScreen() {
         <View>
           {conversations.map((c, index) => {
             const unread = meta.quiet?.includes(c.id) ? 0 : unreadCount(c.id, me);
-            const last = c.lastAt ?? (messages[c.id]?.at(-1)?.at ?? null);
+            const title = conversationTitle(c, name);
             return (
               <Row
                 key={c.id}
-                title={c.title}
+                title={title}
                 subtitle={preview(c)}
-                leading={<ConversationMark conversation={c} />}
+                leading={<ConversationMark conversation={c} title={title} />}
                 trailing={
                   <View style={styles.side}>
-                    {last ? <RelativeTime at={last} /> : null}
+                    {c.lastAt ? <RelativeTime at={c.lastAt} /> : null}
                     {unread ? <Tag tone="amber" label={i18n.number(unread)} /> : null}
                   </View>
                 }
@@ -133,8 +134,8 @@ export default function MessagesScreen() {
           {held.length ? (
             <Row
               title={i18n.plural("chat.heldCount", held.length)}
-              subtitle={firstHeld ? i18n.t("chat.heldFor", { name: firstHeld.title }) : undefined}
-              leading={<Icon name="clock" color={theme.amber} />}
+              subtitle={firstHeld ? i18n.t("chat.heldFor", { name: conversationTitle(firstHeld, name) }) : undefined}
+              leading={<Icon name="clock" color={theme.amberText} />}
               trailing={<Button label={i18n.t("chat.see")} variant="secondary" height={40} onPress={() => router.push("/chat/backup")} />}
               last
             />

@@ -51,12 +51,12 @@ describe("public places (COM-01, COM-02, PROF-04)", () => {
     expect((await review(a.user, a.venueId, "anonymous")).statusCode).toBe(200);
 
     // Théo's crew has its own pin at the same spot: same place, same reviews, author hidden.
-    const seen = (await place(b.user, b.venueId)) as { reviews: { author: unknown; text: string }[]; ratings: { vibe: number | null }; ratingCount: number; usersThisMonth: number };
+    const seen = (await place(b.user, b.venueId)) as { reviews: { author: unknown; text: string }[]; ratings: { vibe: number | null }; ratingCount: number; usersThisMonth: number | null };
     expect(seen.reviews).toHaveLength(1);
     expect(seen.reviews[0]!.author).toBeNull();
     expect(seen.ratings.vibe).toBe(5);
-    // COM-06: one visitor is a person, not a crowd. Strangers see nothing until there are five.
-    expect(seen.usersThisMonth).toBe(0);
+    // COM-06: one visitor is a person, not a crowd. Strangers see nothing until there are five, and nothing is not zero.
+    expect(seen.usersThisMonth).toBeNull();
 
     // "Only me" leaves the rating and the page.
     await review(a.user, a.venueId, "me");
@@ -74,6 +74,12 @@ describe("public places (COM-01, COM-02, PROF-04)", () => {
     let page = (await place(a.user, a.venueId)) as { door: { always: number; adultsOnly: number }; events: { going: number; mine: boolean }[]; regulars: unknown[] };
     expect(page.door).toMatchObject({ always: 1, adultsOnly: 1 });
     expect(page.events[0]).toMatchObject({ going: 1, mine: true });
+    // Only its author takes an evening back.
+    const theo = await crewAtZinc("theo");
+    const remove = (user: typeof a.user) => app.inject({ method: "DELETE", url: `/v1/events/${eventId}`, headers: user.auth });
+    expect((await remove(theo.user)).statusCode).toBe(404);
+    expect((await remove(a.user)).statusCode).toBe(204);
+    expect(((await place(a.user, a.venueId)) as typeof page).events).toEqual([]);
     expect(page.regulars).toEqual([]);
     // PROF-09: opting in is not enough while the venues section is not public.
     await app.inject({ method: "PUT", url: "/v1/me/profile", headers: a.user.auth, payload: { regularOptIn: true } });
@@ -86,7 +92,39 @@ describe("public places (COM-01, COM-02, PROF-04)", () => {
     expect(page.regulars).toEqual([]);
     clock += 25 * 60 * MIN;
     page = (await place(a.user, a.venueId)) as typeof page;
-    expect(page.regulars).toMatchObject([{ name: "jade", nights: 1, legend: true }]);
+    // One night there makes a regular of the month, not a legend.
+    expect(page.regulars).toMatchObject([{ name: "jade", nights: 1, legend: false }]);
+  });
+
+  it("calls someone the legend of the house from three nights, and only ahead of everyone (COM-03)", async () => {
+    const a = await crewAtZinc("jade");
+    const b = await crewAtZinc("theo");
+    for (const { user } of [a, b]) await app.inject({ method: "PUT", url: "/v1/me/profile", headers: user.auth, payload: { regularOptIn: true, audiences: { venues: "everyone" } } });
+    const visit = (who: { user: User; venueId: string }) =>
+      db.query(
+        `insert into check_ins (id, user_id, venue_id, at, last_proof_at, verdict, risk, signals, config_version, fix_hash, created_at)
+         values ($1, $2, $3, $4, $4, 'accepted', 0, '[]', 1, 'h', $4)`,
+        [randomUUID(), who.user.id, who.venueId, clock],
+      );
+    const legends = async () => ((await place(a.user, a.venueId)) as { regulars: { name: string; nights: number; legend: boolean }[] }).regulars.map((r) => [r.name, r.nights, r.legend]);
+    const nights = async (n: number, ...who: { user: User; venueId: string }[]) => {
+      for (let i = 0; i < n; i++) {
+        for (const w of who) await visit(w);
+        clock += 24 * 60 * MIN;
+      }
+      clock += MIN;
+    };
+    await nights(2, a, b);
+    await nights(1, a, b);
+    expect(await legends()).toEqual([
+      ["jade", 3, false],
+      ["theo", 3, false],
+    ]);
+    await nights(1, b);
+    expect(await legends()).toEqual([
+      ["theo", 4, true],
+      ["jade", 3, false],
+    ]);
   });
 
   it("finds places nearby, one line per place, with filters", async () => {
@@ -98,6 +136,10 @@ describe("public places (COM-01, COM-02, PROF-04)", () => {
     expect(await near("")).toHaveLength(1);
     expect((await near("&maxPint=800"))[0]?.pint).toBe(700);
     expect(await near("&maxPint=500")).toHaveLength(0);
+    // Seven euros are not seven pounds.
+    expect((await near("&currency=GBP"))[0]).toMatchObject({ pint: 700, pintCurrency: "EUR" });
+    expect(await near("&maxPint=800&currency=GBP")).toHaveLength(0);
+    expect(await near("&maxPint=800&currency=EUR")).toHaveLength(1);
     expect(await near("&strict=1")).toHaveLength(0);
   });
 });

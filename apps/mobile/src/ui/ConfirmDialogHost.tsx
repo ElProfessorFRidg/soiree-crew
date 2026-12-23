@@ -17,6 +17,8 @@ export function ConfirmDialogHost() {
   const insets = useSafeAreaInsets();
   const active = useCurrentConfirmation();
   const phone = width < 700;
+  const large = active?.large === true;
+  const stacked = large || width < 380;
 
   useEffect(() => () => cancelConfirmations(), []);
   useEffect(() => {
@@ -53,19 +55,19 @@ export function ConfirmDialogHost() {
             {phone ? <View style={[styles.handle, { backgroundColor: theme.handle }]} /> : null}
             <Text variant="h2" accessibilityRole="header">{active.title}</Text>
             {active.body ? <Text variant="body">{active.body}</Text> : null}
-            <View style={[styles.actions, width < 380 && styles.stacked]}>
+            <View style={[styles.actions, stacked && styles.stacked]}>
               <Button
                 label={active.cancelLabel}
                 variant="outline"
-                height={48}
-                style={width < 380 ? undefined : styles.action}
+                height={large ? 64 : 48}
+                style={stacked ? undefined : styles.action}
                 onPress={() => answer(false)}
               />
               <Button
                 label={active.confirmLabel}
                 variant={active.destructive === false ? "primary" : "danger"}
-                height={48}
-                style={width < 380 ? undefined : styles.action}
+                height={large ? 64 : 48}
+                style={stacked ? undefined : styles.action}
                 onPress={() => answer(true)}
               />
             </View>

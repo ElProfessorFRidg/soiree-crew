@@ -3,7 +3,7 @@ import { radius } from "@crew/design-tokens";
 import { useT } from "@/i18n";
 import { VISIBILITY_KEYS, type VisibilityKey } from "@/onboarding/visibility";
 import { useTheme } from "@/theme";
-import { Avatar } from "@/ui/Avatar";
+import { Avatar, FacesShown } from "@/ui/Avatar";
 import { Icon } from "@/ui/Icon";
 import { Text } from "@/ui/Text";
 
@@ -22,7 +22,10 @@ export function ProfilePreview({ focus, open, name, personId, caption, selected 
     >
       <Text variant="label">{caption}</Text>
       <View style={styles.head}>
-        <Avatar personId={personId} name={name} size={28} />
+        {/* Strangers never see the photo. */}
+        <FacesShown.Provider value={false}>
+          <Avatar personId={personId} name={name} size={28} />
+        </FacesShown.Provider>
         <Text variant="h3" numberOfLines={1} style={styles.flex}>
           {name}
         </Text>
@@ -32,7 +35,7 @@ export function ProfilePreview({ focus, open, name, personId, caption, selected 
         if (!live) return <View key={key} style={[styles.bar, { backgroundColor: theme.surfaceRaised }]} />;
         return open ? (
           <View key={key} style={styles.line}>
-            <Icon name="check" size={14} color={theme.amber} />
+            <Icon name="check" size={14} color={theme.amberText} />
             <Text variant="small" numberOfLines={2} style={styles.flex}>
               {i18n.t(`journey.sample.${key}`)}
             </Text>

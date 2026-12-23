@@ -41,6 +41,9 @@ export interface Context {
   webAppUrl?: string;
 }
 
+/** O-01: whether this server takes Apple identities (an empty APPLE_CLIENT_ID turns it off). */
+export const offersApple = (ctx: Context): boolean => Boolean(ctx.apple?.clientIds.length);
+
 export class HttpError extends Error {
   constructor(
     readonly status: number,
@@ -84,6 +87,20 @@ export async function userFromToken(ctx: Context, token: string | undefined): Pr
   }
   if (now - row.last_seen_at > SEEN_GRANULARITY_MS) await ctx.db.query("update sessions set last_seen_at = $1 where token_hash = $2", [now, hash]);
   return { id: row.id, username: row.username, displayName: row.display_name };
+}
+
+/** SEC-07: how long a token ended from elsewhere is told so; after that it is as unknown as any other. */
+export const REVOKED_KEPT_MS = 90 * 24 * 3_600_000;
+
+/** Why a token opens nothing: its session was ended from elsewhere, or it is expired or unknown. */
+export async function refusalCode(ctx: Context, token: string | undefined): Promise<"session_revoked" | "unauthenticated"> {
+  if (!token) return "unauthenticated";
+  const revoked = await ctx.db.query("select 1 from revoked_sessions where token_hash = $1 and revoked_at > $2", [hashToken(token), ctx.now() - REVOKED_KEPT_MS]);
+  return revoked.length ? "session_revoked" : "unauthenticated";
+}
+
+export async function purgeRevokedSessions(ctx: Context): Promise<void> {
+  await ctx.db.query("delete from revoked_sessions where revoked_at <= $1", [ctx.now() - REVOKED_KEPT_MS]);
 }
 
 export function bearer(request: FastifyRequest): string | undefined {

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PointBlankContent } from "../content/types";
 import { seededRandom } from "../random";
 import { players } from "../testing";
-import { POINT_BLANK_SECRET_SIPS, createPointBlank, pointBlankPenalties, pointBlankReducer, type PointBlankAction, type PointBlankState } from "./pointBlank";
+import { POINT_BLANK_SECRET_SIPS, createPointBlank, fingersLeft, pointBlankPenalties, pointBlankReducer, type PointBlankAction, type PointBlankState } from "./pointBlank";
 
 const content: PointBlankContent = {
   open: {
@@ -85,5 +85,28 @@ describe("Point Blank", () => {
     state = act(state, { type: "next" });
     expect(state.phase).toBe("end");
     expect(state.endReason).toBe("completed");
+  });
+
+  it("does not skip a reader when the current one leaves on the result", () => {
+    let state = act(start(), { type: "next" }, { type: "startRecording" }, { type: "done" });
+    state = act(state, { type: "removePlayer", playerId: "p1" }, { type: "next" });
+    expect(state.readerId).toBe("p2");
+  });
+});
+
+describe("the fingers still to count", () => {
+  it("goes from one each to none, and never below", () => {
+    let state = act(start("normal", 3), { type: "next" }, { type: "startRecording" });
+    expect(fingersLeft(state)).toBe(3);
+    state = act(state, ...Array.from({ length: 5 }, () => ({ type: "point", playerId: "p2", delta: 1 }) as const));
+    expect(fingersLeft(state)).toBe(0);
+    expect(state.fingers.p2).toBe(3);
+    expect(fingersLeft(act(state, { type: "point", playerId: "p2", delta: -1 }))).toBe(1);
+  });
+
+  it("lists who pays in the order of the table, whoever was counted first", () => {
+    const point = (playerId: string) => ({ type: "point", playerId, delta: 1 }) as const;
+    const state = act(start("hard"), { type: "next" }, { type: "startRecording" }, point("p4"), point("p2"), point("p4"), { type: "done" });
+    expect(state.lastPenalties.map((l) => l.playerId)).toEqual(["p2", "p4"]);
   });
 });

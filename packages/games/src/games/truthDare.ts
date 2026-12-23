@@ -16,7 +16,7 @@ import {
   type TurnOrder,
 } from "../core";
 import type { TruthDareContent } from "../content/types";
-import { leveledDeck, usesOther, type LeveledItem } from "../deck";
+import { leveledDeck, usesOther, type LastSeen, type LeveledItem } from "../deck";
 import { pickOne, type Random } from "../random";
 
 export type TruthDareKind = "truth" | "dare";
@@ -36,7 +36,8 @@ export interface TruthDareState {
   piles: Readonly<Record<TruthDareKind, LeveledItem<string>[]>>;
   content: TruthDareContent;
   current: TruthDareCard | null;
-  phase: "choose" | "card" | "end";
+  /** `refused`: what it costs is on the table, the same person still has the turn. */
+  phase: "choose" | "card" | "refused" | "end";
   turns: number;
   ledger: PenaltyLedger;
   lastPenalties: PenaltyLine[];
@@ -48,19 +49,20 @@ export type TruthDareAction =
   | { type: "choose"; kind: TruthDareKind }
   | { type: "done" }
   | { type: "refuse" }
+  | { type: "pass" }
   | { type: "removePlayer"; playerId: string }
   | { type: "addPlayer"; player: Player }
   | { type: "stop" };
 
-export function createTruthDare(options: { players: Player[]; level: GameLevel; content: TruthDareContent; rng: Random }): TruthDareState {
+export function createTruthDare(options: { players: Player[]; level: GameLevel; content: TruthDareContent; rng: Random; seen?: LastSeen<string> }): TruthDareState {
   const enough = options.players.length >= 2;
   return {
     level: options.level,
     order: { players: [...options.players], turn: 0 },
     roster: [...options.players],
     piles: {
-      truth: leveledDeck(options.content.truth, options.level, null, options.rng, "truth:"),
-      dare: leveledDeck(options.content.dare, options.level, null, options.rng, "dare:"),
+      truth: leveledDeck(options.content.truth, options.level, null, options.rng, "truth:", options.seen),
+      dare: leveledDeck(options.content.dare, options.level, null, options.rng, "dare:", options.seen),
     },
     content: options.content,
     current: null,
@@ -77,8 +79,8 @@ function others(state: TruthDareState, playerId: string): Player[] {
   return state.order.players.filter((p) => p.id !== playerId);
 }
 
-function finish(state: TruthDareState, lines: PenaltyLine[]): TruthDareState {
-  return { ...state, current: null, phase: "choose", order: nextTurn(state.order), turns: state.turns + 1, ledger: addPenalties(state.ledger, lines), lastPenalties: lines };
+function finish(state: TruthDareState): TruthDareState {
+  return { ...state, current: null, phase: "choose", order: nextTurn(state.order), turns: state.turns + 1, lastPenalties: [] };
 }
 
 export function truthDareReducer(state: TruthDareState, action: TruthDareAction, rng: Random): TruthDareState {
@@ -106,27 +108,34 @@ export function truthDareReducer(state: TruthDareState, action: TruthDareAction,
       };
     }
     case "done":
-      return state.phase === "card" ? finish(state, []) : state;
+      return state.phase === "card" ? finish(state) : state;
     case "refuse": {
       if (state.phase !== "card" || !state.current) return state;
       const playerId = state.current.playerId;
+      const lines = [{ playerId, sips: TRUTH_DARE_REFUSAL_SIPS[state.level] }];
       return {
-        ...finish(state, [{ playerId, sips: TRUTH_DARE_REFUSAL_SIPS[state.level] }]),
+        ...state,
+        phase: "refused",
+        ledger: addPenalties(state.ledger, lines),
+        lastPenalties: lines,
         refusals: { ...state.refusals, [playerId]: (state.refusals[playerId] ?? 0) + 1 },
       };
     }
+    case "pass":
+      return state.phase === "refused" ? finish(state) : state;
     case "removePlayer": {
       const order = removeFromOrder(state.order, action.playerId);
       if (order.players.length < 2) return { ...state, order, phase: "end", endReason: "notEnoughPlayers" };
-      let { current, phase } = state;
+      let { current, phase, lastPenalties } = state;
       if (current?.playerId === action.playerId) {
         current = null;
         phase = "choose";
+        lastPenalties = [];
       } else if (current?.otherId === action.playerId) {
         const pool = order.players.filter((p) => p.id !== current?.playerId);
         current = { ...current, otherId: pool.length > 0 ? pickOne(rng, pool).id : null };
       }
-      return { ...state, order, current, phase };
+      return { ...state, order, current, phase, lastPenalties };
     }
     case "addPlayer": {
       if (state.order.players.some((p) => p.id === action.player.id)) return state;

@@ -1,9 +1,13 @@
+import { eveningsOf } from "@crew/units";
+import { holdsAlcohol } from "./alcohol";
 import type { Context } from "./context";
 import { audiencesOf, canSee } from "./profileRules";
-import { median, usualTime } from "./stats";
+import { median, MIN_HABIT_NIGHTS, usualTime } from "./stats";
 import { nightOf, offsetMinutes, userClock } from "./time";
 
 const HOUR_MS = 3_600_000;
+/** N-25: "home safe" answered this long after the end was the reminder seen the next day, not the way home. */
+export const LATE_HOME_MS = 12 * HOUR_MS;
 
 export interface PersonalClock {
   timeZone: string;
@@ -23,6 +27,13 @@ export async function personalClock(ctx: Context, userId: string): Promise<Perso
   );
   return { timeZone: crew[0]?.time_zone ?? "Europe/Paris", dayBoundaryHour: clock.dayBoundaryHour };
 }
+
+/** QOL-02: the evening of any moment for this person, an after-party past their day boundary included. The phone counts the same way. */
+const eveningsFor = (clock: PersonalClock, times: readonly number[]) =>
+  eveningsOf(times, {
+    keyOf: (at) => nightOf(at, clock.timeZone, clock.dayBoundaryHour),
+    hourOf: (at) => new Date(at + offsetMinutes(at, clock.timeZone) * 60_000).getUTCHours(),
+  });
 
 /**
  * N-16: the people a viewer may filter figures by: crew mates whose "nights" profile section is
@@ -68,11 +79,12 @@ export interface OwnNight {
  */
 export async function ownNights(ctx: Context, ownerId: string): Promise<{ nights: OwnNight[]; timeZone: string }> {
   const clock = await personalClock(ctx, ownerId);
-  const keyOf = (at: number) => nightOf(at, clock.timeZone, clock.dayBoundaryHour);
-  const drinks = await ctx.db.query<{ party_id: string | null; consumed_at: number }>(
-    "select party_id, consumed_at from drinks where user_id = $1 and deleted_at is null and kind <> 'soft' and consumed_at > 0 order by consumed_at",
+  const drunk = await ctx.db.query<{ party_id: string | null; consumed_at: number; alcoholic: boolean }>(
+    `select party_id, consumed_at, ${holdsAlcohol()} as alcoholic from drinks where user_id = $1 and deleted_at is null and consumed_at > 0 order by consumed_at`,
     [ownerId],
   );
+  const keyOf = eveningsFor(clock, drunk.map((d) => Number(d.consumed_at)));
+  const drinks = drunk.filter((d) => d.alcoholic);
   const going = await ctx.db.query<{ starts_at: number }>(
     "select p.starts_at from party_members m join parties p on p.id = m.party_id where m.user_id = $1 and m.response = 'going'",
     [ownerId],
@@ -108,55 +120,66 @@ export interface Habits {
 }
 
 /**
- * N-13: a person's habits from what the server holds: drinks, check-ins and "home safe". A night
- * ends with its last sign of life: the last drink, leaving a venue, or getting home. Check-ins and
- * getting home belong to the night they started in, even when they end after the day boundary.
+ * N-13: a person's habits from what the server holds: drinks, check-ins and "home safe". Each figure
+ * waits for three nights that say something about it: the first drink, a pace, a way home (leaving a
+ * venue or getting home; a last drink says nothing about when someone left). Check-ins and getting
+ * home belong to the night they started in, even when they end after the day boundary.
  * `only` restricts the figures to some nights (N-16 filters).
  */
 export async function personalHabits(ctx: Context, userId: string, clock: PersonalClock, only?: ReadonlySet<string>): Promise<Habits> {
-  const keyOf = (at: number) => nightOf(at, clock.timeZone, clock.dayBoundaryHour);
-  const drinks = await ctx.db.query<{ consumed_at: number }>(
-    "select consumed_at from drinks where user_id = $1 and deleted_at is null and kind <> 'soft' and consumed_at > 0 order by consumed_at",
+  const drunk = await ctx.db.query<{ consumed_at: number; alcoholic: boolean }>(
+    `select consumed_at, ${holdsAlcohol()} as alcoholic from drinks where user_id = $1 and deleted_at is null and consumed_at > 0 order by consumed_at`,
     [userId],
   );
-  const checkIns = await ctx.db.query<{ at: number; until: number }>(
-    "select at, coalesce(ended_at, last_proof_at) as until from check_ins where user_id = $1 and verdict = 'accepted'",
+  const keyOf = eveningsFor(clock, drunk.map((d) => Number(d.consumed_at)));
+  const drinks = drunk.filter((d) => d.alcoholic);
+  const checkIns = await ctx.db.query<{ at: number; ended_at: number | null }>(
+    "select at, ended_at from check_ins where user_id = $1 and verdict = 'accepted'",
     [userId],
   );
   const homes = await ctx.db.query<{ starts_at: number; home_safe_at: number }>(
-    "select p.starts_at, m.home_safe_at from party_members m join parties p on p.id = m.party_id where m.user_id = $1 and m.home_safe_at is not null",
-    [userId],
+    "select p.starts_at, m.home_safe_at from party_members m join parties p on p.id = m.party_id where m.user_id = $1 and m.home_safe_at between p.starts_at and coalesce(p.closed_at, p.ends_at) + $2",
+    [userId, LATE_HOME_MS],
   );
 
-  const nights = new Map<string, { drinks: number[]; end: number }>();
+  const nights = new Map<string, { drinks: number[]; end: number; left: boolean }>();
   const touch = (night: string, at: number) => {
     if (only && !only.has(night)) return null;
-    const entry = nights.get(night) ?? { drinks: [], end: at };
+    const entry = nights.get(night) ?? { drinks: [], end: at, left: false };
     entry.end = Math.max(entry.end, at);
     nights.set(night, entry);
     return entry;
   };
   for (const d of drinks) touch(keyOf(d.consumed_at), d.consumed_at)?.drinks.push(d.consumed_at);
-  // A check-in left open for days says nothing about when the night ended: twelve hours at most.
-  for (const c of checkIns) touch(keyOf(c.at), Math.min(Number(c.until), Number(c.at) + 12 * HOUR_MS));
-  for (const h of homes) if (Number(h.home_safe_at) >= Number(h.starts_at)) touch(keyOf(Number(h.starts_at)), Number(h.home_safe_at));
+  const leave = (night: string, at: number) => {
+    const entry = touch(night, at);
+    if (entry) entry.left = true;
+  };
+  for (const c of checkIns) {
+    const at = Number(c.at);
+    // The next check-in closes a forgotten one, days later: twelve hours at most.
+    if (c.ended_at === null) touch(keyOf(at), at);
+    else leave(keyOf(at), Math.min(Number(c.ended_at), at + 12 * HOUR_MS));
+  }
+  for (const h of homes) leave(keyOf(Number(h.starts_at)), Number(h.home_safe_at));
 
   const offsetOf = (at: number) => offsetMinutes(at, clock.timeZone);
   const firsts: number[] = [];
   const paces: number[] = [];
   const ends: number[] = [];
   for (const night of nights.values()) {
-    ends.push(night.end);
+    if (night.left) ends.push(night.end);
     if (!night.drinks.length) continue;
     firsts.push(night.drinks[0]!);
     const span = (night.drinks[night.drinks.length - 1]! - night.drinks[0]!) / HOUR_MS;
-    if (night.drinks.length >= 2 && span >= 0.5) paces.push(night.drinks.length / span);
+    // Three drinks over two hours are one an hour: the first one opens the count.
+    if (night.drinks.length >= 3 && span >= 1) paces.push((night.drinks.length - 1) / span);
   }
-  const pace = median(paces);
+  const habit = (times: readonly number[]) => (times.length >= MIN_HABIT_NIGHTS ? usualTime(times, offsetOf, clock.dayBoundaryHour) : null);
   return {
     nights: nights.size,
-    usualFirstDrink: usualTime(firsts, offsetOf, clock.dayBoundaryHour),
-    usualPacePerHour: pace === null ? null : Math.round(pace * 10) / 10,
-    usualLeaving: usualTime(ends, offsetOf, clock.dayBoundaryHour),
+    usualFirstDrink: habit(firsts),
+    usualPacePerHour: paces.length >= MIN_HABIT_NIGHTS ? Math.round(median(paces)! * 10) / 10 : null,
+    usualLeaving: habit(ends),
   };
 }

@@ -70,7 +70,8 @@ describe("catalogue", () => {
   it("blocks the Moles below five players and says how many are missing", () => {
     expect(lockReason(gameById("doubleAgent"), 4)).toEqual({ kind: "needsPlayers", min: 5, missing: 1 });
     expect(lockReason(gameById("doubleAgent"), 5)).toBeNull();
-    expect(lockReason(gameById("faceOff"), 3)).toEqual({ kind: "tooManyPlayers", max: 2 });
+    // More people than seats is no reason to stop: the app asks who plays.
+    expect(lockReason(gameById("faceOff"), 3)).toBeNull();
   });
 
   it("opens the Moles at four friends in the app, the friends lock first (O-48)", () => {

@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { existsSync, rmSync } from "node:fs";
 import { aiProvider } from "./ai";
 import { buildApp } from "./app";
+import { readOlderDrinks } from "./alcohol";
+import { sweepBosses } from "./bossSweep";
 import type { Context } from "./context";
 import { Sealer } from "./crypto";
 import { connectPglite, connectPostgres, migrate } from "./db";
@@ -75,13 +77,24 @@ const app = await buildApp(context, { logger: true, trustProxy: trustProxy(proce
 
 await app.listen({ port, host: "0.0.0.0" });
 app.log.info(`push: iOS ${push?.enabled("ios") ? "on" : "off"}, Android ${push?.enabled("android") ? "on" : "off"}`);
+// PROF-02: older drinks say whether they hold alcohol. In the background: requests do not wait for it.
+void readOlderDrinks(context)
+  .then((read) => read && app.log.info({ read }, "older drinks read"))
+  .catch((error: unknown) => app.log.error(error));
 // N-25, N-29, O-41, QOL-20: notifications nobody's request causes.
 const stopSweeper = startNotificationSweeper(context, (error) => app.log.error(error));
 const stopActivityScheduler = startActivityPushScheduler(context, (error) => app.log.error(error), (event, details) => app.log.info({ event, ...details }, "ActivityKit scheduler"));
 
 // N-29, N-36, O-88: once a minute the server looks over the live parties and tells the crews.
+// TER-04: and over the check-ins that just started to count. One pass at a time: the first is longer.
+let settling = false;
 setInterval(() => {
   sweepLiveParties(context).catch((error: unknown) => app.log.error(error));
+  if (settling) return;
+  settling = true;
+  void sweepBosses(context)
+    .catch((error: unknown) => app.log.error(error))
+    .finally(() => (settling = false));
 }, 60_000).unref();
 
 let closing = false;

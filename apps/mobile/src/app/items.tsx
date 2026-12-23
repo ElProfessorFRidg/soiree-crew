@@ -13,7 +13,7 @@ import { useTheme } from "@/theme";
 import { Button } from "@/ui/Button";
 import { Switch } from "@/ui/controls";
 import { Screen } from "@/ui/Screen";
-import { SkeletonRows } from "@/ui/Skeleton";
+import { Loading, useLoading } from "@/ui/Loading";
 import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
 import { EmptyState } from "@/ui/EmptyState";
@@ -41,15 +41,8 @@ export default function ItemsScreen() {
   const [label, setLabel] = useState("");
   const offline = showFailure(i18n);
 
-  const load = useCallback(
-    () =>
-      api<{ items: Item[] }>(`/v1/parties/${partyId}/items`)
-        .then((data) => setItems(data.items))
-        .catch(offline),
-    // offline only shows a toast.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [partyId],
-  );
+  const { problem, follow } = useLoading();
+  const load = useCallback(() => follow(api<{ items: Item[] }>(`/v1/parties/${partyId}/items`).then((data) => setItems(data.items))), [partyId, follow]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -57,6 +50,19 @@ export default function ItemsScreen() {
   const change = (body: Record<string, unknown>) => {
     haptic.select();
     void api(`/v1/parties/${partyId}/items`, { method: "POST", body }).then(load).catch(offline);
+  };
+  /** What was typed comes back when the server did not take it. */
+  const add = () => {
+    const text = label.trim();
+    if (!text) return;
+    haptic.select();
+    setLabel("");
+    void api(`/v1/parties/${partyId}/items`, { method: "POST", body: { id: newId(), label: text } })
+      .then(load)
+      .catch((error: unknown) => {
+        setLabel((typed) => typed || text);
+        offline(error);
+      });
   };
   const nameOf = (id: string) => {
     if (id === me) return i18n.t("common.you");
@@ -66,19 +72,13 @@ export default function ItemsScreen() {
   return (
     <Screen back title={i18n.t("items.title")} withToasts onRefresh={load}>
       <View style={styles.add}>
-        <Field label={i18n.t("items.add")} placeholder={i18n.t("items.placeholder")} value={label} onChangeText={setLabel} maxLength={60} style={styles.flex} />
-        <Button
-          label={i18n.t("items.add")}
-          icon="plus"
-          height={52}
-          disabled={!label.trim()}
-          onPress={() => {
-            change({ id: newId(), label: label.trim() });
-            setLabel("");
-          }}
-        />
+        <View style={styles.flex}>
+          <Field label={i18n.t("items.add")} placeholder={i18n.t("items.placeholder")} value={label} onChangeText={setLabel} maxLength={60} returnKeyType="done" onSubmitEditing={add} />
+        </View>
+        {/* The field already says "Add": the button beside it is the plus alone. */}
+        <Button label="" accessibilityLabel={i18n.t("items.add")} icon="plus" height={52} style={styles.plus} disabled={!label.trim()} onPress={add} />
       </View>
-      {items === null ? <SkeletonRows rows={3} /> : null}
+      {items === null ? <Loading problem={problem} onRetry={load} rows={3} /> : null}
       {items && items.length === 0 ? <EmptyState icon="check" text={i18n.t("items.empty")} /> : null}
       {items?.map((item) => (
         <View key={item.id} style={[styles.item, { borderBottomColor: theme.line }]}>
@@ -105,6 +105,7 @@ export default function ItemsScreen() {
 
 const styles = StyleSheet.create({
   add: { flexDirection: "row", alignItems: "flex-end", gap: 10 },
-  flex: { flex: 1 },
+  flex: { flex: 1, minWidth: 0 },
+  plus: { width: 60, paddingHorizontal: 0 },
   item: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 64, borderBottomWidth: 1, flexWrap: "wrap" },
 });

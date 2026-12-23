@@ -4,7 +4,7 @@ import { StyleSheet, View } from "react-native";
 import { Celebration, momentText } from "@/crew/Celebration";
 import { useT, type Translator } from "@/i18n";
 import { useCrewNames } from "@/crew/names";
-import { formatClock } from "@/i18n/format";
+import { formatClock, formatDate } from "@/i18n/format";
 import {
   fetchCrewStats,
   type CrewBoardRow,
@@ -12,6 +12,7 @@ import {
   type StatsFilter,
 } from "@/server/statsData";
 import { useSession } from "@/server/session";
+import { crewFigures, rankedBoard, type BoardRow } from "@/stats/board";
 import { FilterChips } from "@/stats/FilterChips";
 import { useFirstDayOfWeek } from "@/system/weekStart";
 import { CalendarHeatmap } from "@/ui/Heatmap";
@@ -24,7 +25,7 @@ import { EmptyState } from "@/ui/EmptyState";
 import { Button } from "@/ui/Button";
 import { Panel, Tag } from "@/ui/controls";
 import { Screen } from "@/ui/Screen";
-import { SkeletonRows } from "@/ui/Skeleton";
+import { Loading, useLoading } from "@/ui/Loading";
 import { Numeral, Text } from "@/ui/Text";
 import { Bars } from "@/ui/Bars";
 
@@ -51,12 +52,13 @@ export default function CrewStatsScreen() {
   // N-16: narrowed on the server, so the phone never sees what it is not shown.
   const [filter, setFilter] = useState<StatsFilter>({});
   const firstDay = useFirstDayOfWeek();
+  const { problem, follow } = useLoading();
   const load = useCallback(
-    () => fetchCrewStats(crewId, filter).then(setStats),
-    [crewId, filter],
+    () => follow(fetchCrewStats(crewId, filter).then(setStats)),
+    [crewId, filter, follow],
   );
   useEffect(() => {
-    void load().catch(() => undefined);
+    void load();
   }, [load]);
   const viewerId = useSession((state) => state.session?.userId ?? null);
   // MOT-10: badges this phone has not shown yet pop in, one after the other.
@@ -70,7 +72,7 @@ export default function CrewStatsScreen() {
   if (!stats) {
     return (
       <Screen back title={i18n.t("crewStats.title")}>
-        <SkeletonRows />
+        <Loading problem={problem} onRetry={load} />
       </Screen>
     );
   }
@@ -87,25 +89,14 @@ export default function CrewStatsScreen() {
     ),
   );
 
-  const boards: {
-    title: string;
-    rows: { row: CrewBoardRow; value: string }[];
-  }[] = [];
+  const boards: { title: string; rows: BoardRow<CrewBoardRow>[] }[] = [];
   const board = (
     title: string,
     pick: (r: CrewBoardRow) => number | null | undefined,
     format: (v: number) => string,
     ascending = false,
   ) => {
-    const rows = stats.boards
-      .map((row) => ({ row, v: pick(row) }))
-      .filter(
-        (x): x is { row: CrewBoardRow; v: number } =>
-          typeof x.v === "number" && x.v > 0,
-      )
-      .sort((a, b) => (ascending ? a.v - b.v : b.v - a.v))
-      .slice(0, 3)
-      .map((x) => ({ row: x.row, value: format(x.v) }));
+    const rows = rankedBoard(stats.boards, pick, format, ascending);
     if (rows.length) boards.push({ title, rows });
   };
   board(
@@ -147,13 +138,14 @@ export default function CrewStatsScreen() {
 
   const filtered = !!(filter.venueId || filter.userId);
   const allNights = stats.allNights ?? stats.totalNights;
+  const shows = crewFigures(stats);
 
   return (
     <Screen back title={i18n.t("crewStats.title")} onRefresh={load}>
-      {allNights === 0 ? (
+      {!shows.nights ? (
         <EmptyState icon="cal" text={i18n.t("crewStats.empty")} />
       ) : null}
-      {allNights > 0 ? (
+      {shows.nights ? (
         <Button
           label={i18n.t("wrapped.open")}
           icon="x:sparkle"
@@ -165,56 +157,57 @@ export default function CrewStatsScreen() {
         />
       ) : null}
 
-      <Panel>
-        <Numeral size={48} color={theme.amber}>
-          {i18n.number(stats.streak.current)}
-        </Numeral>
-        <Text variant="h3">
-          {i18n.plural("crewStats.streak", stats.streak.current)}
-        </Text>
-        <Text variant="small">{i18n.t("crewStats.streakHint")}</Text>
-        {stats.streak.best > stats.streak.current ? (
-          <Text variant="small">
-            {i18n.plural("crewStats.best", stats.streak.best)}
-          </Text>
-        ) : null}
-        {/* JOY-06: one quiet week a month is frozen instead of breaking the streak. */}
-        {stats.streak.frozenWeeks?.length ? (
-          <Text variant="small">
-            {i18n.plural("crewStats.frozen", stats.streak.frozenWeeks.length)}
-          </Text>
-        ) : null}
-        {stats.streak.freezeAvailable !== undefined &&
-        stats.streak.current > 0 ? (
-          <Tag
-            label={i18n.t(
-              stats.streak.freezeAvailable
-                ? "crewStats.freezeReady"
-                : "crewStats.freezeUsed",
-            )}
-            tone={stats.streak.freezeAvailable ? "water" : "amber"}
-            icon="clock"
-          />
-        ) : null}
-      </Panel>
-
-      <Panel>
-        <Text variant="h3">{i18n.plural("crewStats.nights", allNights)}</Text>
-        {stats.milestones.reached.length ? (
-          <View style={styles.tags}>
-            {stats.milestones.reached.map((m) => (
-              <Tag key={m} label={i18n.number(m)} tone="amber" icon="star" />
-            ))}
-          </View>
-        ) : null}
-        {stats.milestones.next ? (
-          <Text variant="small">
-            {i18n.t("crewStats.nextMilestone", {
-              count: stats.milestones.next,
-            })}
-          </Text>
-        ) : null}
-      </Panel>
+      {shows.nights ? (
+        <>
+          <Panel>
+            <Numeral size={48} color={theme.amberText}>
+              {i18n.number(stats.streak.current)}
+            </Numeral>
+            <Text variant="h3">
+              {i18n.plural("crewStats.streak", stats.streak.current)}
+            </Text>
+            <Text variant="small">{i18n.t("crewStats.streakHint")}</Text>
+            {stats.streak.best > stats.streak.current ? (
+              <Text variant="small">
+                {i18n.plural("crewStats.best", stats.streak.best)}
+              </Text>
+            ) : null}
+            {/* JOY-06: one quiet week a month is frozen instead of breaking the streak. */}
+            {stats.streak.frozenWeeks?.length ? (
+              <Text variant="small">
+                {i18n.plural("crewStats.frozen", stats.streak.frozenWeeks.length)}
+              </Text>
+            ) : null}
+            {stats.streak.freezeAvailable !== undefined &&
+            stats.streak.current > 0 ? (
+              <Tag
+                label={i18n.t(
+                  stats.streak.freezeAvailable
+                    ? "crewStats.freezeReady"
+                    : "crewStats.freezeUsed",
+                )}
+                tone={stats.streak.freezeAvailable ? "water" : "amber"}
+                icon="clock"
+              />
+            ) : null}
+          </Panel>
+          <Panel>
+            <Text variant="h3">{i18n.plural("crewStats.nights", allNights)}</Text>
+            {stats.milestones.reached.length ? (
+              <View style={styles.tags}>
+                {stats.milestones.reached.map((m) => (
+                  <Tag key={m} label={i18n.number(m)} tone="amber" icon="star" />
+                ))}
+              </View>
+            ) : null}
+            {stats.milestones.next ? (
+              <Text variant="small">
+                {i18n.plural("crewStats.nextMilestone", stats.milestones.next)}
+              </Text>
+            ) : null}
+          </Panel>
+        </>
+      ) : null}
 
       {/* JOY-08: milestones, anniversaries and the first venue conquered, newest first. */}
       {stats.moments?.length ? (
@@ -224,18 +217,18 @@ export default function CrewStatsScreen() {
             <View key={m.id} style={styles.line}>
               <Text style={styles.flex}>{momentText(m, i18n)}</Text>
               <Text variant="small">
-                {new Intl.DateTimeFormat(i18n.locale, {
-                  day: "numeric",
-                  month: "short",
-                  year: "numeric",
-                }).format(new Date(`${m.night}T12:00:00`))}
+                {formatDate(new Date(`${m.night}T12:00:00`), i18n, { day: "numeric", month: "short", year: "numeric" })}
               </Text>
             </View>
           ))}
         </Panel>
       ) : null}
       {stats.moments ? (
-        <Celebration crewId={crewId} moments={stats.moments} />
+        <Celebration
+          crewId={crewId}
+          moments={stats.moments}
+          honours={stats.honours}
+        />
       ) : null}
       <FilterChips
         options={stats.filters}
@@ -249,7 +242,7 @@ export default function CrewStatsScreen() {
         </Text>
       ) : null}
 
-      {stats.calendar && stats.tonight && allNights > 0 ? (
+      {stats.calendar && stats.tonight && shows.nights ? (
         <>
           <Text variant="label">{i18n.t("crewStats.calendar")}</Text>
           <Panel>
@@ -273,7 +266,7 @@ export default function CrewStatsScreen() {
           <Text variant="label">{i18n.t("crewStats.hoursOut")}</Text>
           <View style={styles.figures}>
             <View style={styles.flex}>
-              <Numeral size={36} color={theme.amber}>
+              <Numeral size={36} color={theme.amberText}>
                 {i18n.number(
                   stats.hoursOut.total,
                   stats.hoursOut.total < 100 ? 1 : 0,
@@ -283,7 +276,7 @@ export default function CrewStatsScreen() {
             </View>
             {stats.hoursOut.perNight !== null ? (
               <View style={styles.flex}>
-                <Numeral size={36} color={theme.amber}>
+                <Numeral size={36} color={theme.amberText}>
                   {i18n.number(stats.hoursOut.perNight, 1)}
                 </Numeral>
                 <Text variant="small">{i18n.t("crewStats.hoursPerNight")}</Text>
@@ -315,71 +308,71 @@ export default function CrewStatsScreen() {
             <View key={v.venueId} style={styles.line}>
               <Text style={styles.flex}>{v.name}</Text>
               <Text variant="small">
-                {i18n.plural("crewStats.venueVisits", v.visits)}
+                {i18n.plural("crewStats.venueNights", v.visits)}
               </Text>
             </View>
           ))}
         </Panel>
       ) : null}
 
-      <Text variant="label">{i18n.t("crewStats.honours")}</Text>
-      <Panel>
-        {stats.honours.map((h) => (
-          <View key={h.userId} style={styles.honour}>
-            <Avatar
-              personId={h.userId}
-              name={crewName(h.userId, h.name)}
-              size={32}
-            />
-            <View style={styles.flex}>
-              <Text variant="h3">{crewName(h.userId, h.name)}</Text>
-              <Text variant="small">
-                {i18n.t("crewStats.since", {
-                  date: new Intl.DateTimeFormat(i18n.locale, {
-                    day: "numeric",
-                    month: "long",
-                    year: "numeric",
-                  }).format(new Date(h.joinedAt)),
-                })}
-              </Text>
-              {(h.titles ?? []).map((title) => (
-                <Text
-                  key={`${title.period}-${title.board}`}
-                  variant="small"
-                  color={theme.amberText}
-                >
-                  {i18n.t(`crewStats.titles.${title.period}`, {
-                    board: i18n.t(`crewStats.titleBoard.${title.board}`),
-                  })}
-                </Text>
-              ))}
-              {h.badges.length ? (
-                <View style={styles.tags}>
-                  {h.badges.map((b) => {
-                    const key = badgeKey(crewId, h.userId, b);
-                    const order = celebrated.indexOf(key);
-                    return (
-                      <BadgeUnlock
-                        key={b}
-                        celebrate={order >= 0}
-                        order={order}
-                        withHaptic={order === 0}
-                      >
-                        <Tag
-                          label={i18n.t(`crewStats.badge.${b}`)}
-                          tone={
-                            b === "boss" || b === "champion" ? "amber" : "ok"
-                          }
-                        />
-                      </BadgeUnlock>
-                    );
-                  })}
+      {shows.honours ? (
+        <>
+          <Text variant="label">{i18n.t("crewStats.honours")}</Text>
+          <Panel>
+            {stats.honours.map((h) => (
+              <View key={h.userId} style={styles.honour}>
+                <Avatar
+                  personId={h.userId}
+                  name={crewName(h.userId, h.name)}
+                  size={32}
+                />
+                <View style={styles.flex}>
+                  <Text variant="h3">{crewName(h.userId, h.name)}</Text>
+                  <Text variant="small">
+                    {i18n.t("crewStats.since", {
+                      date: formatDate(h.joinedAt, i18n, { day: "numeric", month: "long", year: "numeric" }),
+                    })}
+                  </Text>
+                  {(h.titles ?? []).map((title) => (
+                    <Text
+                      key={`${title.period}-${title.board}`}
+                      variant="small"
+                      color={theme.amberText}
+                    >
+                      {i18n.t(`crewStats.titles.${title.period}`, {
+                        board: i18n.t(`crewStats.titleBoard.${title.board}`),
+                      })}
+                    </Text>
+                  ))}
+                  {h.badges.length ? (
+                    <View style={styles.tags}>
+                      {h.badges.map((b) => {
+                        const key = badgeKey(crewId, h.userId, b);
+                        const order = celebrated.indexOf(key);
+                        return (
+                          <BadgeUnlock
+                            key={b}
+                            celebrate={order >= 0}
+                            order={order}
+                            withHaptic={order === 0}
+                          >
+                            <Tag
+                              label={i18n.t(`crewStats.badge.${b}`)}
+                              tone={
+                                b === "boss" || b === "champion" ? "amber" : "ok"
+                              }
+                            />
+                          </BadgeUnlock>
+                        );
+                      })}
+                    </View>
+                  ) : null}
                 </View>
-              ) : null}
-            </View>
-          </View>
-        ))}
-      </Panel>
+              </View>
+            ))}
+          </Panel>
+        </>
+      ) : null}
 
       {boards.length ? (
         <Text variant="label">{i18n.t("crewStats.boards")}</Text>
@@ -387,10 +380,10 @@ export default function CrewStatsScreen() {
       {boards.map((b) => (
         <Panel key={b.title}>
           <Text variant="h3">{b.title}</Text>
-          {b.rows.map(({ row, value }, index) => (
+          {b.rows.map(({ row, rank, text }) => (
             <View key={row.userId} style={styles.line}>
               <Text variant="small" style={styles.rank}>
-                {index + 1}
+                {rank}
               </Text>
               <Avatar
                 personId={row.userId}
@@ -398,7 +391,7 @@ export default function CrewStatsScreen() {
                 size={28}
               />
               <Text style={styles.flex}>{crewName(row.userId, row.name)}</Text>
-              <Text variant="h3">{value}</Text>
+              <Text variant="h3">{text}</Text>
             </View>
           ))}
         </Panel>

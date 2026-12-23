@@ -1,35 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { ageFromBirthDate, birthDateText, checklistDone, daysInMonth, legalAge, nextStep, previousStep, progress, visibleSteps, VISIBILITY_STEPS, type FlowContext } from "./flow";
+import { accountGap, ageFromBirthDate, birthDateText, bodyDraft, checklistDone, daysInMonth, legalAge, nextStep, previousStep, progress, resumeStep, visibleSteps, VISIBILITY_STEPS, type FlowContext } from "./flow";
 import { CHOICE_ORDER, choicesFor, findableFor, isVisibilityKey, opensTo, VISIBILITY_ITEMS } from "./visibility";
 
-const base: FlowContext = { signedIn: false, accountVisited: false, health: true, notificationsSupported: true, locationSupported: true };
+const base: FlowContext = { signedIn: false, accountVisited: false, health: true, notificationsSupported: true };
 const member: FlowContext = { ...base, signedIn: true, accountVisited: true };
+const returning: FlowContext = { ...member, existing: true };
 
-describe("arrival steps (O-01 to O-05, PREF-02, PROF-01)", () => {
+describe("arrival steps (O-01 to O-05, PROF-01)", () => {
   it("goes through the whole flow with an account, one question per screen", () => {
-    expect(visibleSteps(member)).toEqual([
-      "welcome",
-      "account",
-      "photo",
-      "consent",
-      "bac",
-      "region",
-      "venues",
-      "titles",
-      "badges",
-      "find",
-      "presence",
-      "crew",
-      "notifications",
-      "location",
-      "closing",
-    ]);
+    expect(visibleSteps(member)).toEqual(["welcome", "account", "photo", "consent", "bac", "venues", "titles", "badges", "find", "presence", "crew", "notifications", "closing"]);
   });
 
-  it("has no separate date-of-birth step: the account form asks it only when an account is created", () => {
-    expect(visibleSteps(member)).not.toContain("birth");
-    expect(visibleSteps({ ...member, accountFirst: true })).not.toContain("birth");
-    expect(visibleSteps(base)).not.toContain("birth");
+  it("never stops on the country or the position: the first is read from the phone, the second asked where it is used", () => {
+    for (const context of [base, member, returning]) {
+      expect(visibleSteps(context)).not.toContain("region");
+      expect(visibleSteps(context)).not.toContain("location");
+      expect(visibleSteps(context)).not.toContain("birth");
+    }
   });
 
   it("puts the crew step after the visibility screens and before the permissions", () => {
@@ -39,14 +26,20 @@ describe("arrival steps (O-01 to O-05, PREF-02, PROF-01)", () => {
     expect(visibleSteps(base)).not.toContain("crew");
   });
 
+  it("asks nothing about the crew once an invite opened it with the account", () => {
+    expect(visibleSteps({ ...member, hasCrew: true })).not.toContain("crew");
+    expect(nextStep("presence", { ...member, hasCrew: true })).toBe("notifications");
+  });
+
   it("has no visibility screen without an account: the server keeps what was chosen", () => {
     const steps = visibleSteps(base);
     for (const key of VISIBILITY_STEPS) expect(steps).not.toContain(key);
-    expect(steps).toEqual(["welcome", "photo", "consent", "bac", "region", "notifications", "location", "closing"]);
+    expect(steps).toEqual(["welcome", "photo", "consent", "bac", "notifications", "closing"]);
   });
 
-  it("has no BAC step without the health consent, and no notification or location step on the web", () => {
-    expect(visibleSteps({ ...base, health: false, notificationsSupported: false, locationSupported: false })).toEqual(["welcome", "photo", "consent", "region", "closing"]);
+  it("has no BAC step without the health consent, and no notification step on the web or once the phone has its answer", () => {
+    expect(visibleSteps({ ...base, health: false, notificationsSupported: false })).toEqual(["welcome", "photo", "consent", "closing"]);
+    expect(visibleSteps({ ...base, notificationsAnswered: true })).not.toContain("notifications");
   });
 
   it("asks for consent before the weight (SEC-08)", () => {
@@ -56,7 +49,7 @@ describe("arrival steps (O-01 to O-05, PREF-02, PROF-01)", () => {
 
   it("finishes after the closing screen", () => {
     expect(nextStep("closing", base)).toBe("done");
-    expect(nextStep("region", member)).toBe("venues");
+    expect(nextStep("bac", member)).toBe("venues");
     expect(nextStep("presence", member)).toBe("crew");
     expect(nextStep("crew", member)).toBe("notifications");
   });
@@ -66,23 +59,84 @@ describe("arrival steps (O-01 to O-05, PREF-02, PROF-01)", () => {
     expect(previousStep("photo", member)).toBe("welcome");
     expect(previousStep("photo", { ...member, signedIn: false })).toBe("account");
     expect(previousStep("presence", member)).toBe("find");
-    expect(previousStep("closing", member)).toBe("location");
+    expect(previousStep("closing", member)).toBe("notifications");
     expect(previousStep("welcome", base)).toBeNull();
   });
 
   it("counts only the steps shown after the welcome screen", () => {
-    expect(progress("photo", base)).toEqual({ index: 0, total: 7 });
-    expect(progress("closing", member)).toEqual({ index: 13, total: 14 });
+    expect(progress("photo", base)).toEqual({ index: 0, total: 5 });
+    expect(progress("closing", member)).toEqual({ index: 11, total: 12 });
+  });
+});
+
+describe("back to an account that existed", () => {
+  it("never asks again for the photo, the consent, the weight or a privacy choice", () => {
+    expect(visibleSteps(returning)).toEqual(["welcome", "account", "back", "crew", "notifications"]);
+    expect(visibleSteps({ ...returning, health: false })).toEqual(visibleSteps(returning));
   });
 
+  it("is one screen when the crew and the phone's permission are there", () => {
+    const settled = { ...returning, hasCrew: true, notificationsAnswered: true };
+    expect(visibleSteps(settled)).toEqual(["welcome", "account", "back"]);
+    expect(nextStep("back", settled)).toBe("done");
+  });
+
+  it("opens on what came back after a reinstall that kept the session, with no way back to the welcome form", () => {
+    expect(resumeStep("back", { ...returning, accountVisited: false })).toBe("back");
+    expect(previousStep("back", returning)).toBe("welcome");
+  });
+});
+
+describe("a draft from before", () => {
+  it("reopens where it was", () => {
+    expect(resumeStep("consent", member)).toBe("consent");
+    expect(resumeStep("welcome", base)).toBe("welcome");
+  });
+
+  it("goes on from a step that is gone to the one after it, never to the welcome", () => {
+    expect(resumeStep("region", member)).toBe("venues");
+    expect(resumeStep("region", base)).toBe("notifications");
+    expect(resumeStep("location", member)).toBe("closing");
+    expect(resumeStep("crew", { ...member, hasCrew: true })).toBe("notifications");
+    expect(resumeStep("notifications", { ...returning, hasCrew: true, notificationsAnswered: true })).toBe("back");
+  });
+
+  it("puts an old date-of-birth step where the date is asked now", () => {
+    expect(resumeStep("birth", base)).toBe("welcome");
+    expect(resumeStep("birth", { ...base, accountVisited: true })).toBe("account");
+    expect(resumeStep("birth", member)).toBe("photo");
+  });
+});
+
+describe("what the new-account form still needs", () => {
+  const now = Date.UTC(2026, 11, 22);
+  const full = { birthDate: "2000-01-01", firstName: "Léa", usernameOk: true, passwordOk: true };
+  it("names the first missing thing, in the order of the form", () => {
+    expect(accountGap({ birthDate: null, firstName: "", usernameOk: false, passwordOk: false }, 18, now)).toBe("birth");
+    expect(accountGap({ ...full, firstName: "  " }, 18, now)).toBe("firstName");
+    expect(accountGap({ ...full, usernameOk: false }, 18, now)).toBe("username");
+    expect(accountGap({ ...full, passwordOk: false }, 18, now)).toBe("password");
+    expect(accountGap(full, 18, now)).toBeNull();
+  });
+  it("follows the age of the country", () => {
+    const nineteen = { ...full, birthDate: "2007-03-01" };
+    expect(accountGap(nineteen, legalAge("FR"), now)).toBeNull();
+    expect(accountGap(nineteen, legalAge("US-CA"), now)).toBe("tooYoung");
+  });
+});
+
+describe("first days", () => {
   it("asks 21 in the United States and 18 elsewhere", () => {
     expect(legalAge("US-CA")).toBe(21);
     expect(legalAge("FR")).toBe(18);
   });
 
   it("closes the checklist only once everything is ticked", () => {
-    expect(checklistDone({ hasLogged: true, invited: true, played: false })).toBe(false);
-    expect(checklistDone({ hasLogged: true, invited: true, played: true })).toBe(true);
+    const done = { hasLogged: true, invited: true, played: true, canReturn: null };
+    expect(checklistDone({ ...done, played: false })).toBe(false);
+    expect(checklistDone(done)).toBe(true);
+    expect(checklistDone({ ...done, canReturn: false })).toBe(false);
+    expect(checklistDone({ ...done, canReturn: true })).toBe(true);
   });
 });
 
@@ -102,6 +156,19 @@ describe("date of birth (O-02)", () => {
     expect(birthDateText(1996, 5, 2)).toBe("1996-05-02");
     expect(daysInMonth(2024, 2)).toBe(29);
     expect(daysInMonth(2026, 2)).toBe(28);
+  });
+});
+
+describe("the body profile shown on the way in", () => {
+  const defaults = { weightKg: 70, declaredBody: "female" as const, heightCm: null };
+  const account = { weightKg: 85, declaredBody: "male" as const, heightCm: 180 };
+  it("is the account's, even when the draft was made before the sign-in", () => {
+    expect(bodyDraft({ profile: defaults }, account)).toEqual(account);
+  });
+  it("is what the person typed once they changed it, and the draft without an account profile", () => {
+    const typed = { ...defaults, weightKg: 62 };
+    expect(bodyDraft({ profile: typed, profileEdited: true }, account)).toEqual(typed);
+    expect(bodyDraft({ profile: defaults }, null)).toEqual(defaults);
   });
 });
 

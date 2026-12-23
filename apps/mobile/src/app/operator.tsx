@@ -2,7 +2,7 @@ import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { View } from "react-native";
 import { useT } from "@/i18n";
-import { formatClock } from "@/i18n/format";
+import { formatClock, formatDate } from "@/i18n/format";
 import { ReportItem, reasonKey } from "@/moderation/ReportItem";
 import { decideClaim, fetchOperatorClaims, type PendingClaim } from "@/server/placeData";
 import { decideAppeal, decideOperatorReport, fetchOperatorReports, type Appeal, type CrewReport } from "@/server/profileData";
@@ -10,7 +10,7 @@ import { useAppStore } from "@/state/store";
 import { Button } from "@/ui/Button";
 import { Panel } from "@/ui/controls";
 import { Screen } from "@/ui/Screen";
-import { SkeletonRows } from "@/ui/Skeleton";
+import { Loading, useLoading } from "@/ui/Loading";
 import { Text } from "@/ui/Text";
 import { showFailure } from "@/server/errors";
 
@@ -26,28 +26,27 @@ export default function OperatorScreen() {
   const [reports, setReports] = useState<CrewReport[]>([]);
   const [appeals, setAppeals] = useState<Appeal[]>([]);
   const offline = showFailure(i18n);
+  const { problem, follow } = useLoading();
   const load = useCallback(() => {
-    void fetchOperatorClaims()
-      .then((r) => setClaims(r.claims))
-      .catch(() => setClaims([]));
+    void follow(fetchOperatorClaims().then((r) => setClaims(r.claims)));
     void fetchOperatorReports()
       .then((r) => {
         setReports(r.reports);
         setAppeals(r.appeals);
       })
       .catch(() => undefined);
-  }, []);
+  }, [follow]);
   useFocusEffect(load);
   const decide = (id: string, decision: "approved" | "rejected") =>
     void decideClaim(id, decision)
       .then(load)
       .catch(offline);
-  const when = (at: number) => `${new Intl.DateTimeFormat(i18n.locale, { day: "numeric", month: "short" }).format(new Date(at))}, ${formatClock(at, i18n.language, hourCycle)}`;
+  const when = (at: number) => `${formatDate(at, i18n, { day: "numeric", month: "short" })}, ${formatClock(at, i18n.language, hourCycle)}`;
   const nothing = claims !== null && !claims.length && !reports.length && !appeals.length;
 
   return (
     <Screen back title={i18n.t("place.operatorTitle")} withToasts onRefresh={async () => load()}>
-      {!claims ? <SkeletonRows /> : null}
+      {!claims ? <Loading problem={problem} onRetry={load} /> : null}
       {nothing ? <Text>{i18n.t("place.operatorEmpty")}</Text> : null}
       {claims?.map((c) => (
         <Panel key={c.id}>

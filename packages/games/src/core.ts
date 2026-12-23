@@ -66,6 +66,12 @@ export function mergePenalties(lines: readonly PenaltyLine[]): PenaltyLine[] {
   return order.map((playerId) => ({ playerId, sips: total.get(playerId) ?? 0 }));
 }
 
+/** The same lines, in the order people sit: nobody looks for their name twice. */
+export function inSeatOrder(players: readonly Player[], lines: readonly PenaltyLine[]): PenaltyLine[] {
+  const seat = (id: string) => players.findIndex((p) => p.id === id);
+  return [...lines].sort((a, b) => seat(a.playerId) - seat(b.playerId));
+}
+
 export interface TurnOrder {
   players: Player[];
   /** Index of the player whose turn it is. */

@@ -3,12 +3,12 @@ import { useCallback, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { GAME_LEVELS, type GameLevel } from "@crew/games";
 import { Field } from "@/crew/Field";
+import { askRemoval } from "@/ui/removal";
 import { CREW_CARD_KINDS, deleteCrewCard, refreshCrewCards, reviewCrewCard, useCrewCards, writeCrewCard, type CrewCardKind } from "@/games/crewCards";
 import { useGameT } from "@/games/i18n";
 import { haptic } from "@/motion/haptics";
 import { ReportPanel } from "@/moderation/ReportPanel";
 import { api } from "@/server/api";
-import { useCrewData } from "@/server/crewData";
 import { useSession } from "@/server/session";
 import { newId } from "@/state/store";
 import { useTheme } from "@/theme";
@@ -19,6 +19,7 @@ import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
 import { useT } from "@/i18n";
 import { showFailure } from "@/server/errors";
+import { useDefaultCrew } from "@/server/defaultCrew";
 import { useDraft } from "@/state/drafts";
 
 const NO_CARDS: never[] = [];
@@ -29,7 +30,7 @@ export default function CrewCardsScreen() {
   const i18n = useT();
   const theme = useTheme();
   const me = useSession((state) => state.session?.userId);
-  const crew = useCrewData((state) => state.crews[0]);
+  const crew = useDefaultCrew();
   const cards = useCrewCards((state) => (crew ? state.byCrew[crew.id] : undefined)) ?? NO_CARDS;
   const [kind, setKind] = useState<CrewCardKind>("neverEver");
   const [level, setLevel] = useState<GameLevel>("normal");
@@ -86,7 +87,6 @@ export default function CrewCardsScreen() {
 
   return (
     <Screen back title={g.t("crewCards.title")} withToasts>
-      <Text variant="small">{g.t("crewCards.intro")}</Text>
       <Text variant="label">{g.t("crewCards.game")}</Text>
       <View style={styles.chips}>
         {CREW_CARD_KINDS.map((k) => (
@@ -143,8 +143,7 @@ export default function CrewCardsScreen() {
         </Panel>
       ) : null}
 
-      <Text variant="label">{g.plural("crewCards.inPlay", approved.length)}</Text>
-      {approved.length === 0 ? <Text variant="small">{g.t("crewCards.none")}</Text> : null}
+      {approved.length ? <Text variant="label">{g.plural("crewCards.inPlay", approved.length)}</Text> : <Text variant="small">{g.t("crewCards.none")}</Text>}
       {cards
         .filter((c) => c.status !== "pending" || !isAdmin)
         .map((c) => (
@@ -155,7 +154,7 @@ export default function CrewCardsScreen() {
             </Text>
             <Text>{c.text}</Text>
             {c.authorId === me || isAdmin ? (
-              <Button label={g.t("crewCards.remove")} variant="outline" height={40} onPress={() => void deleteCrewCard(c.id).then(load).catch(offline)} />
+              <Button label={g.t("crewCards.remove")} variant="outline" height={40} onPress={() => void askRemoval(i18n, c.text).then((ok) => (ok ? deleteCrewCard(c.id).then(load).catch(offline) : undefined))} />
             ) : null}
             {/* COM-08, O-77: a card someone else wrote can go to the crew's admins. */}
             {c.authorId !== me ? <ReportPanel targetKind="card" targetId={c.id} compact /> : null}

@@ -2,7 +2,7 @@
 
 import { addPenalties, withPlayer, type EndReason, type GameLevel, type PenaltyLedger, type PenaltyLine, type Player } from "../core";
 import type { VerdictContent } from "../content/types";
-import { leveledDeck, type LeveledItem } from "../deck";
+import { leveledDeck, type LastSeen, type LeveledItem } from "../deck";
 import { shuffle, type Random } from "../random";
 
 export const VERDICT_SIPS: Readonly<Record<GameLevel, number>> = { normal: 2, hard: 3, extreme: 2 };
@@ -54,8 +54,8 @@ export function pickPair(players: readonly Player[], appearances: Readonly<Recor
   return null;
 }
 
-export function createVerdict(options: { players: Player[]; level: GameLevel; content: VerdictContent; size?: number | null; rng: Random }): VerdictState {
-  const [card, ...deck] = leveledDeck(options.content, options.level, options.size ?? null, options.rng);
+export function createVerdict(options: { players: Player[]; level: GameLevel; content: VerdictContent; size?: number | null; rng: Random; seen?: LastSeen<string> }): VerdictState {
+  const [card, ...deck] = leveledDeck(options.content, options.level, options.size ?? null, options.rng, "", options.seen);
   const pair = pickPair(options.players, {}, null, options.rng);
   const enough = options.players.length >= VERDICT_MIN_PLAYERS && card !== undefined && pair !== null;
   return {

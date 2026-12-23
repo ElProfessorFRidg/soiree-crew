@@ -13,12 +13,12 @@ import { Button, IconButton } from "@/ui/Button";
 import { Chip, Segmented } from "@/ui/controls";
 import { Icon } from "@/ui/Icon";
 import { Numeral, Text } from "@/ui/Text";
-import { useGameUi } from "./hooks";
+import { useGameUi, useTonightsTable } from "./hooks";
 import { useGameT } from "./i18n";
 import { useT } from "@/i18n";
 import { useGamesStore } from "./store";
 import { refreshCrewCards } from "./crewCards";
-import { useCrewData } from "@/server/crewData";
+import { useDefaultCrew } from "@/server/defaultCrew";
 import { GameIcon } from "./ui/GameIcon";
 import { useContentLayout, useScreenSpacing } from "@/ui/layout";
 
@@ -83,10 +83,14 @@ function GameCardView({ game, width, height, compact = false }: { game: GameDefi
             </Text>
           ) : null}
         </View>
-        <View style={[styles.tag, { backgroundColor: palette.accent.onAccent }]}>
-          <Text variant="tag" color={palette.dark.text}>
-            {g.t("catalogue.oneDevice")}
-          </Text>
+        <View style={styles.modes}>
+          {game.playModes.map((mode) => (
+            <View key={mode} style={[styles.tag, { backgroundColor: palette.accent.onAccent }]}>
+              <Text variant="tag" color={palette.dark.text}>
+                {g.t(mode === "multi_device" ? "catalogue.filterSeveral" : "catalogue.oneDevice")}
+              </Text>
+            </View>
+          ))}
         </View>
       </View>
     </View>
@@ -95,10 +99,11 @@ function GameCardView({ game, width, height, compact = false }: { game: GameDefi
 
 /** O-44: swipeable catalogue with pagination, filter, and a Play button for the game on screen. */
 export function CatalogueScreen() {
+  useTonightsTable();
   const layout = useContentLayout();
   const spacing = useScreenSpacing();
   const i18n = useT();
-  const firstCrew = useCrewData((state) => state.crews[0]?.id);
+  const firstCrew = useDefaultCrew()?.id;
   useEffect(() => {
     // N-33: the crew's approved cards are ready before a game starts, and stay for offline nights.
     if (firstCrew) void refreshCrewCards(firstCrew).catch(() => undefined);
@@ -180,7 +185,7 @@ export function CatalogueScreen() {
           height={ui.big ? 52 : undefined}
           items={FILTERS.map((value) => ({
             value,
-            label: value === "all" ? g.t("catalogue.filterAll") : value === "single_device" ? g.t("catalogue.filterOne") : g.t("catalogue.filterSeveral"),
+            label: value === "all" ? g.t("catalogue.filterAll") : value === "single_device" ? g.t("catalogue.filterOne") : g.t("catalogue.filterSeveralShort"),
           }))}
           onChange={(value) => {
             haptic.select();
@@ -281,6 +286,7 @@ const styles = StyleSheet.create({
   art: { position: "absolute", right: -24, top: 56, opacity: 0.16 },
   middle: { gap: 8 },
   footer: { flexDirection: "row", alignItems: "flex-end", gap: 10 },
+  modes: { alignItems: "flex-end", gap: 6 },
   flex: { flex: 1 },
   pager: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   dots: { flexDirection: "row", gap: 5, alignItems: "center", flexShrink: 1, flexWrap: "wrap", justifyContent: "center" },

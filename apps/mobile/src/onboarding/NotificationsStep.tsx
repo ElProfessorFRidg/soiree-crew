@@ -1,4 +1,3 @@
-import { router } from "expo-router";
 import { Platform, StyleSheet, View } from "react-native";
 import type { Translator } from "@/i18n";
 import { useT } from "@/i18n";
@@ -44,14 +43,10 @@ export function NotificationsStep({ health }: { health: boolean }) {
           </View>
         ))}
       </Panel>
-      {/* The row opens the setting it describes: the hours are changed in Settings, Notifications. */}
       <Row
         title={i18n.t("settings.quiet")}
         subtitle={i18n.t("onboarding.quietBody", { from: hour(preferences.quietFromHour), to: hour(preferences.quietToHour) })}
         leading={<Icon name="moon" color={theme.textMuted} />}
-        trailing={<Icon name="chev" color={theme.textMuted} />}
-        accessibilityLabel={`${i18n.t("settings.quiet")}, ${i18n.t("onboarding.quietChange")}`}
-        onPress={() => router.push({ pathname: "/settings", params: { section: "notifications" } })}
         last
       />
     </>

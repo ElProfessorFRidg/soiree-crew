@@ -90,3 +90,66 @@ export function createLocalTransport(): DrawingTransport {
     },
   };
 }
+
+/** Points in one event when a picture is sent again: what the server takes in one extension of a stroke. */
+const MOST_POINTS = 300;
+
+/** The events that draw these strokes again. */
+export function redraw(strokes: readonly Stroke[]): DrawingEvent[] {
+  return strokes.flatMap(({ id, colour, width, points }) => {
+    const [first, ...rest] = points;
+    if (!first) return [];
+    const events: DrawingEvent[] = [{ type: "stroke.start", id, colour, width, point: first }];
+    for (let i = 0; i < rest.length; i += MOST_POINTS) events.push({ type: "stroke.extend", id, points: rest.slice(i, i + MOST_POINTS) });
+    return events;
+  });
+}
+
+/** What is on the sheet, rebuilt from what the transport says, and the two ways to take something off it. */
+export interface Picture {
+  strokes: () => readonly Stroke[];
+  subscribe: (listener: () => void) => () => void;
+  /** The last stroke, or everything that was wiped when the sheet is still empty since. */
+  undo: () => void;
+  wipe: () => void;
+  /** Another turn, on one phone: nothing comes back. */
+  clean: () => void;
+  /** The same when the sheet is emptied by somebody else. */
+  forget: () => void;
+}
+
+export function createPicture(transport: DrawingTransport): Picture {
+  let strokes: readonly Stroke[] = [];
+  let wiped: readonly Stroke[] = [];
+  const listeners = new Set<() => void>();
+  transport.subscribe((event) => {
+    strokes = applyDrawingEvent(strokes, event);
+    for (const listener of listeners) listener();
+  });
+  return {
+    strokes: () => strokes,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    undo() {
+      if (strokes.length > 0) return transport.send({ type: "undo" });
+      // Sent as new strokes: a phone that only knows how to drop the last one draws the same picture.
+      const again = redraw(wiped);
+      wiped = [];
+      for (const event of again) transport.send(event);
+    },
+    wipe() {
+      if (strokes.length === 0) return;
+      wiped = strokes;
+      transport.send({ type: "clear" });
+    },
+    clean() {
+      wiped = [];
+      if (strokes.length > 0) transport.send({ type: "clear" });
+    },
+    forget() {
+      wiped = [];
+    },
+  };
+}

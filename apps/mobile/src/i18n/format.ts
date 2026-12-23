@@ -11,13 +11,30 @@ function pad(n: number): string {
 export function formatClock(at: number, language: UiLanguage, hourCycle: UserPreferences["hourCycle"]): string {
   const date = new Date(at);
   if (language === "fr" && hourCycle === "h23") {
-    return `${date.getHours()} h ${pad(date.getMinutes())}`;
+    // Non-breaking: an hour cut in two at the end of a line reads as two numbers.
+    return `${date.getHours()}\u00a0h\u00a0${pad(date.getMinutes())}`;
   }
   return new Intl.DateTimeFormat(CLOCK_LOCALES[language], {
     hour: "numeric",
     minute: "2-digit",
     hour12: hourCycle === "h12",
   }).format(date);
+}
+
+/** A calendar day in the user's words. French says "1er décembre", which the platform's formatter does not. */
+export function formatDate(at: number | Date, i18n: { locale: string }, options: Intl.DateTimeFormatOptions): string {
+  const text = new Intl.DateTimeFormat(i18n.locale, options).format(at);
+  return i18n.locale.startsWith("fr") && options.month && options.month !== "numeric" && options.month !== "2-digit" ? text.replace(/(^|\s)1(?=\s)/, (_, before: string) => `${before}1er`) : text;
+}
+
+/** A monthly season as the server names it ("2026-12"), in words: "décembre 2026". */
+export const seasonName = (season: string, i18n: { locale: string }): string =>
+  /^\d{4}-\d{2}$/.test(season) ? new Intl.DateTimeFormat(i18n.locale, { month: "long", year: "numeric" }).format(new Date(`${season}-15T12:00:00`)) : season;
+
+/** A day and its hour: "samedi 19 décembre, 21 h 00". */
+export function formatDayTime(at: number, i18n: { locale: string; language: UiLanguage }, hourCycle: UserPreferences["hourCycle"] = "h23"): string {
+  const day = formatDate(at, i18n, { weekday: "long", day: "numeric", month: "long" });
+  return `${day}, ${formatClock(at, i18n.language, hourCycle)}`;
 }
 
 /** Rounded to the minute first, so 1 h 59.6 min reads "2 h 00", never "1 h 60". */

@@ -53,12 +53,15 @@ export interface MinefieldState {
   minesHit: Readonly<Record<string, number>>;
   bestTurn: Readonly<Record<string, number>>;
   endReason: EndReason | null;
+  /** The moment before everything was given in one tap, until the next move: that tap can be taken back. */
+  before: MinefieldState | null;
 }
 
 export type MinefieldAction =
   | { type: "reveal"; index: number }
   | { type: "stop" }
   | { type: "give"; playerId: string; all?: boolean }
+  | { type: "takeBack" }
   | { type: "continue" }
   | { type: "nextGrid" }
   | { type: "removePlayer"; playerId: string }
@@ -137,6 +140,7 @@ export function createMinefield(options: { players: Player[]; level: GameLevel; 
     minesHit: {},
     bestTurn: {},
     endReason: enough ? null : "notEnoughPlayers",
+    before: null,
   };
 }
 
@@ -155,6 +159,13 @@ function endTurn(state: MinefieldState, lines: PenaltyLine[]): MinefieldState {
 }
 
 export function minefieldReducer(state: MinefieldState, action: MinefieldAction, rng: Random): MinefieldState {
+  if (action.type === "takeBack") return state.before ?? state;
+  const next = move(state, action, rng);
+  if (next === state) return state;
+  return { ...next, before: action.type === "give" && action.all ? state : null };
+}
+
+function move(state: MinefieldState, action: Exclude<MinefieldAction, { type: "takeBack" }>, rng: Random): MinefieldState {
   if (state.phase === "end" && action.type !== "addPlayer") return state;
   switch (action.type) {
     case "reveal": {

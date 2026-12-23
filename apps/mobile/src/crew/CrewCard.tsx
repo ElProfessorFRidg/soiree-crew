@@ -7,7 +7,7 @@ import { duration, palette, space } from "@crew/design-tokens";
 import { useT } from "@/i18n";
 import { flyHero, HeroSource } from "@/motion/hero";
 import { haptic } from "@/motion/haptics";
-import { CREW_CATEGORIES, CREW_CITY_MAX, CREW_DESCRIPTION_MAX, createInvite, deleteCrew, leaveCrew, updateCrew, type Crew, type CrewCategory } from "@/server/crewData";
+import { CREW_CATEGORIES, CREW_CITY_MAX, CREW_DESCRIPTION_MAX, createInvite, deleteCrew, updateCrew, type Crew, type CrewCategory } from "@/server/crewData";
 import { showFailure } from "@/server/errors";
 import { useSession } from "@/server/session";
 import { setNickname, useInvitations } from "@/server/socialData";
@@ -22,6 +22,7 @@ import { ScalePressable } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
 import { guarded } from "@/vault/vault";
+import { askLeaveCrew } from "./askLeave";
 import { CalendarSubscribe } from "./CalendarSubscribe";
 import { CrewCelebration } from "./Celebration";
 import { Field } from "./Field";
@@ -159,6 +160,7 @@ export function CrewCard({ crew }: { crew: Crew }) {
   const labels = useMemo(() => distinctLabels(crew.members), [crew.members]);
   const [invite, setInvite] = useState<{ code: string; url: string } | null>(null);
   const [inviting, setInviting] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const copyCode = useCopy();
   const level = useLevelNow((state) => state.level);
   const [naming, setNaming] = useState(false);
@@ -180,14 +182,9 @@ export function CrewCard({ crew }: { crew: Crew }) {
     }
   };
 
-  const onLeave = () => {
-    void confirmAction({ title: i18n.t("crew.leaveConfirm", { crew: crew.name }), confirmLabel: i18n.t("crew.leave"), cancelLabel: i18n.t("crew.leaveKeep") }).then((ok) => {
-      if (!ok) return;
-      const ran = guarded({ kind: "leaveCrew", crewId: crew.id, crewName: crew.name }, () =>
-        void leaveCrew(crew.id).catch((error: unknown) => showToast({ tone: "danger", message: crewErrorMessage(error, i18n) })),
-      );
-      if (!ran) showToast({ message: i18n.t("vault.queued") });
-    });
+  const onLeave = async () => {
+    setLeaving(true);
+    await askLeaveCrew({ id: crew.id, name: crew.name, members: crew.members.length }, i18n, () => setLeaving(false));
   };
 
   /** ADP-06: deleting the crew for everyone waits for the morning when the estimate is high. */
@@ -303,7 +300,7 @@ export function CrewCard({ crew }: { crew: Crew }) {
       ) : null}
       <CalendarSubscribe crewId={crew.id} />
       <Button label={invite ? i18n.t("crew.inviteHide") : i18n.t("crew.invite")} icon={invite ? "x" : "qr"} height={48} loading={inviting} onPress={() => void onInvite()} />
-      <Button label={i18n.t("crew.leave")} variant="outline" height={44} onPress={onLeave} />
+      <Button label={i18n.t("crew.leave")} variant="outline" height={44} loading={leaving} onPress={() => void onLeave()} />
       {crew.role === "admin" ? <Button label={i18n.t("crew.delete")} variant="outline" height={44} onPress={onDelete} /> : null}
     </Panel>
   );

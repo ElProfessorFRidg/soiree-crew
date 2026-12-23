@@ -1,14 +1,12 @@
-import { useMemo, useState, type ReactNode } from "react";
-import { Image, StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import { memo, useMemo, useState, type ReactNode } from "react";
+import { Image, PixelRatio, StyleSheet, View, type LayoutChangeEvent } from "react-native";
 import { GestureDetector, usePanGesture, usePinchGesture, useSimultaneousGestures } from "react-native-gesture-handler";
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
-import { fitRegion, MAP_TILE_SIZE as TILE, MAX_MAP_ZOOM as MAX_ZOOM, MIN_MAP_ZOOM as MIN_ZOOM, project, unproject, type LatLng } from "@/motion/math/map";
+import { MAP_TILE_SIZE as TILE, mapTiles, MAX_MAP_ZOOM as MAX_ZOOM, MIN_MAP_ZOOM as MIN_ZOOM, project, unproject, type LatLng, type MapTile } from "@/motion/math/map";
 import { useTheme } from "@/theme";
 import { Text } from "@/ui/Text";
 
-export { fitRegion, type LatLng } from "@/motion/math/map";
-
-// Raster tile map with no native map SDK and no key: Esri World Dark Gray at night, OpenStreetMap by day
+// Raster tile map with no native map SDK and no key: Esri's coloured street map at night, OpenStreetMap by day
 // (docs/adr/0003-maps.md). Both need their attribution on screen.
 // Gestures move a transformed layer on the UI thread; tiles are recomputed only when a gesture ends.
 
@@ -25,6 +23,20 @@ interface Props {
   height: number;
   accessibilityLabel: string;
 }
+
+type TileSource = "night" | "day";
+
+function tileUri({ zoom, column, row }: MapTile, source: TileSource): string {
+  return source === "day"
+    ? `https://tile.openstreetmap.org/${zoom}/${column}/${row}.png`
+    : `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${zoom}/${row}/${column}`;
+}
+
+const Tiles = memo(function Tiles({ tiles, source }: { tiles: MapTile[]; source: TileSource }) {
+  return tiles.map((tile) => (
+    <Image key={tile.key} source={{ uri: tileUri(tile, source) }} style={{ position: "absolute", left: tile.x, top: tile.y, width: tile.size, height: tile.size }} />
+  ));
+});
 
 export function TileMap({ center, zoom, markers, onRegionChange, height, accessibilityLabel }: Props) {
   const theme = useTheme();
@@ -75,30 +87,17 @@ export function TileMap({ center, zoom, markers, onRegionChange, height, accessi
     transform: [{ translateX: tx.value }, { translateY: ty.value }, { scale: scale.value }],
   }));
 
-  const tiles = useMemo(() => {
-    if (!width) return [];
-    const left = origin.x - width / 2;
-    const top = origin.y - height / 2;
-    const max = 2 ** z;
-    const list: { key: string; uri: string; x: number; y: number }[] = [];
-    // One extra ring of tiles so a pan never shows blank edges before it settles.
-    for (let tileX = Math.floor(left / TILE) - 1; tileX <= Math.floor((left + width) / TILE) + 1; tileX++) {
-      for (let tileY = Math.floor(top / TILE) - 1; tileY <= Math.floor((top + height) / TILE) + 1; tileY++) {
-        if (tileY < 0 || tileY >= max) continue;
-        const wrapped = ((tileX % max) + max) % max;
-        list.push({
-          key: `${z}/${tileX}/${tileY}`,
-          uri:
-            theme.name === "dark"
-              ? `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/${z}/${tileY}/${wrapped}`
-              : `https://tile.openstreetmap.org/${z}/${wrapped}/${tileY}.png`,
-          x: tileX * TILE - left,
-          y: tileY * TILE - top,
-        });
-      }
-    }
-    return list;
-  }, [width, height, origin.x, origin.y, z, theme.name]);
+  const night = theme.name === "dark";
+  const { lat, lng } = center;
+  const layers = useMemo(() => {
+    const at = { lat, lng };
+    return {
+      ground: mapTiles(at, z, width, height, { ring: 1 }),
+      // The night tiles come in one size, blurred by a phone's dense screen: deeper ones go on top, in view only.
+      sharp: night && PixelRatio.get() >= 2 && z < MAX_ZOOM ? mapTiles(at, z, width, height, { detail: 1 }) : [],
+    };
+  }, [width, height, lat, lng, z, night]);
+  const source = night ? "night" : "day";
 
   return (
     <View
@@ -110,9 +109,9 @@ export function TileMap({ center, zoom, markers, onRegionChange, height, accessi
     >
       <GestureDetector gesture={gesture}>
         <Animated.View style={[StyleSheet.absoluteFill, layer]}>
-          {tiles.map((tile) => (
-            <Image key={tile.key} source={{ uri: tile.uri }} style={[styles.tile, { left: tile.x, top: tile.y }]} />
-          ))}
+          <Tiles tiles={layers.ground} source={source} />
+          <Tiles tiles={layers.sharp} source={source} />
+          {night ? <View style={styles.tint} pointerEvents="none" /> : null}
           {width
             ? markers.map((marker) => {
                 const point = project(marker, z);
@@ -134,7 +133,7 @@ export function TileMap({ center, zoom, markers, onRegionChange, height, accessi
             : null}
         </Animated.View>
       </GestureDetector>
-      <View style={styles.attribution} pointerEvents="none">
+      <View style={[styles.attribution, { backgroundColor: theme.surface }]} pointerEvents="none">
         <Text variant="tab" color={theme.textMuted}>
           {theme.name === "dark" ? "Esri, HERE, Garmin, © OpenStreetMap" : "© OpenStreetMap"}
         </Text>
@@ -145,7 +144,8 @@ export function TileMap({ center, zoom, markers, onRegionChange, height, accessi
 
 const styles = StyleSheet.create({
   box: { overflow: "hidden", borderRadius: 18 },
-  tile: { position: "absolute", width: TILE, height: TILE },
+  // The street map is drawn for daylight: this takes the glare off in a dark bar and keeps its colours.
+  tint: { position: "absolute", top: -TILE, right: -TILE, bottom: -TILE, left: -TILE, backgroundColor: "rgba(18, 26, 34, 0.2)" },
   marker: { position: "absolute", width: 0, height: 0, alignItems: "center", justifyContent: "center", overflow: "visible" },
-  attribution: { position: "absolute", right: 8, bottom: 6 },
+  attribution: { position: "absolute", right: 0, bottom: 0, paddingHorizontal: 10, paddingVertical: 4, borderTopLeftRadius: 10 },
 });

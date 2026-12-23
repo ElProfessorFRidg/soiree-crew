@@ -8,9 +8,9 @@ export interface RemoteDrawingTransport extends DrawingTransport {
   readonly kind: "remote";
   /** Events from the server (the picture of another phone, or this one after a reconnection). */
   receive(events: readonly DrawingEvent[]): void;
-  /** Events this phone has produced since the transport was made. */
+  /** Events this phone has produced this turn. */
   sentCount(): number;
-  /** A new turn: the picture is wiped for everyone listening, and what a late listener replays starts over. */
+  /** A new turn: the picture is wiped for everyone listening, and strokes still waiting belong to the last one. */
   reset(): void;
   /** Sends what is waiting, now. Resolves when the queue is empty or a send failed. */
   flushNow(): Promise<void>;
@@ -20,6 +20,8 @@ export interface RemoteDrawingTransport extends DrawingTransport {
 export interface RemoteTransportOptions {
   /** One batch to the server; a rejection keeps the events for the next try. */
   send: (events: DrawingEvent[]) => Promise<unknown>;
+  /** True when the server will never take this batch (turn over, bad stroke): it is dropped, not tried again. */
+  isRefusal?: (error: unknown) => boolean;
   /** Wait before a batch leaves, so a finger drag becomes one message and not fifty. */
   delayMs?: number;
   /** Events per request. */
@@ -40,6 +42,7 @@ export function createRemoteTransport(options: RemoteTransportOptions): RemoteDr
   let timer: ReturnType<typeof setTimeout> | null = null;
   let flushing: Promise<void> | null = null;
   let produced = 0;
+  let turn = 0;
   let disposed = false;
   // The picture so far, so a canvas that mounts late (or again) draws it from the start.
   let history: DrawingEvent[] = [];
@@ -62,13 +65,17 @@ export function createRemoteTransport(options: RemoteTransportOptions): RemoteDr
       const batch = coalesceDrawingEvents(queue).slice(0, maxBatch);
       // The merged batch can be shorter than the queue it came from: count what it really covers.
       const taken = takeCovering(queue, batch);
+      const sentIn = turn;
       try {
         await options.send(batch);
-      } catch {
-        schedule(retryMs);
-        return;
+      } catch (error) {
+        if (sentIn === turn && !options.isRefusal?.(error)) {
+          schedule(retryMs);
+          return;
+        }
       }
-      queue = queue.slice(taken);
+      // A reset while the batch was leaving already emptied the queue it came from.
+      if (sentIn === turn) queue = queue.slice(taken);
     }
   }
 
@@ -97,6 +104,9 @@ export function createRemoteTransport(options: RemoteTransportOptions): RemoteDr
       return () => listeners.delete(listener);
     },
     reset() {
+      turn += 1;
+      queue = [];
+      produced = 0;
       history = [];
       for (const listener of listeners) listener({ type: "clear" });
     },

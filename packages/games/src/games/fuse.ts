@@ -15,7 +15,7 @@ import {
   type TurnOrder,
 } from "../core";
 import type { FusePromptContent } from "../content/types";
-import { leveledDeck } from "../deck";
+import { leveledDeck, type LastSeen } from "../deck";
 import { randomInt, shuffle, type Random } from "../random";
 
 /** Fuse length range in ms per level. Starting values for playtests (A-GAMES-6). */
@@ -96,8 +96,9 @@ export function createFuse(options: {
   content: FusePromptContent;
   rounds?: number | null;
   rng: Random;
+  seen?: LastSeen<string>;
 }): FuseState {
-  const prompts = leveledDeck(options.content, options.level, null, options.rng).map((p) => p.value);
+  const prompts = leveledDeck(options.content, options.level, null, options.rng, "", options.seen).map((p) => p.value);
   const [prompt, ...rest] = prompts;
   const enough = options.players.length >= 2;
   return {

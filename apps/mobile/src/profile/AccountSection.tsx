@@ -1,7 +1,6 @@
 import QRCode from "react-native-qrcode-svg";
 import { palette } from "@crew/design-tokens";
 import { linkValue } from "@/crew/LinkScanner";
-import { router } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
 import { AccountForm, type AccountMode } from "@/crew/AccountForm";
@@ -9,14 +8,17 @@ import { Field } from "@/crew/Field";
 import { officialServer } from "@/crew/servers";
 import { Sheet } from "@/ui/Sheet";
 import { useT, type Translator } from "@/i18n";
-import { formatClock } from "@/i18n/format";
+import { formatClock, formatDate } from "@/i18n/format";
 import { DataControls } from "./DataControls";
 import { api, ApiError } from "@/server/api";
 import { serverMessage, showFailure, failureMessage } from "@/server/errors";
 import { forgetChat } from "@/chat/engine";
-import { wipePreviousAccount } from "@/server/connection";
+import { ReconnectCard, useSessionEnded } from "@/crew/ReconnectCard";
+import { readCanReturn, wipePreviousAccount } from "@/server/connection";
+import { firstServer, useLastAccount } from "@/server/lastAccount";
 import { saveSession, useSession } from "@/server/session";
 import { useAppStore } from "@/state/store";
+import { flush } from "@/sync/engine";
 import { Button } from "@/ui/Button";
 import { Panel, Row } from "@/ui/controls";
 import { Text } from "@/ui/Text";
@@ -25,8 +27,6 @@ import { guarded } from "@/vault/vault";
 import { confirmAction } from "@/ui/confirm";
 import { eraseEverything } from "@/system/factoryReset";
 import { refreshReminders } from "@/reminders/reminders";
-import { freshDraft } from "@/onboarding/flow";
-import { draftFromProfile } from "@/profile/saveProfile";
 
 /**
  * O-07: deletes the account on the server first (nothing is erased here if that fails), then this
@@ -54,15 +54,13 @@ export async function withdrawHealthConsent(i18n: Translator): Promise<void> {
       drinks: [],
       water: [],
       levelState: null,
-      // Re-open the consent flow without trapping an already-completed account
-      // behind an onboarding marker that would prevent finish().
-      onboardedAt: null,
-      onboarding: { ...freshDraft(draftFromProfile(null), false), step: "consent", skippedHealth: true },
+      // Everything but the estimate goes on: nobody goes through the arrival again for having said no.
+      onboardedAt: state.onboardedAt ?? Date.now(),
+      onboarding: null,
       outbox: state.outbox.filter((item) => !health.has(item.mutation.kind)),
     }));
     void refreshReminders();
     showToast({ message: i18n.t("account.withdrawn") });
-    router.replace("/onboarding");
   } catch (error) {
     showToast({ tone: "danger", message: failureMessage(error, i18n) });
   }
@@ -87,7 +85,7 @@ function Devices() {
   }, []);
   useEffect(load, [load]);
   const when = (at: number) =>
-    `${new Intl.DateTimeFormat(i18n.locale, { day: "numeric", month: "short" }).format(new Date(at))}, ${formatClock(at, i18n.language, hourCycle)}`;
+    `${formatDate(at, i18n, { day: "numeric", month: "short" })}, ${formatClock(at, i18n.language, hourCycle)}`;
   if (sessions.length === 0) return null;
   return (
     <View>
@@ -154,6 +152,7 @@ function Credentials({ openSignal = 0 }: { openSignal?: number }) {
     })
       .then((data) => {
         setState(data);
+        useLastAccount.setState({ canReturn: true });
         setOpen(false);
         setCurrent("");
         setPassword("");
@@ -240,6 +239,7 @@ function Credentials({ openSignal = 0 }: { openSignal?: number }) {
 export function AccountSection() {
   const i18n = useT();
   const session = useSession((state) => state.session);
+  const ended = useSessionEnded();
   const [transfer, setTransfer] = useState<string | null>(null);
   const [passwordAsk, setPasswordAsk] = useState(0);
   const [creating, setCreating] = useState<AccountMode | null>(null);
@@ -253,12 +253,14 @@ export function AccountSection() {
 
   const signOut = async () => {
     // Without a password there is no way back in: refuse, and offer to make one.
-    const credentials = await api<{ hasPassword: boolean }>("/v1/me/credentials").catch((error) => {
-      showFailure(i18n)(error);
-      return null;
+    const canReturn = await readCanReturn().catch((error) => {
+      // Offline, or a session that just ended: what the server said last time counts.
+      const known = useLastAccount.getState().canReturn;
+      if (known === null) showFailure(i18n)(error);
+      return known;
     });
-    if (!credentials) return;
-    if (!credentials.hasPassword) {
+    if (canReturn === null) return;
+    if (!canReturn) {
       const create = await confirmAction({
         title: i18n.t("account.noPasswordTitle"),
         body: i18n.t("account.noPasswordBody"),
@@ -269,9 +271,12 @@ export function AccountSection() {
       if (create) setPasswordAsk((n) => n + 1);
       return;
     }
+    // What still waits here leaves first: the sign-out takes it off the phone for good.
+    await flush().catch(() => undefined);
+    const unsent = useAppStore.getState().outbox.length;
     const ok = await confirmAction({
       title: i18n.t("account.signOutTitle"),
-      body: i18n.t("account.signOutBody"),
+      body: unsent ? `${i18n.plural("account.signOutUnsent", unsent)} ${i18n.t("account.signOutBody")}` : i18n.t("account.signOutBody"),
       confirmLabel: i18n.t("account.signOutConfirm"),
       cancelLabel: i18n.t("account.deleteKeep"),
     });
@@ -294,6 +299,21 @@ export function AccountSection() {
     } catch (error) {
       showToast({ tone: "danger", message: failureMessage(error, i18n) });
     }
+  };
+
+  /** The session is gone already: only this phone has something to forget. */
+  const forget = async () => {
+    const ok = await confirmAction({
+      title: i18n.t("account.signOutTitle"),
+      body: i18n.t("account.signOutBody"),
+      confirmLabel: i18n.t("account.signOutConfirm"),
+      cancelLabel: i18n.t("account.deleteKeep"),
+    });
+    if (!ok) return;
+    const owner = useAppStore.getState().accountUserId;
+    useLastAccount.setState({ username: null });
+    wipePreviousAccount(null);
+    if (owner) await forgetChat(owner).catch(() => undefined);
   };
 
   // Without an account there is nothing on the server: the same reset, said for this phone only.
@@ -376,6 +396,11 @@ export function AccountSection() {
             onPress={() => void signOut()}
           />
         </>
+      ) : ended ? (
+        <>
+          <ReconnectCard bare />
+          <Button label={i18n.t("account.signOut")} variant="outline" height={44} onPress={() => void forget()} />
+        </>
       ) : (
         <>
           <Text variant="small">{i18n.t("account.notConnected")}</Text>
@@ -383,7 +408,7 @@ export function AccountSection() {
           <Button label={i18n.t("account.guestCreate")} height={44} onPress={() => setCreating("create")} />
           <Button label={i18n.t("account.guestSignIn")} variant="outline" height={44} onPress={() => setCreating("signin")} />
           <Sheet visible={creating !== null} title={creating === "signin" ? i18n.t("crew.signIn") : i18n.t("account.guestCreate")} onClose={() => setCreating(null)}>
-            <AccountForm intent={null} server={officialServer()} mode={creating ?? "create"} onModeChange={setCreating} />
+            <AccountForm intent={null} server={firstServer(null, useLastAccount.getState().server, officialServer())} mode={creating ?? "create"} onModeChange={setCreating} />
           </Sheet>
         </>
       )}

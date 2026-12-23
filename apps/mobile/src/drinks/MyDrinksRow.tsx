@@ -7,6 +7,8 @@ import { drinkVolumeUnit } from "@crew/units";
 import { useT } from "@/i18n";
 import { easings } from "@/motion/easing";
 import { haptic } from "@/motion/haptics";
+import { useLiveParty } from "@/server/crewData";
+import { useSession } from "@/server/session";
 import { useVenueData } from "@/server/venueData";
 import { useAppStore } from "@/state/store";
 import { useTheme } from "@/theme";
@@ -51,19 +53,23 @@ export function MyDrinksRow({ now, exclude, big }: { now: number; exclude: strin
   const unitSystem = useAppStore((state) => state.preferences.unitSystem);
   const hourCycle = useAppStore((state) => state.preferences.hourCycle);
   const venueId = useVenueData((state) => state.openCheckIn?.venueId ?? null);
+  const me = useSession((state) => state.session?.userId);
+  // Whoever drives tonight has no beer one tap away; the glass button still opens every drink.
+  const driving = useLiveParty()?.live?.members.find((m) => m.userId === me)?.designatedDriver ?? false;
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const bucket = Math.floor(now / RANK_BUCKET_MS);
   const unit = drinkVolumeUnit(unitSystem);
 
   const items = useMemo<RowItem[]>(() => {
     const byKey = new Map<string, RowItem>();
-    const recent = [...drinks].sort((a, b) => b.consumedAt - a.consumedAt).slice(0, HISTORY_LIMIT);
+    const mine = <D extends { abv: number }>(list: readonly D[]) => (driving ? list.filter((d) => d.abv === 0) : [...list]);
+    const recent = mine(drinks).sort((a, b) => b.consumedAt - a.consumedAt).slice(0, HISTORY_LIMIT);
     // Newest first, so a drink's row entry carries its latest glass and name.
     for (const drink of recent) {
       const key = drinkKey(drink);
       if (!byKey.has(key)) byKey.set(key, { key, preset: presetFromEntry(drink) });
     }
-    const saved = sortedCustomDrinks(customDrinks);
+    const saved = mine(sortedCustomDrinks(customDrinks));
     for (const drink of saved) {
       const preset = presetFromCustom(drink);
       byKey.set(drinkKey({ presetId: preset.id, kind: preset.kind, volumeMl: preset.volumeMl, abv: preset.abv, name: preset.name }), { key: "", preset, saved: drink });
@@ -78,7 +84,7 @@ export function MyDrinksRow({ now, exclude, big }: { now: number; exclude: strin
       const item = byKey.get(key);
       return item ? [item] : [];
     });
-  }, [drinks, customDrinks, drinkVenues, hidden, venueId, exclude, bucket]);
+  }, [drinks, customDrinks, drinkVenues, hidden, venueId, exclude, bucket, driving]);
 
   const height = big ? 76 : 64;
   const open = menuFor ? items.find((item) => item.key === menuFor) : undefined;
@@ -113,6 +119,9 @@ export function MyDrinksRow({ now, exclude, big }: { now: number; exclude: strin
       },
     });
   };
+
+  // A lone "+" next to the glass button would say the same thing twice.
+  if (driving && items.length === 0) return null;
 
   return (
     <View style={styles.wrap}>
@@ -158,7 +167,7 @@ export function MyDrinksRow({ now, exclude, big }: { now: number; exclude: strin
                   icon={item.preset.icon}
                   size={big ? 28 : 24}
                   photoSize={big ? 52 : 44}
-                  color={on ? theme.bg : theme.amber}
+                  color={on ? theme.bg : theme.amberText}
                 />
                 <View style={styles.text}>
                   {/* Names wrap to a second line rather than lose their end (O-11). */}

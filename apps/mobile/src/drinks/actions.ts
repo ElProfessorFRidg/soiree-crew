@@ -65,12 +65,12 @@ export function restoreDrink(drink: DrinkEntry): void {
 
 let lastWaterAt = 0;
 
-/** Null when it follows another water within the double-tap window (ADP-09). */
-export function logWater(): WaterEntry | null {
+/** Null when it follows another water within the double-tap window (ADP-09). `at`: when it was drunk, now unless said otherwise. */
+export function logWater(at = Date.now()): WaterEntry | null {
   const now = Date.now();
   if (now - lastWaterAt < DOUBLE_TAP_MS) return null;
   lastWaterAt = now;
-  const water = buildWater(now);
+  const water = buildWater(Math.min(at, now));
   haptic.water();
   submit({ kind: "water.add", water });
   void refreshReminders();
@@ -80,12 +80,4 @@ export function logWater(): WaterEntry | null {
 export function removeWater(water: WaterEntry): void {
   submit({ kind: "water.remove", water });
   void refreshReminders();
-}
-
-/** "Same again" (QOL-01): the most recent drink by the time it was drunk. */
-export function lastDrink(): DrinkEntry | undefined {
-  const drinks = useAppStore.getState().drinks;
-  let latest: DrinkEntry | undefined;
-  for (const drink of drinks) if (!latest || drink.consumedAt > latest.consumedAt) latest = drink;
-  return latest;
 }

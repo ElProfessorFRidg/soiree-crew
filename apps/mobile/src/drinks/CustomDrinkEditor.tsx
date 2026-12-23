@@ -151,7 +151,7 @@ export function CustomDrinkEditor({ unitSystem, initial, prefill, onSave, onCanc
             { color: theme.text, backgroundColor: theme.inputBg, borderColor: showNameError ? theme.danger : theme.inputBorder },
           ]}
         />
-        {showNameError ? <Text variant="small" color={theme.danger}>{i18n.t("addDrink.nameRequired")}</Text> : null}
+        {showNameError ? <Text variant="small" color={theme.dangerText}>{i18n.t("addDrink.nameRequired")}</Text> : null}
         {mixed && mix ? (
           <Animated.View key="mixed" entering={FadeIn.duration(duration.enter)} style={styles.block}>
             <MixEditor mix={mix} unit={unit} onChange={setMix} />
@@ -163,7 +163,7 @@ export function CustomDrinkEditor({ unitSystem, initial, prefill, onSave, onCanc
                 </Text>
               ) : null}
               {tooBig ? (
-                <Text variant="small" color={theme.danger}>
+                <Text variant="small" color={theme.dangerText}>
                   {i18n.t("myGlass.tooBig", { max: sizeText(CUSTOM_BOUNDS.volumeMl.max, unit, i18n) })}
                 </Text>
               ) : null}
@@ -209,7 +209,7 @@ export function CustomDrinkEditor({ unitSystem, initial, prefill, onSave, onCanc
                 onPress={() => setPickedIcon(name)}
                 style={[styles.icon, { backgroundColor: on ? theme.text : theme.surface2, borderColor: on ? theme.amber : theme.line }]}
               >
-                <Icon name={`glass:${name}`} size={24} color={on ? theme.bg : theme.amber} />
+                <Icon name={`glass:${name}`} size={24} color={on ? theme.bg : theme.amberText} />
               </ScalePressable>
             );
           })}

@@ -25,12 +25,13 @@ export const Field = forwardRef<ComponentRef<typeof TextInput>, Props>(function 
         style={[
           styles.input,
           inputText({ multiline: !!input.multiline }),
+          input.multiline && styles.lines,
           { color: theme.text, backgroundColor: theme.inputBg, borderColor: error ? theme.danger : theme.inputBorder },
           style,
         ]}
       />
       {error ? (
-        <Text variant="small" color={theme.danger}>
+        <Text variant="small" color={theme.dangerText}>
           {error}
         </Text>
       ) : hint ? (
@@ -42,5 +43,6 @@ export const Field = forwardRef<ComponentRef<typeof TextInput>, Props>(function 
 
 const styles = StyleSheet.create({
   field: { gap: 6 },
-  input: { minHeight: 52, borderRadius: radius.input, borderWidth: 1.5, paddingHorizontal: 14 },
+  lines: { paddingVertical: 14 },
+  input: { minWidth: 0, minHeight: 52, borderRadius: radius.input, borderWidth: 1.5, paddingHorizontal: 14 },
 });

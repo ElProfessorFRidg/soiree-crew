@@ -16,6 +16,8 @@ export interface NotificationEvent {
   params?: Record<string, string | number | boolean>;
   /** Merges a burst into the unread row with the same key (QOL-30). */
   collapseKey?: string;
+  /** People this cannot wait for, whatever the kind says: quiet hours take the sound away and nothing else. */
+  urgentFor?: ReadonlySet<string>;
 }
 
 export type Delivery = "sent" | "passive" | "held" | "silent";
@@ -43,12 +45,12 @@ export function inQuietHours(now: number, timeZone: string, from: number, to: nu
 }
 
 /** N-35, QOL-20, QOL-30: what the phone does with one event. The inbox keeps it whatever the answer. */
-export function decideDelivery(kind: NotificationKind, recipient: Recipient, now: number): Delivery {
+export function decideDelivery(kind: NotificationKind, recipient: Recipient, now: number, canWait: boolean = KINDS[kind].canWait): Delivery {
   const spec = KINDS[kind];
   if (spec.safety) return "sent";
   if (recipient.types[kind] === false) return "silent";
   if (recipient.partyMutedUntil !== null && recipient.partyMutedUntil > now) return "silent";
-  if (inQuietHours(now, recipient.timeZone, recipient.quiet.from, recipient.quiet.to)) return spec.canWait ? "held" : "passive";
+  if (inQuietHours(now, recipient.timeZone, recipient.quiet.from, recipient.quiet.to)) return canWait ? "held" : "passive";
   return "sent";
 }
 
@@ -123,7 +125,7 @@ export async function notifyUsers(ctx: Context, recipients: Iterable<string>, ev
   const params = JSON.stringify(event.params ?? {});
   for (const userId of ids) {
     const recipient = people.get(userId)!;
-    const delivery = decideDelivery(event.kind, recipient, now);
+    const delivery = decideDelivery(event.kind, recipient, now, spec.canWait && !event.urgentFor?.has(userId));
     const row = (
       await ctx.db.query<{ id: string }>(
         `insert into notifications (id, user_id, kind, party_id, crew_id, actor_id, ref_id, params, collapse_key, created_at, read_at, delivery)

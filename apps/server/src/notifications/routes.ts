@@ -4,9 +4,10 @@ import { bearer, HttpError, requireUser, type Context } from "../context";
 import { hashToken } from "../crypto";
 import { RateLimiter } from "../ratelimit";
 import { offsetMinutes } from "../time";
-import { CHANNELS, isKind, KIND_NAMES, KINDS } from "./kinds";
+import { CHANNELS, isKind, KIND_NAMES, KINDS, PASSING_KINDS } from "./kinds";
 
 const PAGE = 50;
+const DAY_MS = 24 * 3_600_000;
 const MORNING_HOUR = 9;
 const LIVE_ACTIVITY_MAX_ACTIVE_MS = 8 * 3_600_000;
 const LIVE_ACTIVITY_PUSH_INTERVAL_MS = 5 * 60_000;
@@ -56,6 +57,30 @@ async function unread(ctx: Context, userId: string): Promise<number> {
   return (await ctx.db.query<{ n: number }>("select count(*)::int as n from notifications where user_id = $1 and read_at is null", [userId]))[0]?.n ?? 0;
 }
 
+/** Thirty days of history are plenty for a night-out app; what only made sense that night goes after a day. */
+async function tidy(ctx: Context, userId: string): Promise<void> {
+  const now = ctx.now();
+  await ctx.db.query("delete from notifications where user_id = $1 and (created_at < $2 or (created_at < $3 and kind = any($4::text[])))", [userId, now - 30 * DAY_MS, now - DAY_MS, PASSING_KINDS]);
+  // Someone gave news or is home since: the worry about them is answered, and so is the question to me.
+  await ctx.db.query(
+    `update notifications n set read_at = $2 from party_members m
+     where n.user_id = $1 and n.read_at is null and m.party_id = n.party_id
+       and ((n.kind = 'quietMember' and m.user_id = n.actor_id and (m.last_seen_at > n.created_at or m.home_safe_at is not null))
+         or (n.kind = 'notHome' and m.user_id = n.actor_id and m.home_safe_at is not null)
+         or (n.kind = 'recapReady' and m.user_id = n.user_id and m.recap_seen_at is not null)
+         or (n.kind = 'homeCheck' and m.user_id = n.user_id and m.home_safe_at is not null)
+         or (n.kind in ('partyPlanned', 'partySoon', 'partyStarted') and m.user_id = n.user_id and m.response <> 'invited' and (n.params::jsonb->>'going') is null))`,
+    [userId, now],
+  );
+  // N-04: my nights are given, or the date is chosen: the poll asks me nothing any more.
+  await ctx.db.query(
+    `update notifications n set read_at = $2 from polls o
+     where n.user_id = $1 and n.kind = 'pollOpened' and n.read_at is null and o.id::text = n.ref_id
+       and (o.closed_at is not null or exists (select 1 from poll_votes v join poll_slots s on s.id = v.slot_id where s.poll_id = o.id and v.user_id = $1))`,
+    [userId, now],
+  );
+}
+
 async function storedTimeZone(ctx: Context, userId: string): Promise<string> {
   return (await ctx.db.query<{ time_zone: string | null }>("select time_zone from notification_settings where user_id = $1", [userId]))[0]?.time_zone ?? "Europe/Paris";
 }
@@ -78,8 +103,7 @@ export function notificationRoutes(app: FastifyInstance, ctx: Context): void {
   app.get("/v1/notifications", async (request) => {
     const user = requireUser(request);
     const query = z.object({ before: z.coerce.number().int().positive().optional() }).parse(request.query);
-    // Thirty days of history are plenty for a night-out app.
-    await ctx.db.query("delete from notifications where user_id = $1 and created_at < $2", [user.id, ctx.now() - 30 * 24 * 3_600_000]);
+    await tidy(ctx, user.id);
     const rows = await ctx.db.query<InboxRow>(
       `select id, kind, party_id, crew_id, actor_id, ref_id, params, count, created_at, read_at from notifications
        where user_id = $1 and created_at < $2 order by created_at desc limit ${PAGE}`,

@@ -1,11 +1,15 @@
 // Amounts are integers in minor units (cents) with their currency code (PREF-06). No floats ever
 // reach a balance: remainders are spread one cent at a time, so the shares always add up.
 
-export type Split =
+export type Split = (
   | { kind: "equal"; members: readonly string[] }
   | { kind: "shares"; shares: Readonly<Record<string, number>> }
   | { kind: "amounts"; amounts: Readonly<Record<string, number>> }
-  | { kind: "percent"; percent: Readonly<Record<string, number>> };
+  | { kind: "percent"; percent: Readonly<Record<string, number>> }
+) & {
+  /** Who takes the leftover cents changes with the expense. Absent on older expenses: they may be repaid, so their shares never move. */
+  turns?: true;
+};
 
 export interface Expense {
   id: string;
@@ -30,8 +34,15 @@ export interface Transfer {
 
 export class SplitError extends Error {}
 
-/** Spreads `total` over weights; the cents left by rounding go to the largest remainders, ties by id. */
-function apportion(total: number, weights: Readonly<Record<string, number>>): Record<string, number> {
+/** The same number for the same id on every phone and on the server (FNV-1a). */
+function hashOf(id: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < id.length; i++) hash = Math.imul(hash ^ id.charCodeAt(i), 0x01000193);
+  return hash >>> 0;
+}
+
+/** Spreads `total` over weights; the cents left by rounding go to the largest remainders, ties by id from `start` on. */
+function apportion(total: number, weights: Readonly<Record<string, number>>, start = 0): Record<string, number> {
   const entries = Object.entries(weights).filter(([, w]) => w > 0);
   const sum = entries.reduce((s, [, w]) => s + w, 0);
   if (!entries.length || sum <= 0) throw new SplitError("empty_split");
@@ -42,7 +53,9 @@ function apportion(total: number, weights: Readonly<Record<string, number>>): Re
     result[r.id] = Math.floor(r.exact);
     assigned += result[r.id]!;
   }
-  const order = [...raw].sort((a, b) => b.exact - Math.floor(b.exact) - (a.exact - Math.floor(a.exact)) || a.id.localeCompare(b.id));
+  const ids = raw.map((r) => r.id).sort((a, b) => a.localeCompare(b));
+  const rank = new Map(ids.map((id, i) => [id, (i + ids.length - (start % ids.length)) % ids.length]));
+  const order = [...raw].sort((a, b) => b.exact - Math.floor(b.exact) - (a.exact - Math.floor(a.exact)) || rank.get(a.id)! - rank.get(b.id)!);
   for (let i = 0; assigned < total; i = (i + 1) % order.length) {
     result[order[i]!.id]! += 1;
     assigned += 1;
@@ -54,15 +67,16 @@ function apportion(total: number, weights: Readonly<Record<string, number>>): Re
 export function shares(expense: Expense): Record<string, number> {
   if (!Number.isInteger(expense.amount) || expense.amount <= 0) throw new SplitError("invalid_amount");
   const split = expense.split;
+  const start = split.turns ? hashOf(expense.id) : 0;
   switch (split.kind) {
     case "equal":
-      return apportion(expense.amount, Object.fromEntries(split.members.map((id) => [id, 1])));
+      return apportion(expense.amount, Object.fromEntries(split.members.map((id) => [id, 1])), start);
     case "shares":
-      return apportion(expense.amount, split.shares);
+      return apportion(expense.amount, split.shares, start);
     case "percent": {
       const total = Object.values(split.percent).reduce((s, p) => s + p, 0);
       if (Math.abs(total - 100) > 0.001) throw new SplitError("percent_not_100");
-      return apportion(expense.amount, split.percent);
+      return apportion(expense.amount, split.percent, start);
     }
     case "amounts": {
       const total = Object.values(split.amounts).reduce((s, a) => s + a, 0);
@@ -91,12 +105,34 @@ export function balances(expenses: readonly Expense[], repayments: readonly Repa
   return balance;
 }
 
+/** Ten of the currency's smallest coin are nobody's debt: 0.10 EUR, 10 JPY. */
+const DUST_COINS = 10;
+
+/**
+ * That small change in stored units. Every amount is in hundredths, so ten yen are 1000 of them;
+ * a currency with three decimals is stored, and rounded, in hundredths too.
+ */
+function dust(currency: string): number {
+  const digits = new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
+  return DUST_COINS * 10 ** Math.max(0, 2 - digits);
+}
+
+/** Nothing worth asking for: a few cents left by rounding. They stay in the balance and count in the next debt. */
+export function isSettled(balance: number, currency: string): boolean {
+  return Math.abs(balance) <= dust(currency);
+}
+
+/** What someone is asked for (negative) or will get (positive): their transfers, so a total never says more than the list. */
+export function amountDue(transfers: readonly Transfer[], userId: string): number {
+  return transfers.reduce((sum, t) => sum + (t.toId === userId ? t.amount : 0) - (t.fromId === userId ? t.amount : 0), 0);
+}
+
 /**
  * Transfers that settle the balances (O-70 "minimum number of transfers"). Greedy on the largest
  * debtor and creditor: at most n - 1 transfers, and an exact match is used first so pairs that
- * cancel out settle in one transfer.
+ * cancel out settle in one transfer. Transfers of a few cents are left out.
  */
-export function settle(balance: Readonly<Record<string, number>>): Transfer[] {
+export function settle(balance: Readonly<Record<string, number>>, currency: string): Transfer[] {
   const debtors = Object.entries(balance)
     .filter(([, v]) => v < 0)
     .map(([id, v]) => ({ id, amount: -v }));
@@ -123,7 +159,7 @@ export function settle(balance: Readonly<Record<string, number>>): Transfer[] {
     debtor.amount -= amount;
     creditor.amount -= amount;
   }
-  return transfers;
+  return transfers.filter((t) => !isSettled(t.amount, currency));
 }
 
 /** N-18: one round as the rotation sees it. */
@@ -138,7 +174,7 @@ export interface RoundRecord {
 
 export interface RotationStanding {
   userId: string;
-  /** Drinks bought for others minus drinks received in others' rounds, over the crew's history. */
+  /** Drinks bought for others minus drinks received in others' rounds: all of tonight's, and what the last nights may weigh. */
   balance: number;
   /** Nights since this person last paid a round: 0 tonight, null if they never did. */
   nightsSincePaid: number | null;
@@ -151,12 +187,17 @@ export interface RoundRotation {
   standings: RotationStanding[];
 }
 
+/** Nights with rounds, before tonight, that still count in the rotation. */
+const PAST_NIGHTS = 5;
+
 /**
- * N-18 fair rotation, computed from the crew's whole round history. Everyone keeps a balance of
- * drinks: a round adds one per other member to its payer and takes one from each member it served.
- * The lowest balance pays next; ties go to whoever paid longest ago (never first), then by id so the
- * answer is stable. The order is a simulation: each predicted turn is a round for everyone present.
- * Drinks are counted, not money: a crew takes rounds in turns, and amounts come in several currencies.
+ * N-18 fair rotation. Everyone keeps a balance of drinks: a round adds one per other member to its
+ * payer and takes one from each member it served. The lowest balance pays next. Tonight counts in
+ * full; the last nights weigh one round at most between two people, so a past costs one turn and
+ * never a whole evening. Ties go to whoever paid fewer rounds tonight, then to the lowest past, then
+ * to whoever paid longest ago (never first), then by id so the answer is stable. The order is a
+ * simulation: each predicted turn is a round for everyone present. Drinks are counted, not money: a
+ * crew takes rounds in turns, and amounts come in several currencies.
  */
 export function roundRotation(present: readonly string[], history: readonly RoundRecord[], tonightId: string): RoundRotation {
   const people = [...new Set(present)];
@@ -166,38 +207,54 @@ export function roundRotation(present: readonly string[], history: readonly Roun
   if (!nights.includes(tonightId)) nights.push(tonightId);
   const tonight = nights.indexOf(tonightId);
 
-  const stats = new Map<string, { balance: number; lastPaidAt: number | null; lastNight: number | null }>();
+  const stats = new Map<string, { tonight: number; past: number; paidTonight: number; lastPaidAt: number | null; lastNight: number | null }>();
   const stat = (id: string) => {
     let s = stats.get(id);
-    if (!s) stats.set(id, (s = { balance: 0, lastPaidAt: null, lastNight: null }));
+    if (!s) stats.set(id, (s = { tonight: 0, past: 0, paidTonight: 0, lastPaidAt: null, lastNight: null }));
     return s;
   };
   for (const id of people) stat(id);
   for (const round of sorted) {
+    const night = nights.indexOf(round.partyId);
     const served = [...new Set(round.memberIds)].filter((id) => id !== round.payerId);
     const payer = stat(round.payerId);
-    payer.balance += served.length;
     payer.lastPaidAt = round.at;
-    payer.lastNight = nights.indexOf(round.partyId);
-    for (const id of served) stat(id).balance -= 1;
+    payer.lastNight = night;
+    if (night === tonight) payer.paidTonight += 1;
+    else if (night > tonight || night < tonight - PAST_NIGHTS) continue;
+    const when = night === tonight ? "tonight" : "past";
+    payer[when] += served.length;
+    for (const id of served) stat(id)[when] -= 1;
   }
+
+  // From a round behind to one drink ahead: two people are then never more than one round apart,
+  // which is what makes the past worth a single turn.
+  const others = Math.max(0, people.length - 1);
+  const balanceOf = (s: { tonight: number; past: number }) => s.tonight + Math.min(1, Math.max(-others, s.past));
 
   const standings = people.map((userId) => {
     const s = stat(userId);
-    return { userId, balance: s.balance, nightsSincePaid: s.lastNight === null ? null : Math.max(0, tonight - s.lastNight) };
+    return { userId, balance: balanceOf(s), nightsSincePaid: s.lastNight === null ? null : Math.max(0, tonight - s.lastNight) };
   });
 
   // Each predicted turn counts as paid after everything real, in the order it would happen.
-  const sim = new Map(people.map((id) => [id, { balance: stat(id).balance, lastPaidAt: stat(id).lastPaidAt }]));
+  const sim = new Map(people.map((id) => [id, { ...stat(id) }]));
   const latest = sorted.length ? sorted[sorted.length - 1]!.at : 0;
   const order: string[] = [];
   for (let turn = 0; turn < people.length; turn++) {
     const next = [...sim.entries()].sort(
-      ([a, x], [b, y]) => x.balance - y.balance || (x.lastPaidAt ?? -Infinity) - (y.lastPaidAt ?? -Infinity) || a.localeCompare(b),
+      ([a, x], [b, y]) =>
+        balanceOf(x) - balanceOf(y) ||
+        x.paidTonight - y.paidTonight ||
+        x.past - y.past ||
+        (x.lastPaidAt ?? -Infinity) - (y.lastPaidAt ?? -Infinity) ||
+        a.localeCompare(b),
     )[0]![0];
     order.push(next);
-    for (const [id, s] of sim) s.balance += id === next ? people.length - 1 : -1;
-    sim.get(next)!.lastPaidAt = latest + turn + 1;
+    for (const [id, s] of sim) s.tonight += id === next ? others : -1;
+    const payer = sim.get(next)!;
+    payer.paidTonight += 1;
+    payer.lastPaidAt = latest + turn + 1;
   }
   return { order, standings };
 }
@@ -238,7 +295,8 @@ export function convertAmount(amount: number, rate: string): number {
  */
 export function inPoolCurrency(expense: Expense, poolCurrency: string, poolAmount: number | null): Expense {
   if (poolAmount === null || expense.currency === poolCurrency) return expense;
-  const split: Split = expense.split.kind === "amounts" ? { kind: "shares", shares: expense.split.amounts } : expense.split;
+  const split: Split =
+    expense.split.kind === "amounts" ? { kind: "shares", shares: expense.split.amounts, ...(expense.split.turns ? { turns: true } : {}) } : expense.split;
   return { ...expense, amount: poolAmount, currency: poolCurrency, split };
 }
 

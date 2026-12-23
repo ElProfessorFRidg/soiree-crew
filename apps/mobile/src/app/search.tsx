@@ -10,6 +10,7 @@ import { presetFromCustom, presetsFor, type DrinkPreset } from "@/drinks/presets
 import { offerUndo } from "@/drinks/undoToast";
 import { useGameT } from "@/games/i18n";
 import { useT } from "@/i18n";
+import { othersHere } from "@/map/whereTo";
 import { useCrewData } from "@/server/crewData";
 import { fetchFriends } from "@/server/profileData";
 import { useSession } from "@/server/session";
@@ -86,7 +87,7 @@ export default function SearchScreen() {
   const ideas: Hit[] = [
     ...Object.entries(venues)
       .flatMap(([crewId, data]) => data.venues.filter((v) => v.kind !== "home").map((v) => ({ v, crewId })))
-      .sort((a, b) => b.v.hereNow - a.v.hereNow)
+      .sort((a, b) => othersHere(b.v) - othersHere(a.v))
       .slice(0, 3)
       .map(({ v, crewId }) => ({ group: "venues" as const, id: v.id, title: v.name, crewId })),
     ...(["bigDeck", "neverEver"] as const).map((id) => ({ group: "games" as const, id, title: g.t(`games.${id}.name`) })),
@@ -126,7 +127,7 @@ export default function SearchScreen() {
       />
       {/* JOY-07: the crew's word for cheers gets an answer (EASTER_EGGS.md). */}
       {["tchin", "tchin tchin", "cheers", "salud", "prost", "santé", "sante", "saude", "saúde", "cin cin", "na zdorovie", "за здоровье"].includes(query.trim().toLowerCase()) ? (
-        <Text variant="h2" align="center" color={theme.amber}>
+        <Text variant="h2" align="center" color={theme.amberText}>
           {i18n.t("search.eggCheers")}
         </Text>
       ) : null}
@@ -173,7 +174,7 @@ export default function SearchScreen() {
                   title={hit.title}
                   subtitle={group === "drinks" ? i18n.t("search.tapToAdd") : undefined}
                   leading={group === "people" ? <Avatar personId={hit.id} name={hit.title} size={32} /> : <Icon name={icon} color={theme.textMuted} />}
-                  trailing={group === "drinks" ? <Icon name="plus" color={theme.amber} /> : <Icon name="chev" color={theme.textMuted} />}
+                  trailing={group === "drinks" ? <Icon name="plus" color={theme.amberText} /> : <Icon name="chev" color={theme.textMuted} />}
                   onPress={() => open(hit)}
                   last={index === list.length - 1}
                 />

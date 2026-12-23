@@ -25,6 +25,16 @@ export function currentSeason(at: number, timeZone: string): string {
   return seasonKey(at, offsetMinutes(at, timeZone));
 }
 
+/** The venues someone rules now, in all their crews. A new season starts without bosses, so an open reign of an older one no longer counts. */
+export async function currentReigns(ctx: Context, userId: string): Promise<{ venue_id: string; name: string }[]> {
+  const rows = await ctx.db.query<{ venue_id: string; name: string; season: string; time_zone: string }>(
+    `select r.venue_id, v.name, r.season, cr.time_zone from reigns r join venues v on v.id = r.venue_id join crews cr on cr.id = v.crew_id
+     where r.user_id = $1 and r.ended_at is null`,
+    [userId],
+  );
+  return rows.filter((r) => r.season === currentSeason(ctx.now(), r.time_zone));
+}
+
 /** TER-12: remote config for season variants, `{"2026-12": "games"}`; the rotation fills the rest. */
 function variantOverrides(): Record<string, string> {
   try {
@@ -126,28 +136,25 @@ export interface Takeover {
   takenFrom: string | null;
 }
 
-/** Recomputes one venue's boss and records reigns (TER-04). Returns a takeover when the crown moved. */
+/** Records a venue's boss for a season (TER-04) when the standings name another one, from `at` on. Returns the takeover, or null. */
+export async function settleBoss(ctx: Context, venueId: string, season: string, standings: readonly VenueStanding[], at: number): Promise<Takeover | null> {
+  const standing = standings.find((s) => s.venueId === venueId) ?? { venueId, scores: [], bossId: null };
+  return ctx.db.transaction(async (tx) => {
+    // The minute sweep and a check-in can land on the same venue together: one reign, not two.
+    await tx.query("select 1 from venues where id = $1 for update", [venueId]);
+    const open = await tx.query<{ id: string; user_id: string }>("select id, user_id from reigns where venue_id = $1 and season = $2 and ended_at is null", [venueId, season]);
+    const previous = open[0]?.user_id ?? null;
+    const { bossId, takenFrom } = resolveBoss(standing, previous);
+    if (bossId === previous) return null;
+    if (open[0]) await tx.query("update reigns set ended_at = $2, ended_reason = 'taken' where id = $1", [open[0].id, at]);
+    if (bossId) await tx.query("insert into reigns (id, venue_id, user_id, season, started_at) values ($1, $2, $3, $4, $5)", [newId(), venueId, bossId, season, at]);
+    return { venueId, bossId, takenFrom };
+  });
+}
+
+/** Recomputes one venue's boss for the season under way. Returns a takeover when the crown moved. */
 export async function updateBoss(ctx: Context, crewId: string, venueId: string): Promise<Takeover | null> {
-  const timeZone = await crewTimeZone(ctx.db, crewId);
   const now = ctx.now();
-  const season = currentSeason(now, timeZone);
-  const standing = (await crewStandings(ctx, crewId, season)).find((s) => s.venueId === venueId) ?? { venueId, scores: [], bossId: null };
-  const open = await ctx.db.query<{ id: string; user_id: string }>(
-    "select id, user_id from reigns where venue_id = $1 and season = $2 and ended_at is null",
-    [venueId, season],
-  );
-  const previous = open[0]?.user_id ?? null;
-  const { bossId, takenFrom } = resolveBoss(standing, previous);
-  if (bossId === previous) return null;
-  if (open[0]) await ctx.db.query("update reigns set ended_at = $2, ended_reason = 'taken' where id = $1", [open[0].id, now]);
-  if (bossId) {
-    await ctx.db.query("insert into reigns (id, venue_id, user_id, season, started_at) values ($1, $2, $3, $4, $5)", [
-      newId(),
-      venueId,
-      bossId,
-      season,
-      now,
-    ]);
-  }
-  return { venueId, bossId, takenFrom };
+  const season = currentSeason(now, await crewTimeZone(ctx.db, crewId));
+  return settleBoss(ctx, venueId, season, await crewStandings(ctx, crewId, season), now);
 }

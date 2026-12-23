@@ -57,3 +57,15 @@ export function updateFromReleases(raw: unknown, channel: ReleaseChannel, target
     return download(asset.browser_download_url) ? [{ build: Number(match[3]), version: match[1]!, url: asset.browser_download_url }] : [];
   }).sort((a, b) => b.build - a.build)[0] ?? null;
 }
+
+/** Library updates and merges: true, and of no use to anyone reading what changed in the app. */
+const UPKEEP = /^(bump|merge|revert "?bump|build\(deps|chore\(deps)\b/i;
+
+/** The notes of a version as lines to read: no bullet, no pull request number, no library updates. */
+export function readableNotes(notes: string): string[] {
+  const lines = notes
+    .split(/\r?\n/)
+    .map((line) => line.trim().replace(/^[•*-]\s*/, "").replace(/\s*\(#\d+\)$/, "").replace(/\s*\(OTA\)$/i, ""))
+    .filter((line) => line && !UPKEEP.test(line));
+  return [...new Set(lines)];
+}

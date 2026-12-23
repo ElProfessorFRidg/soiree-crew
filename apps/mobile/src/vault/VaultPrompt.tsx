@@ -5,12 +5,12 @@ import { formatClock } from "@/i18n/format";
 import { deleteAccount, withdrawHealthConsent } from "@/profile/AccountSection";
 import { deleteCrew, leaveCrew } from "@/server/crewData";
 import { dropUploads, releaseUploads } from "@/photos/uploads";
-import { addExpense } from "@/server/moneyData";
 import { useAppStore } from "@/state/store";
 import { Button } from "@/ui/Button";
 import { Panel } from "@/ui/controls";
 import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
+import { dropReceipt, sendBigExpense } from "./bigExpense";
 import { dropVaultItem, dueVaultItems, type VaultItem } from "./vault";
 import { failureMessage } from "@/server/errors";
 
@@ -48,10 +48,11 @@ function confirmLabel(item: VaultItem, i18n: Translator): string {
   }
 }
 
-/** Forgetting an album post also drops the photos it held on the phone. */
+/** Forgetting an album post or an expense also drops the photos it held on the phone. */
 function forget(item: VaultItem): void {
   dropVaultItem(item.id);
   if (item.kind === "albumPost") dropUploads(item.photoIds);
+  if (item.kind === "bigExpense") dropReceipt(item);
 }
 
 async function run(item: VaultItem, i18n: Translator): Promise<void> {
@@ -63,7 +64,7 @@ async function run(item: VaultItem, i18n: Translator): Promise<void> {
       await deleteAccount(i18n);
       return;
     case "bigExpense":
-      await addExpense(item.poolId, item.expense);
+      if (!(await sendBigExpense(item))) showToast({ tone: "danger", message: i18n.t("money.receiptFailed") });
       return;
     case "deleteCrew":
       await deleteCrew(item.crewId);

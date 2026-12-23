@@ -15,7 +15,7 @@ export interface Finger {
   id: string;
   x: number;
   y: number;
-  /** Arrival order, for a stable colour. */
+  /** The lowest free number when the finger landed: its colour, never shared with another finger down. */
   slot: number;
 }
 
@@ -30,7 +30,6 @@ export interface FingerPickState {
   round: number;
   ledger: PenaltyLedger;
   lastPenalties: PenaltyLine[];
-  nextSlot: number;
 }
 
 export type FingerPickAction =
@@ -43,7 +42,7 @@ export type FingerPickAction =
   | { type: "reset" };
 
 export function createFingerPick(level: GameLevel): FingerPickState {
-  return { level, fingers: [], changedAt: 0, phase: "waiting", chosenId: null, chosenAt: null, round: 1, ledger: {}, lastPenalties: [], nextSlot: 0 };
+  return { level, fingers: [], changedAt: 0, phase: "waiting", chosenId: null, chosenAt: null, round: 1, ledger: {}, lastPenalties: [] };
 }
 
 export function fingerPickReducer(state: FingerPickState, action: FingerPickAction, rng: Random): FingerPickState {
@@ -51,10 +50,14 @@ export function fingerPickReducer(state: FingerPickState, action: FingerPickActi
     case "down": {
       if (state.phase === "chosen" || state.fingers.length >= FINGER_MAX) return state;
       if (state.fingers.some((f) => f.id === action.id)) return state;
-      const fingers = [...state.fingers, { id: action.id, x: action.x, y: action.y, slot: state.nextSlot }];
-      return { ...state, fingers, changedAt: action.at, nextSlot: state.nextSlot + 1, phase: fingers.length >= FINGER_MIN ? "settling" : "waiting" };
+      let slot = 0;
+      while (state.fingers.some((f) => f.slot === slot)) slot += 1;
+      const fingers = [...state.fingers, { id: action.id, x: action.x, y: action.y, slot }];
+      return { ...state, fingers, changedAt: action.at, phase: fingers.length >= FINGER_MIN ? "settling" : "waiting" };
     }
     case "move": {
+      // Once one is chosen nothing moves any more: the table is looking at where it was.
+      if (state.phase === "chosen") return state;
       // Moving a held finger does not restart the countdown; only adding or lifting one does.
       const fingers = state.fingers.map((f) => (f.id === action.id ? { ...f, x: action.x, y: action.y } : f));
       return { ...state, fingers };

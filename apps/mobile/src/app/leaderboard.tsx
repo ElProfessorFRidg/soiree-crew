@@ -12,6 +12,7 @@ import { Confetti, Podium, podiumCrownDelay } from "@/recap/Podium";
 import { useLevelNow } from "@/state/levelNow";
 import { ApiError } from "@/server/api";
 import { useCrewData, useLiveParty } from "@/server/crewData";
+import { useDefaultCrew } from "@/server/defaultCrew";
 import { useSession } from "@/server/session";
 import {
   confirmDrink,
@@ -28,7 +29,8 @@ import {
   type LeaderboardPeriod,
   type LeaderboardRow,
 } from "@/server/venueData";
-import { formatClock } from "@/i18n/format";
+import { formatClock, formatDate, seasonName } from "@/i18n/format";
+import { isEmptyBoard, shownRank } from "@/stats/board";
 import { useAppStore } from "@/state/store";
 import { useTheme } from "@/theme";
 import { Avatar } from "@/ui/Avatar";
@@ -61,8 +63,7 @@ function Honours({ crewId, metric }: { crewId: string; metric: LeaderboardMetric
   const months = history.months.filter((m) => m.champions.length);
   const weeks = history.weeks.filter((w) => w.champions.length);
   if (!months.length && !weeks.length) return null;
-  const monthName = (season: string) => new Intl.DateTimeFormat(i18n.locale, { month: "long", year: "numeric" }).format(new Date(`${season}-15T12:00:00`));
-  const weekOf = (from: number) => new Intl.DateTimeFormat(i18n.locale, { day: "numeric", month: "short" }).format(new Date(from));
+  const weekOf = (from: number) => formatDate(from, i18n, { day: "numeric", month: "short" });
   return (
     <Panel>
       <Text variant="label">{i18n.t("ranking.honours")}</Text>
@@ -75,7 +76,7 @@ function Honours({ crewId, metric }: { crewId: string; metric: LeaderboardMetric
           </Text>
         ))}
       {months.map((m) => (
-        <Row key={m.season} title={monthName(m.season)} subtitle={won(m.champions)} leading={<Icon name="crown" color={theme.amber} />} />
+        <Row key={m.season} title={seasonName(m.season, i18n)} subtitle={won(m.champions)} leading={<Icon name="crown" color={theme.amberText} />} />
       ))}
       {weeks.map((w, index) => (
         <Row key={w.from} title={i18n.t("ranking.weekOf", { date: weekOf(w.from) })} subtitle={won(w.champions)} last={index === weeks.length - 1} />
@@ -89,7 +90,7 @@ export default function LeaderboardScreen() {
   const theme = useTheme();
   const params = useLocalSearchParams<{ crewId?: string }>();
   const crews = useCrewData((state) => state.crews);
-  const crewId = params.crewId ?? crews[0]?.id;
+  const crewId = useDefaultCrew(params.crewId)?.id;
   const crewName = useCrewNames(crewId);
   const live = useLiveParty();
   const livePartyId = live?.party.id;
@@ -146,7 +147,8 @@ export default function LeaderboardScreen() {
   }, [load, refreshMs]);
 
   const myRow = rows.find((r) => r.userId === me);
-  const { podium, rest } = splitPodium(rows);
+  const empty = isEmptyBoard(rows);
+  const { podium, rest } = splitPodium(empty ? [] : rows);
   const displayName = (row: { userId: string; name: string }) => (row.userId === me ? `${crewName(row.userId, row.name)} (${i18n.t("crew.you")})` : crewName(row.userId, row.name));
   const shownValue = (value: number) => (metric === "grams" ? `${value} g` : String(value));
 
@@ -154,6 +156,7 @@ export default function LeaderboardScreen() {
   const waitingLines = reasons
     ? [
         reasons.not_confirmed ? i18n.plural("ranking.waitConfirm", reasons.not_confirmed) : null,
+        reasons.expired ? i18n.plural("ranking.waitExpired", reasons.expired) : null,
         reasons.outside_party ? i18n.plural("ranking.waitOutside", reasons.outside_party) : null,
         reasons.burst + reasons.late_entry ? i18n.plural("ranking.waitSet", reasons.burst + reasons.late_entry) : null,
       ].filter((line): line is string => line !== null)
@@ -223,8 +226,11 @@ export default function LeaderboardScreen() {
       {disabled ? <Text>{i18n.t("ranking.disabled")}</Text> : null}
       {period === "party" && !live ? <Text>{i18n.t("ranking.noParty")}</Text> : null}
 
-      {!disabled && !(period === "party" && !live) && !podium.length && !rest.length ? (
-        <EmptyState icon="trophy" text={i18n.t("ranking.empty")} />
+      {!disabled && !(period === "party" && !live) && empty ? (
+        <>
+          <EmptyState icon="trophy" text={i18n.t("ranking.empty")} />
+          {waiting}
+        </>
       ) : null}
 
       {podium.length ? (
@@ -247,16 +253,20 @@ export default function LeaderboardScreen() {
             <View
               style={[styles.row, { borderBottomColor: theme.line }]}
               accessible
-              accessibilityLabel={i18n.t("ranking.a11y", { rank: row.rank, name: crewName(row.userId, row.name), value: row.value })}
+              accessibilityLabel={
+                shownRank(row) === null
+                  ? `${crewName(row.userId, row.name)}, ${shownValue(row.value)}`
+                  : i18n.t("ranking.a11y", { rank: row.rank, name: crewName(row.userId, row.name), value: row.value })
+              }
             >
               <View style={styles.rank}>
                 {row.rank === 1 && row.value > 0 ? (
                   <Animated.View key={leaderChanged} entering={ZoomIn.duration(duration.crownDrop).easing(easings.overshoot)}>
-                    <Icon name="crown" size={22} color={theme.amber} />
+                    <Icon name="crown" size={22} color={theme.amberText} />
                   </Animated.View>
                 ) : (
                   <Numeral size={22} color={theme.textMuted}>
-                    {row.rank}
+                    {shownRank(row)}
                   </Numeral>
                 )}
               </View>
@@ -264,7 +274,7 @@ export default function LeaderboardScreen() {
               <Text variant="h3" style={styles.flex}>
                 {displayName(row)}
               </Text>
-              <Numeral size={30} color={row.userId === me ? theme.amber : theme.text}>
+              <Numeral size={30} color={row.userId === me ? theme.amberText : theme.text}>
                 {shownValue(row.value)}
               </Numeral>
             </View>
@@ -321,12 +331,12 @@ function BarTitles({ crewId }: { crewId: string }) {
       <Text variant="label">{i18n.t("ranking.bars")}</Text>
       <View>
         {rows.map((row, index) => (
-          <View key={row.userId} style={[styles.row, { borderBottomColor: theme.line, borderBottomWidth: index === rows.length - 1 ? 0 : 1 }]}>
+          <View key={row.userId} style={[styles.row, styles.barRow, { borderBottomColor: theme.line, borderBottomWidth: index === rows.length - 1 ? 0 : 1 }]}>
             <Avatar personId={row.userId} name={crewName(row.userId, row.name)} />
             <View style={styles.flex}>
               <Text variant="h3">{crewName(row.userId, row.name)}</Text>
               <Text variant="small">
-                {i18n.plural("ranking.ruled", row.ruled)}, {i18n.plural("ranking.visited", row.visited)}
+                {[row.ruled ? i18n.plural("ranking.ruled", row.ruled) : null, i18n.plural("ranking.visited", row.visited)].filter(Boolean).join(", ")}
               </Text>
               {row.titles.length ? (
                 <View style={styles.chips}>
@@ -347,6 +357,8 @@ const styles = StyleSheet.create({
   podium: { position: "relative" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   row: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 60, borderBottomWidth: 1 },
+  // Titles wrap onto lines of their own: they need air before the next person.
+  barRow: { paddingVertical: 10 },
   rank: { width: 30, alignItems: "center" },
   flex: { flex: 1 },
   waiting: { gap: 4, paddingVertical: 8 },

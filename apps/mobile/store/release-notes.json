@@ -1,4 +1,28 @@
 {
+  "0.2.90": {
+    "fr": [
+      "Les 15 jeux ont été entièrement redessinés : une bombe qui porte ton prénom, une vraie roue, une fusée, deux portes, un coffre par personne, un carnet à dessin. Tes tables, tes réglages et tes records restent.",
+      "Dessine vite en ligne : le code te fait entrer tout seul, la feuille reste grande au-dessus du clavier, et tu reprends ta partie si l'app se ferme.",
+      "Une soirée, c'est une soirée : verres, eau et rappels repartent de zéro à chaque nouvelle soirée. Si tu ne notes pas ton eau, l'app ne dit plus que tu n'en as pas bu.",
+      "Le lendemain a son propre écran, l'eau d'abord, avec ta dernière soirée à portée de main.",
+      "Tu te reconnectes sur un autre téléphone : tu vois ce qui est revenu, et rien ne t'est demandé deux fois.",
+      "La carte des bars s'ouvre là où tu es, avec Plans d'Apple à partir d'iOS 18.",
+      "Une soirée peut être déplacée, annulée ou rouverte pendant 30 minutes, et elle a un lieu avec l'itinéraire.",
+      "Ta photo de profil peut être vue par ton crew et tes amis, seulement si tu dis oui.",
+      "L'alerte de silence attend plus longtemps quand quelqu'un de réveillé est avec toi, et « Je suis rentré·e » répond toujours depuis l'écran verrouillé."
+    ],
+    "en": [
+      "All 15 games are redrawn from scratch: a bomb with your name on it, a real wheel, a rocket, two doors, a safe for each player, a sketch pad. Your tables, settings and records stay.",
+      "Quick Draw online: the code lets you in by itself, the sheet stays big above the keyboard, and you pick up your game again if the app closes.",
+      "One night is one night: drinks, water and reminders start from zero with each new night. If you do not log your water, the app no longer says you drank none.",
+      "The morning after has its own screen, water first, with your last night within reach.",
+      "Signing in on another phone: you see what came back, and nothing is asked twice.",
+      "The bar map opens where you are, with Apple Maps from iOS 18.",
+      "A party can be moved, cancelled, or reopened for 30 minutes, and it has a place with directions.",
+      "Your crew and your friends can see your profile photo, only if you say yes.",
+      "The silence alert waits longer when somebody awake is with you, and \"I'm home\" always answers from the lock screen."
+    ]
+  },
   "0.2.0": {
     "fr": [
       "Nouveau rappel quand t'es de sortie : le soir, si tu restes posé quelque part sans soirée lancée, l'app te propose de la lancer. Ta position reste sur ton téléphone. À allumer dans Réglages.",

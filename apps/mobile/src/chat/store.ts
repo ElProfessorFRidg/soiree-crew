@@ -14,7 +14,10 @@ export interface Conversation {
   readOnly: boolean;
   inGroup: boolean;
   lastSeq: number;
+  /** Last message people see, once this phone has one; until then the server's time, which receipts move too. */
   lastAt: number | null;
+  /** MSG-12: muted for this person. Missing from servers that cannot store it. */
+  muted?: boolean;
   members: string[];
 }
 
@@ -67,6 +70,8 @@ export interface ChatMeta {
   held: HeldMessage[];
   /** Last message I read per conversation, for the unread count and my receipts. */
   lastRead: Record<string, string>;
+  /** When that message was sent: it still says what is new once the message itself disappeared. */
+  lastReadAt: Record<string, number>;
   /** Conversation, then person, then the last message they read. */
   readBy: Record<string, Record<string, string>>;
   /** MSG-05: the key set I last saw for each person, and the one I verified. */
@@ -74,8 +79,10 @@ export interface ChatMeta {
   verified: Record<string, string>;
   keyChanged: Record<string, number>;
   muted: string[];
-  /** MSG-12: conversations in silence: no unread badge. */
+  /** MSG-12: conversations in silence: no unread badge, no notification. */
   quiet: string[];
+  /** Mute switches flipped here that the server does not have yet. */
+  quietPending: string[];
   backupAt: number | null;
 }
 
@@ -83,12 +90,14 @@ export const EMPTY_META: ChatMeta = {
   settings: { readReceipts: true, typing: true, guarded: [] },
   held: [],
   lastRead: {},
+  lastReadAt: {},
   readBy: {},
   knownKeys: {},
   verified: {},
   keyChanged: {},
   muted: [],
   quiet: [],
+  quietPending: [],
   backupAt: null,
 };
 
@@ -110,7 +119,13 @@ export const useChat = create<ChatState>(() => ({ ready: false, problem: null, c
 export function unreadCount(conversationId: string, me: string): number {
   const { messages, meta } = useChat.getState();
   const list = messages[conversationId] ?? [];
-  const last = meta.lastRead[conversationId];
-  const from = last ? list.findIndex((m) => m.id === last) + 1 : 0;
-  return list.slice(from).filter((m) => m.senderId !== me && !m.deleted && m.kind !== "timer").length;
+  const read = list.findIndex((m) => m.id === meta.lastRead[conversationId]);
+  const readAt = meta.lastReadAt[conversationId];
+  const fresh = read < 0 && readAt !== undefined ? list.filter((m) => m.at > readAt) : list.slice(read + 1);
+  return fresh.filter((m) => m.senderId !== me && !m.deleted && m.kind !== "timer").length;
+}
+
+/** The last message as people see it: who changed the timer is no message. */
+export function lastMessage(list: ChatMessage[] = []): ChatMessage | undefined {
+  return [...list].reverse().find((m) => m.kind !== "timer");
 }

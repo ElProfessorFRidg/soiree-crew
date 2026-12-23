@@ -1,5 +1,5 @@
 import type { Split } from "@crew/money";
-import { newId } from "@/state/store";
+import type { DrinkKind } from "@/drinks/presets";
 import { api } from "./api";
 
 export interface PoolSummary {
@@ -9,6 +9,13 @@ export interface PoolSummary {
   partyId: string | null;
   myBalance: number;
   members: number;
+  /** Last expense or repayment. Missing on older servers. */
+  lastAt?: number;
+}
+
+/** A pool of a crew I left, still open for me. */
+export interface FormerPool extends PoolSummary {
+  crewName: string;
 }
 
 export interface PoolExpense {
@@ -32,30 +39,57 @@ export interface PoolExpense {
 
 export interface PoolDetail {
   pool: { id: string; crewId?: string; name: string; currency: string; partyId: string | null };
-  members: { userId: string; name: string; addedAt?: number | null; payment: { iban?: string; link?: string } | null }[];
+  members: { userId: string; name: string; addedAt?: number | null; left?: boolean; payment: { iban?: string; link?: string } | null }[];
   expenses: PoolExpense[];
   repayments: { id: string; fromId: string; toId: string; amount: number; currency: string; at: number }[];
   settlement: { currency: string; balance: Record<string, number>; transfers: { fromId: string; toId: string; amount: number }[] }[];
 }
 
-export interface RoundsState {
-  rounds: { id: string; payerId: string; amount: number; currency: string; memberIds: string[]; at: number }[];
-  present: { userId: string; name: string }[];
-  nextPayerId: string | null;
+export interface RoundSummary {
+  id: string;
+  payerId: string;
+  amount: number;
+  currency: string;
+  memberIds: string[];
+  confirmedIds?: string[];
+  at: number;
+  /** What I owe for it and what it added to my night. Missing on older servers. */
+  share?: number | null;
+  drink?: { presetId: string; kind: DrinkKind; volumeMl: number; abv: number; name: string | null } | null;
 }
 
-export function fetchPools(crewId: string): Promise<{ pools: PoolSummary[] }> {
+export interface RoundPerson {
+  userId: string;
+  name: string;
+  /** Gave a sign of life tonight, and drives: missing on older servers, which only list who said yes. */
+  seen?: boolean;
+  driver?: boolean;
+}
+
+export interface RoundsState {
+  rounds: RoundSummary[];
+  present: RoundPerson[];
+  nextPayerId: string | null;
+  /** Where the expense goes: its currency is the only one a round can be paid in. */
+  pool?: { id: string; currency: string } | null;
+}
+
+export function fetchPools(crewId: string): Promise<{ pools: PoolSummary[]; former?: FormerPool[] }> {
   return api(`/v1/crews/${crewId}/pools`);
+}
+
+/** Without a crew, what is still open in the ones I left. */
+export function fetchFormerPools(): Promise<{ former: FormerPool[] }> {
+  return api("/v1/me/former-pools");
 }
 
 export function fetchPool(poolId: string): Promise<PoolDetail> {
   return api(`/v1/pools/${poolId}`);
 }
 
-export async function createPool(crewId: string, name: string, currency: string, memberIds: string[], partyId?: string): Promise<string> {
-  const id = newId();
-  await api(`/v1/crews/${crewId}/pools`, { method: "POST", body: { id, name, currency, memberIds, ...(partyId ? { partyId } : {}) } });
-  return id;
+/** Every `id` below is given by the form and reused on a retry: the server records it once. */
+export function createPool(crewId: string, input: { id: string; name: string; currency: string; memberIds: string[]; partyId?: string }): Promise<unknown> {
+  return api(`/v1/crews/${crewId}/pools`, { method: "POST", body: input });
 }
 
 export interface NewExpense {
@@ -70,10 +104,8 @@ export interface NewExpense {
   venueId?: string;
 }
 
-/** Returns the expense id, so a receipt can follow. */
-export async function addExpense(poolId: string, input: NewExpense, id: string = newId()): Promise<string> {
-  await api(`/v1/pools/${poolId}/expenses`, { method: "POST", body: { id, ...input } });
-  return id;
+export function addExpense(poolId: string, id: string, input: NewExpense): Promise<unknown> {
+  return api(`/v1/pools/${poolId}/expenses`, { method: "POST", body: { id, ...input } });
 }
 
 /** N-19: the receipt photo, already re-encoded as JPEG by the phone (base64). */
@@ -95,8 +127,12 @@ export function deleteExpense(poolId: string, expenseId: string): Promise<unknow
   return api(`/v1/pools/${poolId}/expenses/${expenseId}`, { method: "DELETE" });
 }
 
-export function recordRepayment(poolId: string, input: { fromId: string; toId: string; amount: number; currency: string }): Promise<unknown> {
-  return api(`/v1/pools/${poolId}/repayments`, { method: "POST", body: { id: newId(), ...input } });
+export function recordRepayment(poolId: string, input: { id: string; fromId: string; toId: string; amount: number; currency: string }): Promise<unknown> {
+  return api(`/v1/pools/${poolId}/repayments`, { method: "POST", body: input });
+}
+
+export function deleteRepayment(poolId: string, repaymentId: string): Promise<unknown> {
+  return api(`/v1/pools/${poolId}/repayments/${repaymentId}`, { method: "DELETE" });
 }
 
 export function savePaymentDetails(input: { iban?: string; link?: string }): Promise<unknown> {
@@ -109,7 +145,12 @@ export function fetchRounds(partyId: string): Promise<RoundsState> {
 
 export function logRound(
   partyId: string,
-  input: { payerId: string; memberIds: string[]; drink: { presetId: string; kind: string; volumeMl: number; abv: number; name?: string }; amount: number; currency: string; description?: string },
+  input: { id: string; payerId: string; memberIds: string[]; drink: { presetId: string; kind: string; volumeMl: number; abv: number; name?: string }; amount: number; currency: string; description?: string },
 ): Promise<unknown> {
-  return api(`/v1/parties/${partyId}/rounds`, { method: "POST", body: { id: newId(), ...input } });
+  return api(`/v1/parties/${partyId}/rounds`, { method: "POST", body: input });
+}
+
+/** N-18: "ok" says I had it, "notMe" takes my drink and my share out. */
+export function replyToRound(partyId: string, roundId: string, reply: "ok" | "notMe"): Promise<unknown> {
+  return api(`/v1/parties/${partyId}/rounds/${roundId}/reply`, { method: "POST", body: { reply } });
 }

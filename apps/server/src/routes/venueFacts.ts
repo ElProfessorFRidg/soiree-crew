@@ -221,7 +221,8 @@ export function venueFactRoutes(app: FastifyInstance, ctx: Context): void {
       const facts = await venueFacts(ctx, o.ids, timeZone, o.crewVenue ? o.venueId : undefined);
       const prices = await placePrices(ctx, o.ids, q.currency);
       const visits = new Set(checkIns.filter((c) => c.venue_id === o.venueId).map((c) => nightOf(c.at, timeZone))).size;
-      const hereNow = new Set(checkIns.filter((c) => c.venue_id === o.venueId && c.ended_at === null && c.at > now - 6 * 3_600_000).map((c) => c.user_id)).size;
+      const present = new Set(checkIns.filter((c) => c.venue_id === o.venueId && c.ended_at === null && c.at > now - 6 * 3_600_000).map((c) => c.user_id));
+      const current = present.delete(user.id);
       // A budget in one currency says nothing about prices noted in another.
       const comparable = !q.currency || prices.currency === q.currency;
       details.set(o.venueId, { openNow: facts.openNow, happyNow: facts.happyNow, ...prices });
@@ -233,7 +234,8 @@ export function venueFactRoutes(app: FastifyInstance, ctx: Context): void {
         average: comparable ? prices.average : null,
         distanceM: here ? Math.round(distanceMeters(here, o)) : null,
         wanted: wantedIds.has(o.venueId),
-        hereNow,
+        hereNow: present.size,
+        current,
         visits,
         // TER-08: only the crew's own venues can be conquered; a wanted place has to be added first.
         explored: o.crewVenue ? visits > 0 : true,
@@ -267,6 +269,7 @@ export function venueFactRoutes(app: FastifyInstance, ctx: Context): void {
           distanceM: c.distanceM,
           wanted: c.wanted,
           hereNow: c.hereNow,
+          current: c.current,
           explored: c.explored,
           visits: c.visits,
           reasons: r.reasons,

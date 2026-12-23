@@ -133,7 +133,7 @@ export function Screen({ title, brand, back, trailing, children, footer, withToa
             />
           ) : undefined
         }
-        contentContainerStyle={[styles.content, { maxWidth: wide ? 1280 : 760, gap: spacing.sectionGap, paddingLeft: spacing.left, paddingRight: spacing.right, paddingTop: spacing.top, paddingBottom: spacing.bottom }]}
+        contentContainerStyle={[styles.content, { maxWidth: wide ? 1280 : 760, paddingLeft: spacing.left, paddingRight: spacing.right, paddingTop: spacing.top, paddingBottom: spacing.bottom }]}
       >
         {brand || title || back || trailing ? <View style={styles.header}>
           {brand ? <BrandMark /> : null}
@@ -148,6 +148,8 @@ export function Screen({ title, brand, back, trailing, children, footer, withToa
           <Block
             key={isValidElement(child) && child.key != null ? child.key : index}
             index={index}
+            gap={spacing.sectionGap}
+            first={index === 0 && !(brand || title || back || trailing)}
           >
             {child}
           </Block>
@@ -168,16 +170,25 @@ export function Screen({ title, brand, back, trailing, children, footer, withToa
  * Native blocks rise into place. Web blocks stay in a plain View: transforms caused blank holes
  * in Safari, and swapping an animated wrapper for a View after entry remounted forms and maps.
  */
-function Block({ index, children }: { index: number; children: ReactNode }) {
-  if (Platform.OS === "web") return <View style={styles.block}>{children}</View>;
+function Block({ index, gap, first, children }: { index: number; gap: number; first: boolean; children: ReactNode }) {
+  // The space above a block is a gap after this flat line, inside the block: a banner with nothing to
+  // say renders null and takes no room, and a fragment (a settings page, say) keeps its own gaps.
+  const line = first ? null : <View />;
+  if (Platform.OS === "web")
+    return (
+      <View style={{ gap }}>
+        {line}
+        {children}
+      </View>
+    );
   return (
-    // A child that renders a fragment (a settings page, say) keeps the gap between its blocks.
     <Animated.View
-      style={styles.block}
+      style={{ gap }}
       entering={FadeInUp.delay(scaled(Math.min(index, 8) * 45))
         .duration(duration.enter)
         .withInitialValues({ opacity: 0, transform: [{ translateY: 12 }] })}
     >
+      {line}
       {children}
     </Animated.View>
   );
@@ -188,8 +199,7 @@ const MIN_REFRESH_MS = 900;
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { width: "100%", alignSelf: "center", paddingHorizontal: space.screenX, gap: space.sectionGap },
-  block: { gap: space.sectionGap },
+  content: { width: "100%", alignSelf: "center", paddingHorizontal: space.screenX },
   header: { gap: 12 },
   title: { flex: 1, minWidth: 0 },
   top: { flexDirection: "row", alignItems: "center", gap: 12 },

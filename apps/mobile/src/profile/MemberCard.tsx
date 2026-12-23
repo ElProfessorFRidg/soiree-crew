@@ -8,7 +8,7 @@ import { useT } from "@/i18n";
 import { useProfile } from "./useProfile";
 import { ProfileLoadState } from "./ProfileLoadState";
 import { useTheme } from "@/theme";
-import { Avatar } from "@/ui/Avatar";
+import { Avatar, FacesShown } from "@/ui/Avatar";
 import { Button } from "@/ui/Button";
 import { Tag } from "@/ui/controls";
 import { Text } from "@/ui/Text";
@@ -50,7 +50,9 @@ export function MemberCard() {
     <View style={styles.wrap}>
       <View ref={card} collapsable={false} style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.line }]}>
         <View style={styles.head}>
-          <Avatar personId={view.userId} name={s.identity?.displayName ?? "?"} size={56} ring={theme.amber} />
+          <FacesShown.Provider value={false}>
+            <Avatar personId={view.userId} name={s.identity?.displayName ?? "?"} size={56} ring={theme.amber} />
+          </FacesShown.Provider>
           <View style={styles.flex}>
             {s.identity ? <Text variant="h2">{s.identity.displayName}</Text> : null}
             {s.identity ? <Text variant="small">@{s.identity.username}</Text> : null}

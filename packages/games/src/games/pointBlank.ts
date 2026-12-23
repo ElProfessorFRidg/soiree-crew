@@ -5,6 +5,7 @@ import {
   addPenalties,
   addToOrder,
   currentPlayer,
+  inSeatOrder,
   mergePenalties,
   nextTurn,
   removeFromOrder,
@@ -17,7 +18,7 @@ import {
   type TurnOrder,
 } from "../core";
 import type { PointBlankContent } from "../content/types";
-import { leveledDeck } from "../deck";
+import { freshFirst, leveledDeck, type LastSeen } from "../deck";
 import { shuffle, type Random } from "../random";
 
 export interface PointBlankCard {
@@ -69,14 +70,14 @@ export const POINT_BLANK_DEFAULT_SIZE = 20;
 export const POINT_BLANK_SECRET_SHARE = 0.2;
 export const POINT_BLANK_MIN_PLAYERS = 3;
 
-export function buildPointBlankDeck(content: PointBlankContent, level: GameLevel, size: number | null, rng: Random): PointBlankCard[] {
-  const open = leveledDeck(content.open, level, size, rng).map((item) => ({ id: item.id, text: item.value, secret: false }));
+export function buildPointBlankDeck(content: PointBlankContent, level: GameLevel, size: number | null, rng: Random, seen?: LastSeen<string>): PointBlankCard[] {
+  const open = leveledDeck(content.open, level, size, rng, "", seen).map((item) => ({ id: item.id, text: item.value, secret: false }));
   if (level !== "extreme" || content.secret.length === 0) return open;
   const secretCount = Math.min(content.secret.length, Math.round(open.length * POINT_BLANK_SECRET_SHARE));
-  const secrets = shuffle(rng, content.secret.map((text, i) => ({ id: `secret:${i}`, text, secret: true })));
+  const secrets = freshFirst(shuffle(rng, content.secret.map((text, i) => ({ id: `secret:${i}`, text, secret: true }))), (card) => card.text, seen);
   // Secret cards replace open ones, so the deck keeps the length the table chose.
   const mixed = [...open.slice(0, open.length - secretCount), ...secrets.slice(0, secretCount)];
-  return shuffle(rng, mixed);
+  return freshFirst(shuffle(rng, mixed), (card) => card.text, seen);
 }
 
 export function createPointBlank(options: {
@@ -85,9 +86,10 @@ export function createPointBlank(options: {
   content: PointBlankContent;
   size?: number | null;
   rng: Random;
+  seen?: LastSeen<string>;
 }): PointBlankState {
   const size = options.size === undefined ? POINT_BLANK_DEFAULT_SIZE : options.size;
-  const deck = buildPointBlankDeck(options.content, options.level, size, options.rng);
+  const deck = buildPointBlankDeck(options.content, options.level, size, options.rng, options.seen);
   const enough = options.players.length >= POINT_BLANK_MIN_PLAYERS;
   return {
     level: options.level,
@@ -111,6 +113,9 @@ function fingerTotal(fingers: Readonly<Record<string, number>>): number {
   return Object.values(fingers).reduce((a, b) => a + b, 0);
 }
 
+/** Everybody points once: the fingers still to be counted. */
+export const fingersLeft = ({ order, fingers }: PointBlankState): number => Math.max(0, order.players.length - fingerTotal(fingers));
+
 /** Penalties from the recorded fingers. Nobody pointed at: nobody pays. */
 export function pointBlankPenalties(level: GameLevel, fingers: Readonly<Record<string, number>>): PenaltyLine[] {
   const entries = Object.entries(fingers).filter(([, n]) => n > 0);
@@ -124,7 +129,7 @@ export function pointBlankPenalties(level: GameLevel, fingers: Readonly<Record<s
 }
 
 function settle(state: PointBlankState, lines: PenaltyLine[]): PointBlankState {
-  const merged = mergePenalties(lines);
+  const merged = inSeatOrder(state.order.players, mergePenalties(lines));
   const designations = { ...state.designations };
   for (const [id, n] of Object.entries(state.fingers)) designations[id] = (designations[id] ?? 0) + n;
   return { ...state, phase: "result", ledger: addPenalties(state.ledger, merged), lastPenalties: merged, designations };
@@ -139,8 +144,8 @@ export function pointBlankReducer(state: PointBlankState, action: PointBlankActi
   switch (action.type) {
     case "next": {
       if (state.phase !== "idle" && state.phase !== "result") return state;
-      // The reader role passes to the next player after each card.
-      const order = state.phase === "result" ? nextTurn(state.order) : state.order;
+      // The reader role passes to the next player after each card. If the reader left on the result, it already has.
+      const order = state.phase === "result" && currentPlayer(state.order)?.id === state.readerId ? nextTurn(state.order) : state.order;
       const [card, ...deck] = state.deck;
       if (!card) return { ...state, order, phase: "end", endReason: "completed", lastPenalties: [] };
       const reader = currentPlayer(order);

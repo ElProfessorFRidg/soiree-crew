@@ -2,10 +2,14 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState } from "react-native";
 import { UI_LEVEL_ENTRY, type UiLevel } from "@crew/bac";
 import { mathRandom, type Random } from "@crew/games";
-import { useLiveParty } from "@/server/crewData";
+import { useCrewNames } from "@/crew/names";
+import { eveningOf } from "@/drinks/evening";
+import { useCrewData, useLiveParty } from "@/server/crewData";
 import { useSession } from "@/server/session";
 import { useLiveBac, useNow, useUiLevel } from "@/state/hooks";
-import type { TablePlayer } from "./store";
+import { useAppStore } from "@/state/store";
+import { useGamesStore, type TablePlayer } from "./store";
+import { seatTable } from "./table";
 
 export interface GameUi {
   /** Adaptive level of this phone's user (A-GAMES-2): it shapes the whole game screen. */
@@ -60,6 +64,24 @@ export function useWastedIds(players: readonly TablePlayer[]): ReadonlySet<strin
     }
     return ids;
   }, [players, userId, ui.level, liveParty]);
+}
+
+/** O-49: the table follows the evening, who is there and who drives, on every screen that shows it. */
+export function useTonightsTable(): void {
+  const party = useLiveParty();
+  const crews = useCrewData((s) => s.crews);
+  const boundary = useAppStore((s) => s.preferences.dayBoundaryHour);
+  const drinks = useAppStore((s) => s.drinks);
+  const nameOf = useCrewNames();
+  const me = useSession((s) => s.session?.userId ?? null);
+  useEffect(() => {
+    const members = party?.live?.members ?? [];
+    const there = members
+      .filter((m) => m.response === "going" && (m.arrivedAt || m.userId === me))
+      .map((m) => ({ id: m.userId, name: nameOf(m.userId, m.displayName), driver: m.designatedDriver, home: m.homeSafeAt !== null }));
+    const crew = crews.flatMap((c) => c.members).filter((m, i, all) => all.findIndex((x) => x.id === m.id) === i).map((m) => ({ id: m.id, name: nameOf(m.id, m.displayName) }));
+    useGamesStore.setState((s) => seatTable(s, { key: eveningOf(drinks, boundary)(Date.now()), there, crew }));
+  }, [party, crews, boundary, drinks, nameOf, me]);
 }
 
 /**

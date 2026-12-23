@@ -14,6 +14,7 @@ export async function addPartyToCalendar(party: Party, crewName: string, i18n: T
       startDate: new Date(party.startsAt),
       endDate: new Date(party.endsAt),
       notes: crewName,
+      ...(party.place ? { location: party.place } : {}),
     });
     if (result.action === "saved") showToast({ message: i18n.t("crew.calendarAdded") });
   } catch {

@@ -16,7 +16,7 @@ import {
   type TurnOrder,
 } from "../core";
 import type { BigDeckContent } from "../content/types";
-import { leveledDeck, usesOther } from "../deck";
+import { freshFirst, leveledDeck, usesOther, type LastSeen } from "../deck";
 import { pickOne, shuffle, type Random } from "../random";
 
 export type BigDeckKind = "dare" | "rule" | "vote" | "minigame";
@@ -78,12 +78,12 @@ export const BIG_DECK_SIPS: Readonly<Record<BigDeckKind | "ruleBroken", Readonly
 export const BIG_DECK_DEFAULT_SIZE = 40;
 export const BIG_DECK_MIN_PLAYERS = 2;
 
-export function buildBigDeck(content: BigDeckContent, level: GameLevel, size: number, rng: Random): BigDeckCard[] {
+export function buildBigDeck(content: BigDeckContent, level: GameLevel, size: number, rng: Random, seen?: LastSeen<string>): BigDeckCard[] {
   // Each kind keeps its share of the deck, so a 40-card game is not 30 dares.
   const all = BIG_DECK_KINDS.flatMap((kind) =>
     leveledDeck(content[kind], level, null, rng, `${kind}:`).map((item) => ({ id: item.id, kind, level: item.level, text: item.value })),
   );
-  return shuffle(rng, all).slice(0, size);
+  return freshFirst(shuffle(rng, all), (card) => card.text, seen).slice(0, size);
 }
 
 export function createBigDeck(options: {
@@ -92,8 +92,9 @@ export function createBigDeck(options: {
   content: BigDeckContent;
   size?: number;
   rng: Random;
+  seen?: LastSeen<string>;
 }): BigDeckState {
-  const deck = buildBigDeck(options.content, options.level, options.size ?? BIG_DECK_DEFAULT_SIZE, options.rng);
+  const deck = buildBigDeck(options.content, options.level, options.size ?? BIG_DECK_DEFAULT_SIZE, options.rng, options.seen);
   return {
     level: options.level,
     order: { players: [...options.players], turn: 0 },

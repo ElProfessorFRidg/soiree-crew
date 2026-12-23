@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Games concept B: the table</title>
+<style>
+@font-face{font-family:Num;src:url(../../../../../apps/mobile/assets/fonts/Archivo-Numeral.ttf)}
+@font-face{font-family:Title;src:url(../../../../../apps/mobile/assets/fonts/Archivo-Title.ttf)}
+@font-face{font-family:Heading;src:url(../../../../../apps/mobile/assets/fonts/Archivo-Heading.ttf)}
+@font-face{font-family:Bold;src:url(../../../../../apps/mobile/assets/fonts/Archivo-Bold.ttf)}
+@font-face{font-family:Body;src:url(../../../../../apps/mobile/assets/fonts/Archivo-Body.ttf)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0E1211;width:max-content;display:grid;grid-template-columns:repeat(4,390px);gap:24px;padding:24px}
+section{position:relative;width:390px;height:844px;overflow:hidden;background:#1E2624;color:#F1EEE6;font-family:Body;font-size:15px}
+section>svg{position:absolute;inset:0}
+.hd{position:absolute;left:12px;right:12px;top:48px;height:44px;display:flex;align-items:center;gap:8px}
+.ic{width:44px;height:44px;border-radius:14px;background:#2C3734;display:grid;place-items:center;flex:none}
+.ti{flex:1;padding-left:4px;font:17px/20px Heading}
+.ti span{display:block;font:14px/18px Body;color:#B9C1BC}
+.say{position:absolute;left:24px;right:24px;text-align:center;text-wrap:balance}
+.say b{display:block;font:23px/27px Title;letter-spacing:-.1px}
+.say i{display:block;font:15px/20px Body;color:#C3CAC5;margin-top:4px}
+.big{font:400 60px/54px Num;letter-spacing:-.5px}
+.act{position:absolute;left:16px;right:16px;bottom:24px;height:64px;display:flex;gap:12px}
+.act div{flex:1;border-radius:18px;background:#F4B33D;color:#1E2624;font:18px/64px Bold;text-align:center;white-space:nowrap}
+.act div.q{background:#34403C;color:#F1EEE6}
+.note{position:absolute;left:50%;width:326px;margin-left:-163px;height:84px;background:#F1EEE6;color:#1E2624;border-radius:3px;transform:rotate(-1.6deg);display:flex;align-items:center;padding:0 16px 0 22px;font:22px/25px Title}
+.note p{flex:1}
+.note u{text-decoration:none;font:84px/70px Num;margin-right:12px;color:#B23A28}
+.note div{height:52px;padding:0 24px;border-radius:15px;background:#1E2624;color:#F1EEE6;font:18px/52px Bold}
+.note:before{content:"";position:absolute;left:124px;top:-12px;width:78px;height:22px;background:#F4B33D;transform:rotate(1.5deg)}
+</style>
+</head>
+<body>
+<script>
+/* ---------- helpers ---------- */
+const Q=new URLSearchParams(location.search), N=+(Q.get('players')||6);
+const D=Math.PI/180, f=n=>(+n).toFixed(1);
+const rng=s=>()=>((s=Math.imul(s^s>>>15,2246822519)+0x9e3779b9|0),((s^s>>>13)>>>0)/4294967296);
+const pol=(cx,cy,r,a)=>[cx+r*Math.cos(a*D),cy+r*Math.sin(a*D)];
+const mix=(a,b,k)=>'#'+[1,3,5].map(i=>Math.round(parseInt(a.slice(i,i+2),16)*k+parseInt(b.slice(i,i+2),16)*(1-k)).toString(16).padStart(2,'0')).join('');
+const P=(d,a='')=>`<path d="${d}" ${a}/>`;
+const C=(x,y,r,a='')=>`<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" ${a}/>`;
+const E=(x,y,rx,ry,a='')=>`<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" ${a}/>`;
+const G=(t,c,a='')=>`<g transform="${t}" ${a}>${c}</g>`;
+const poly=p=>'M'+p.map(q=>f(q[0])+' '+f(q[1])).join('L')+'Z';
+const line=p=>'M'+p.map(q=>f(q[0])+' '+f(q[1])).join('L');
+let uid=0;
+/* ---------- colour ---------- */
+const INK='#141B19',GROUND='#1E2624',CREAM='#F1EEE6',AMBER='#F4B33D',CORAL='#FF7A66',BLUE='#8CCBEA',GREEN='#9BD8A8';
+const PEOPLE=[GREEN,BLUE,'#F2C6A0','#D6C8F2','#FF9C8A',AMBER,'#E8E3D2','#6FB98A','#5FA3C7','#C99468','#A794D1','#D9705F'];
+
+/* ---------- people, seen from above, facing up ---------- */
+const NAMES=['Jade','Malik','Inès','Théo','Lou','Sam','Maximilienne','Noé','Aïcha','Hugo','Zoé','Karim'].slice(0,N);
+const scallop=(cx,cy,r,n,b)=>{let s=C(cx,cy,r);for(let i=0;i<n;i++){const[x,y]=pol(cx,cy,r,i*360/n);s+=C(x,y,b)}return s};
+const HAIR=[
+ t=>P('M0-32C13-32 21-22 21-9C21 4 12 13 0 13S-21 4-21-9C-21-22-13-32 0-32Z',`fill="${t.h}"`)+P('M-14-15C-12-22-6-26 2-26',`stroke="${t.h2}" stroke-width="4.5" fill="none" stroke-linecap="round"`)+P('M12-22Q7-8 3 5M17-12Q12-2 6 6',`stroke="${t.h2}" stroke-width="1.7" fill="none" stroke-linecap="round"`)+E(0,4,12,6.5,`fill="${CORAL}"`)+C(0,11.5,11.5,`fill="${t.h}"`)+P('M-6.500 11C-5.500 6-2 4 3 5',`stroke="${t.h2}" stroke-width="4" fill="none" stroke-linecap="round"`),
+ t=>`<g fill="${t.h}">${scallop(0,-9,20,12,6.6)}</g>`+`<g fill="${t.h2}">${[[-9,-20],[3,-24],[12,-14],[-14,-7],[-2,-11],[9,-2],[-6,3],[4,8]].map(p=>C(p[0],p[1],2.7)).join('')}</g>`,
+ t=>P('M-21-12C-22-26-12-33 0-33S22-26 21-12C23 4 27 16 22 34Q12 40 0 36Q-12 40-22 34C-27 16-23 4-21-12Z',`fill="${t.h}"`)+P('M0-32V-2',`stroke="${t.s}" stroke-width="2.4"`)+P('M-4-4C-12 6-14 18-12 34M4-4C12 6 14 18 12 34M-11-22C-17-8-19 6-19 24M11-22C17-8 19 6 19 24',`stroke="${t.h2}" stroke-width="1.8" fill="none"`),
+ t=>P('M-18-18C-18-38-10-44 0-44S18-38 18-18Z',`fill="${t.k2}"`)+E(0,-9,21,22,`fill="${t.k}"`)+P('M0-31V13M-20-14Q0-4 20-14',`stroke="${t.k2}" stroke-width="1.8" fill="none"`)+C(0,-9,3.6,`fill="${t.k2}"`),
+ t=>E(0,-9,22.5,23,`fill="${t.k2}"`)+E(0,-8,17.5,18,`fill="${t.k}"`)+P(Array.from({length:16},(_,i)=>line([pol(0,-9,18,i*22.5),pol(0,-9,22.5,i*22.5)])).join(''),`stroke="${t.k}" stroke-width="1.8"`)+`<g fill="${t.s}">${scallop(0,-8,6.5,7,3.4)}</g>`,
+ t=>E(0,-8,20,21,`fill="${t.h}"`)+P('M-9-28Q4-20 8-4',`stroke="${t.h2}" stroke-width="2" fill="none"`)+P('M-22-8Q0-14 22-8',`stroke="${t.s}" stroke-width="6.5" fill="none"`)+`<rect x="-28" y="-18" width="9" height="20" rx="4.5" fill="${t.s}"/><rect x="19" y="-18" width="9" height="20" rx="4.5" fill="${t.s}"/>`,
+ t=>E(0,-9,29,30,`fill="${t.k2}"`)+E(0,-9,20,21,`fill="${t.k}"`)+E(0,-9,14,15,`fill="none" stroke="${t.k2}" stroke-width="1.8"`),
+ t=>P('M-5-34L0-40L5-34L7 12L0 20L-7 12Z',`fill="${t.h}"`),
+ t=>E(0,-9,20.5,21.5,`fill="${t.h}"`)+P('M-18-4C-34-8-38 12-28 24C-24 14-16 10-16 2ZM18-4C34-8 38 12 28 24C24 14 16 10 16 2Z',`fill="${t.h}"`)+P('M0-30V12',`stroke="${t.s}" stroke-width="2.2"`),
+ t=>E(0,-9,36,29,`fill="${t.k2}"`)+E(0,-9,17,21,`fill="${t.k}"`)+P('M0-24V6',`stroke="${t.k2}" stroke-width="4" stroke-linecap="round"`),
+ t=>C(4,-7,25,`fill="${t.k}"`)+P('M-14-18Q-4-28 10-27',`stroke="${t.k2}" stroke-width="2.4" fill="none"`)+C(5,-7,2.6,`fill="${t.k2}"`),
+ t=>P('M-20-16A20.5 22 0 1 0 20-16Q14-2 0-2T-20-16Z',`fill="${t.h}"`)
+];
+/* one tone set per person. dim = everyone who is not playing now */
+function tone(i,mode){
+  const c=PEOPLE[i%12],d=mode==='rest'?x=>mix(x,INK,.84):x=>x;
+  const t={c:d(c),c2:d(mix(c,INK,.72)),s:d(mix(c,'#FFFFFF',.42)),s2:d(mix(c,INK,.7)),h:mix(c,INK,.16),h2:mix(c,INK,.46),k:d(mix(c,INK,.52)),k2:d(mix(c,INK,.34))};
+  if(mode==='soot')Object.assign(t,{s:INK,s2:'#38463F',h:INK,h2:mix(c,INK,.3)});
+  return t;
+}
+const FING={flat:[[-6,-17,-6],[-2,-20,-2],[2,-19.5,2],[6,-16,6]],open:[[-12,-15,-6],[-4.5,-20,-2.2],[4,-20,2],[11.5,-15,6]],grip:[[-6.5,-12,-6],[-2.2,-14,-2],[2.2,-13.5,2],[6.5,-11,6]]};
+function hand(x,y,a,side,type,t){
+  const F=FING[type]||FING.flat, th=type==='open'?[14,-3]:[12.5,-7];
+  const fing=F.map(q=>`M${q[2]}-5L${q[0]} ${q[1]}`).join('')+`M${-side*6} 3L${-side*th[0]} ${th[1]}`;
+  return G(`translate(${f(x)} ${f(y)}) rotate(${f(a)})`,
+    P(fing,`stroke="${t.s2}" stroke-width="6.8" stroke-linecap="round"`)+`<rect x="-9.5" y="-8" width="19" height="18" rx="7.5" fill="${t.s}"/>`+P(fing,`stroke="${t.s}" stroke-width="4.6" stroke-linecap="round"`)+(type==='open'?'':P([-4,0,4].map(q=>`M${q}-3V${type==='grip'?-12:-16}`).join(''),`stroke="${t.s2}" stroke-width="1.3" stroke-linecap="round"`)));
+}
+function person({x,y,rot=0,s=.8,t,hair=0,hands,back=0,L=40,type='flat',sleeve=.3,over='',spiky}){
+  let arms='',hs='';
+  hands.forEach((H,i)=>{
+    const side=i?1:-1,S=[side*37,0]; let l=L; const d=Math.hypot(H[0]-S[0],H[1]-S[1]); if(d>2*l-2)l=d/2+1;
+    const m=[(S[0]+H[0])/2,(S[1]+H[1])/2],k=Math.sqrt(l*l-d*d/4);let nx=-(H[1]-S[1])/d,ny=(H[0]-S[0])/d;if(nx*side<0){nx=-nx;ny=-ny}
+    const el=[m[0]+nx*k,m[1]+ny*k],K=[el[0]+(H[0]-el[0])*sleeve,el[1]+(H[1]-el[1])*sleeve];
+    const dir=Math.atan2(H[1]-el[1],H[0]-el[0])/D+90,a=h=>h===undefined?dir:h,un=[Math.cos(dir*D),Math.sin(dir*D)];
+    arms+=P(line([el,H]),`stroke="${t.s2}" stroke-width="16" stroke-linecap="round"`)+P(line([[el[0]-1.5,el[1]-1],[H[0]-1.5,H[1]-1]]),`stroke="${t.s}" stroke-width="12.5" stroke-linecap="round"`)
+      +P(line([S,el,K]),`stroke="${t.c2}" stroke-width="25" stroke-linejoin="round" fill="none"`)+C(S[0],S[1],12.5,`fill="${t.c2}"`)
+      +P(line([[S[0]-2,S[1]-2],[el[0]-2,el[1]-2],[K[0]-2,K[1]-2]]),`stroke="${t.c}" stroke-width="20" stroke-linejoin="round" fill="none" stroke-linecap="butt"`)+C(S[0]-2,S[1]-2,10,`fill="${t.c}"`)
+      +P(line([[K[0]-un[0]*11,K[1]-un[1]*11],[K[0]+un[0]*11,K[1]+un[1]*11]]),`stroke="${t.c2}" stroke-width="7" stroke-linecap="round"`)+P(line([[K[0]-un[0]*10-2,K[1]-un[1]*10-1],[K[0]+un[0]*8-2,K[1]+un[1]*8-1]]),`stroke="${t.s}" stroke-width="2.4" stroke-linecap="round"`);
+    hs+=hand(H[0],H[1],a(H[2]),side,H[3]||type,t);
+  });
+  const torso=back?`M-50 6C-50-12-36-20-18-21H18C36-20 50-12 50 6L47 ${back-9}Q46 ${back} 37 ${back}H-37Q-46 ${back}-47 ${back-9}Z`:'M-50 6C-50-12-36-20-18-21H18C36-20 50-12 50 6C50 22 34 27 0 27S-50 22-50 6Z';
+  const shade=back?`M50 6L47 ${back-9}Q46 ${back} 37 ${back}H30C38 ${back*.6} 40 20 36-12C44-8 50-2 50 6Z`:'M50 6C50 22 34 27 0 27S-50 22-50 6C-40 18-20 20 0 20S42 14 50 6Z';
+  const chair=back?`<rect x="-56" y="${back-6}" width="112" height="12" rx="6" fill="#4A5B56"/>`:`<rect x="-34" y="29" width="68" height="8" rx="4" fill="#3D4B47"/>`;
+  let hr=HAIR[hair%12](t);
+  if(spiky){const r=rng(5),p=[];for(let i=0;i<26;i++)p.push(pol(0,-9,i%2?19:29+r()*13,i*360/26+r()*6));hr=P(poly(p),`fill="${t.h}"`)+P([20,75,130,190,250,310].map(a=>line([pol(0,-9,7,a),pol(0,-9,17,a+9)])).join(''),`stroke="${t.h2}" stroke-width="3" stroke-linecap="round"`)}
+  return G(`translate(${f(x)} ${f(y)}) rotate(${f(rot)}) scale(${s})`,
+    chair+P(torso,`fill="${t.c}"`)+P(shade,`fill="${t.c2}"`)+arms+over+
+    E(0,-3,21,20,`fill="${t.c2}"`)+E(-20.5,-10,4,6,`fill="${t.s}"`)+E(20.5,-10,4,6,`fill="${t.s}"`)+P('M-3.500-30L0-34L3.500-30Z',`fill="${t.s}" stroke="${t.s}" stroke-width="4" stroke-linejoin="round"`)+E(0,-10,19,21.5,`fill="${t.s}"`)+hr+hs);
+}
+
+/* ---------- table: any outline, seats at equal steps along its edge ---------- */
+function outline(o){
+  const {cx,cy,w,h,r}=o,pts=[],L=cx-w/2,R=cx+w/2,T=cy-h/2,B=cy+h/2;
+  const seg=(x1,y1,x2,y2,a)=>{const n=Math.round(Math.hypot(x2-x1,y2-y1));for(let i=0;i<n;i++)pts.push([x1+(x2-x1)*i/n,y1+(y2-y1)*i/n,a])};
+  const arc=(ax,ay,a)=>{const n=Math.round(r*Math.PI/2);for(let i=0;i<n;i++){const g=a+90*i/n;pts.push([...pol(ax,ay,r,g),g])}};
+  seg(cx,B,L+r,B,90);arc(L+r,B-r,90);seg(L,B-r,L,T+r,180);arc(L+r,T+r,180);seg(L+r,T,R-r,T,270);arc(R-r,T+r,270);seg(R,T+r,R,B-r,360);arc(R-r,B-r,0);seg(R-r,B,cx,B,90);
+  return pts;
+}
+const RIM=20;
+function table(o,felt){
+  const rr=(i,dy,fill)=>`<rect x="${o.cx-o.w/2+i}" y="${o.cy-o.h/2+i+dy}" width="${o.w-2*i}" height="${o.h-2*i}" rx="${o.r-i}" fill="${fill}"/>`;
+  return rr(0,12,'#0F1413')+rr(0,0,'#4A5B56')+rr(RIM-3,0,'#2C3734')+rr(RIM,3,felt);
+}
+function seats(o,n=N){
+  const pts=outline(o),T=pts.length,g=Math.max(1/n,.148),out=[];
+  for(let k=1;k<n;k++){const u=n===2?.5:g+(1-2*g)*(k-1)/(n-2);out.push({k,u,i:Math.round(u*T)%T})}
+  return {pts,T,list:out};
+}
+const SC=N<=6?.82:N<=8?.72:.55;
+const REST=[[-17,-40],[17,-40]],READY=[[-20,-62,0,'open'],[20,-62,0,'open']];
+function crew(o,{order=NAMES.map((_,i)=>i),next=1,pose={},push=0,names=true,rest=REST,ready=READY,lit=false}={}){
+  const S=seats(o);let a='',b='';
+  S.list.forEach(q=>{
+    const [px,py,an]=S.pts[q.i],who=order[q.k],isN=q.k===next,d=15+push-(isN&&!push?5:0);
+    a+=person({x:px+Math.cos(an*D)*d,y:py+Math.sin(an*D)*d,rot:an-90,s:SC*(isN&&N>8?1.15:1),t:tone(who,isN||lit?'full':'rest'),hair:who,hands:pose[q.k]||pose.all||(isN?ready:rest),L:34});
+    if(names){
+      const nm=NAMES[who],X=px+Math.cos(an*D)*d,Y=py+Math.sin(an*D)*d,h=(o.r<80?63:47)*SC,dn=Math.sin((an)*D);
+      let tx,ty,ta;
+      if(Math.abs(X-CX)<12){tx=N>8?CX:X+h+9;ty=N>8?Y-24:Y+1;ta=N>8?'middle':'start'}
+      else{const L=X<CX;ta=L?'start':'end';ty=dn>.2||(o.r<80&&Y>o.cy)?Y+h+(N>8?11:18):Y-(N>8?(Math.abs(X-CX)>150?37:29):h+7);tx=N>8?Math.max(8,X-h):8;if(!L)tx=N>8?Math.min(382,X+h):382}
+      b+=`<text x="${f(tx)}" y="${f(ty)}" text-anchor="${ta}" font-family="Bold" font-size="${N>8?14:16}" fill="${isN?CREAM:'#D5DAD6'}">${nm}</text>`;
+    }
+  });
+  return a+b;
+}
+const nameOnBack=(n,x,y,max=164,size=62)=>`<text x="${x}" y="${y}" text-anchor="middle" font-family="Num" font-size="${Math.min(size,max/(n.length*.47))}" fill="${INK}" letter-spacing="-.5">${n}</text>`;
+
+/* ---------- objects ---------- */
+function burst(cx,cy,R,n,seed,inn=.62,jit=.28){const r=rng(seed),p=[];for(let i=0;i<n*2;i++)p.push(pol(cx,cy,(i%2?R*inn:R*(1-r()*jit)),i*180/n+(r()-.5)*90/n));return poly(p)}
+const blast=(x,y,R,s=4)=>P(burst(x,y,R,19,s,.72,.26),`fill="${CORAL}"`)+P(burst(x,y,R*.85,17,s+8,.74,.2),`fill="${AMBER}"`)+P(burst(x,y,R*.68,15,s+27,.8,.16),`fill="${CREAM}"`);
+function ropePts(cx,cy,r){
+  const p=[],a0=-128;
+  const b0=pol(cx,cy,r+8,a0),b1=pol(cx,cy,r+47,-127),b2=pol(cx,cy,r+22+2*Math.sin(-100*.09),-100);
+  for(let i=0;i<12;i++){const u=i/12,v=1-u;p.push([0,1].map(k=>v*v*b0[k]+2*u*v*b1[k]+u*u*b2[k]))}
+  for(let a=-100;a<=52;a+=1.5)p.push(pol(cx,cy,r+22+2*Math.sin(a*.09),a));
+  const e=p[p.length-1];for(let i=1;i<=14;i++){const u=i/14;p.push([e[0]-10*u+20*u*u,e[1]+27*u-3*u*u])}
+  return p;
+}
+function rope(p,shadow){
+  let tw='',acc=0;for(let i=1;i<p.length;i++){const dx=p[i][0]-p[i-1][0],dy=p[i][1]-p[i-1][1],d=Math.hypot(dx,dy);acc+=d;if(acc>7.5){acc=0;const tx=dx/d,ty=dy/d;tw+=`M${f(p[i][0]-ty*5.6-tx*3)} ${f(p[i][1]+tx*5.6-ty*3)}L${f(p[i][0]+ty*5.6+tx*3)} ${f(p[i][1]-tx*5.6+ty*3)}`}}
+  const a='fill="none" stroke-linecap="round" stroke-linejoin="round"';
+  return P(line(p.map(q=>[q[0]+3,q[1]+5])),`stroke="${shadow}" stroke-width="13" ${a}`)+P(line(p),`stroke="${CREAM}" stroke-width="12" ${a}`)+P(tw,'stroke="#A79A80" stroke-width="2.4" stroke-linecap="round"');
+}
+function bomb(cx,cy,r,{heat=0,shadow,rim}){
+  const id='b'+(++uid),nk=pol(cx,cy,r+1,-128),o=pol(cx,cy,r*.98,-128);
+  const h=heat?C(...o,r*heat*1.95,'fill="#6E2A22"')+C(...o,r*heat*1.42,'fill="#D94F3B"')+C(...o,r*heat*.86,`fill="${AMBER}"`):'';
+  return E(cx+7,cy+13,r+2,r,`fill="${shadow}"`)
+   +`<clipPath id="${id}">${C(cx,cy,r)}</clipPath>`+C(cx,cy,r,`fill="${INK}"`)
+   +`<g clip-path="url(#${id})">${heat?h:C(cx-r*.16,cy-r*.2,r*.9,'fill="#26312E"')+C(cx-r*.3,cy-r*.36,r*.6,'fill="#34423D"')}<path fill-rule="evenodd" fill="${rim}" d="M${cx-r*2} ${cy-r*2}h${r*4}v${r*4}h${-r*4}ZM${cx-r*1.12} ${cy-r*.12}a${r*1.03} ${r*1.03} 0 1 1 ${r*2.06} 0a${r*1.03} ${r*1.03} 0 1 1 ${-r*2.06} 0Z"/></g>`
+   +(heat?C(cx,cy,r-2.5,`fill="none" stroke="${INK}" stroke-width="5"`):'')
+   +G(`translate(${f(nk[0])} ${f(nk[1])}) rotate(-38)`,`<path d="M-31 13L-27-9H27L31 13Q0 5-31 13Z" fill="#4A5B56"/><path d="M-31 13L-27-9H-9L-10 8Q-22 9-31 13Z" fill="#8FA39B"/><rect x="-32" y="-18" width="64" height="13" rx="6" fill="#71847D"/><rect x="-32" y="-18" width="20" height="13" rx="6" fill="#B9C6C0"/>`)
+   +P(`M${cx+r*.2} ${cy-r*.76}A${r*.78} ${r*.78} 0 0 1 ${cx+r*.72} ${cy-r*.28}`,`stroke="${CREAM}" stroke-width="13" stroke-linecap="round" fill="none"`)+C(cx+r*.79,cy-r*.02,6.5,`fill="${CREAM}"`);
+}
+const spark=(x,y,s,seed=3)=>P(burst(x,y,40*s,9,seed,.42,.45),`fill="${INK}"`)+P(burst(x,y,33*s,9,seed+4,.5,.35),`fill="${AMBER}"`)+P(burst(x,y,18*s,7,seed+8,.55,.2),'fill="#FFFFFF"');
+
+/* ---------- interface ---------- */
+const I={
+ back:'<svg width="24" height="24" fill="none" stroke="#F1EEE6" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>',
+ crew:'<svg width="26" height="26" fill="#F1EEE6"><circle cx="9.5" cy="8.5" r="4.3"/><path d="M1.5 22c0-5 3.3-7.5 8-7.5s8 2.5 8 7.500Z"/><circle cx="18.5" cy="9.5" r="3.3" fill="#9FACA6"/><path d="M19.300 22h5.200c0-4.200-2-6.700-5.600-6.900 1 1.700.9 4 .4 6.900Z" fill="#9FACA6"/></svg>',
+ rule:'<span style="font:21px/24px Title">?</span>',
+ glass:'<svg width="28" height="30"><path d="M4 4h20l-2.600 21a2.500 2.500 0 0 1-2.500 2.200H9.100A2.500 2.500 0 0 1 6.600 25Z" fill="#71847D"/><path d="M5 11.500h18.100L21.400 25a2.500 2.500 0 0 1-2.500 2.200H9.100A2.500 2.500 0 0 1 6.600 25Z" fill="#F4B33D"/><path d="M14 14.800v8M10 18.800h8" stroke="#1E2624" stroke-width="2.600" stroke-linecap="round"/></svg>'
+};
+const head=(t,s,rule=1)=>`<div style="position:absolute;left:30px;top:15px;font:15px/20px Bold">23:47</div><svg style="position:absolute;left:auto;right:26px;top:18px" width="28" height="14"><rect x="1" y="1" width="23" height="12" rx="3.5" fill="none" stroke="#F1EEE6" stroke-width="1.5"/><rect x="3.5" y="3.5" width="11" height="7" rx="1.5" fill="#F1EEE6"/><rect x="25.5" y="5" width="2" height="4" rx="1" fill="#F1EEE6"/></svg><div class="hd"><div class="ic">${I.back}</div><div class="ti">${t}${s?`<span>${s}</span>`:''}</div>${rule?`<div class="ic">${I.glass}</div>`:''}<div class="ic">${I.crew}</div>${rule?`<div class="ic">${I.rule}</div>`:''}</div>`;
+const act=(...b)=>`<div class="act">${b.map((x,i)=>`<div class="${b.length>1&&!i?'q':''}">${x}</div>`).join('')}</div>`;
+const note=(n,y)=>`<div class="note" style="top:${y}px"><u>${n}</u><p>gorgées<br>ou un gage</p><div>Gage</div></div>`;
+const frame=(id,svg,ui)=>document.body.insertAdjacentHTML('beforeend',`<section id="${id}"><svg width="390" height="844" viewBox="0 0 390 844">${svg}</svg>${ui}</section>`);
+
+/* ---------- frames ---------- */
+const CX=195,CY=402,ROUND={cx:CX,cy:CY,w:334,h:334,r:167};
+const NEAR={x:CX,y:620,s:1.9,back:58,L:42,t:tone(0,'full'),hair:0};
+const loc=(x,y,n=NEAR)=>[(x-n.x)/n.s,(y-n.y)/n.s];
+const BR=103;
+const prompt='<div class="say" style="top:102px"><b>Une chanson qu\'on entend à tous les mariages</b><i>Un mot chacun, sans répéter</i></div>';
+const AMB={shadow:'#B97F1F',rim:'#8A6224'},COR={shadow:'#C24B3A',rim:'#93392D',heat:.6};
+
+{ // bomb-idle
+  const rp=ropePts(CX,CY,BR),tip=rp[rp.length-1];
+  const lh=[...loc(CX-73,CY+72),28,'grip'],rh=[...loc(306,580),14,'grip'];
+  const m0=[313,574],m1=[tip[0]+9,tip[1]+15];
+  const match=P(line([[m0[0]+4,m0[1]+26],m1]),`stroke="${CREAM}" stroke-width="6" stroke-linecap="round"`)+C(m1[0],m1[1],5.5,`fill="${CORAL}"`);
+  frame('bomb-idle',table(ROUND,AMBER)+crew(ROUND)+bomb(CX,CY,BR,AMB)+rope(rp,AMB.shadow)+match+person({...NEAR,hands:[lh,rh]})+nameOnBack('Jade',CX,717),
+    head('La Mèche','Manche 1 sur 10')+prompt+act('Allumer la mèche'));
+}
+{ // bomb-burning, 60% of the longest possible fuse
+  const rp=ropePts(CX,CY,BR),k=Math.round(rp.length*.4),live=rp.slice(0,k),ash=rp.slice(k),sp=rp[k];
+  const r=rng(9);let fl='';ash.forEach((q,i)=>{if(i%4===0)fl+=C(q[0]+(r()-.5)*14,q[1]+(r()-.5)*14,1+r()*2)});
+  frame('bomb-burning',table(ROUND,CORAL)+crew(ROUND,{ready:[[-15,-74,4,'open'],[27,-72,8,'open']]})
+    +P(line(ash),'stroke="#7A2E24" stroke-width="7" fill="none" stroke-linecap="round" stroke-dasharray="14 3 5 4"')+`<g fill="#7A2E24">${fl}</g>`
+    +bomb(CX,CY,BR,COR)+rope(live,COR.shadow)+spark(sp[0],sp[1],1.25)
+    +person({...NEAR,hands:[[...loc(CX-73,CY+72),28,'grip'],[...loc(CX+73,CY+72),-28,'grip']]})+nameOnBack('Jade',CX,717),
+    head('La Mèche','Manche 1 sur 10',0)+prompt+act('Mot dit, je passe à Malik'));
+}
+const FLEE=[[-48,-34,-30,'open'],[48,-34,30,'open']];
+const LOSER={x:CX,y:612,s:1.7,back:60,L:40,t:tone(0,'soot'),spiky:1,hands:[[-74,-42,-38,'open'],[74,-42,38,'open']],
+  over:P('M-50 6L-45 13L-39 9L-33 27L-24 21L-17 37L-7 29L2 40L11 29L20 36L26 21L34 27L40 9L46 13L50 5C50-12 36-20 18-21H-18C-36-20-50-12-50 6Z',`fill="${mix(GREEN,INK,.38)}"`)};
+{ // bomb-boom
+  const cy=378,r=rng(21);let deb='';
+  [[205,-152,30],[232,-118,17],[214,-64,34],[238,-38,15],[226,200,16],[196,-8,22],[205,172,26],[222,-96,12]].forEach(([d,a,z],i)=>{const[x,y]=pol(CX,cy,d,a);
+    deb+=G(`translate(${f(x)} ${f(y)}) rotate(${f(r()*360)})`,z>20?P(`M${-z} 0A${z*1.1} ${z*1.1} 0 0 1 ${z*.7} ${-z*.62}L${z*.42} ${-z*.1}L${z*.1} ${-z*.24}L${-z*.2} ${z*.3}L${-z*.5} ${z*.12}Z`,`fill="${INK}"`)+P(`M${-z*.72} ${-z*.18}A${z} ${z} 0 0 1 ${z*.1} ${-z*.68}`,'stroke="#51625C" stroke-width="4" fill="none" stroke-linecap="round"'):P(`M${-z*.7} ${z*.4}L${z*.1} ${-z*.7}L${z*.7} ${z*.5}Z`,`fill="${i%2?CREAM:INK}"`))});
+  frame('bomb-boom',table(ROUND,'#93392D')+blast(CX,cy,262)+deb
+    +crew(ROUND,{next:-1,push:12,pose:{all:FLEE},names:false,lit:true})
+    +`<g font-family="Num" fill="${INK}" text-anchor="middle"><text x="195" y="390" font-size="136" letter-spacing="-2">Boum</text><text x="195" y="458" font-size="68" letter-spacing="-.5">sur Jade.</text></g>`
+    +person(LOSER),
+    head('La Mèche','Manche 1 sur 10')+note(3,658)+act('Manche suivante'));
+}
+{ // wheel-result: the table itself was the wheel
+  const ord=NAMES.map((_,i)=>(i+1)%N),R=147,st=360/N;let w='',pg='';
+  for(let k=0;k<N;k++){const a=90+k*st,[x1,y1]=pol(CX,CY,R,a-st/2),[x2,y2]=pol(CX,CY,R,a+st/2);
+    w+=P(`M${CX} ${CY}L${f(x1)} ${f(y1)}A${R} ${R} 0 0 1 ${f(x2)} ${f(y2)}Z`,`fill="${PEOPLE[ord[k]%12]}" stroke="${INK}" stroke-width="3"`);
+    const q=pol(CX,CY,R-27,a-st/2),z=pol(CX,CY,R-27,a+st/2);
+    if(k)w+=P(`M${f(q[0])} ${f(q[1])}L${f(x1)} ${f(y1)}A${R} ${R} 0 0 1 ${f(x2)} ${f(y2)}L${f(z[0])} ${f(z[1])}A${R-27} ${R-27} 0 0 0 ${f(q[0])} ${f(q[1])}Z`,`fill="${mix(PEOPLE[ord[k]%12],INK,.74)}" stroke="${INK}" stroke-width="3"`);
+    pg+=C(...pol(CX,CY,R+1,a-st/2),5.5,`fill="${CREAM}" stroke="${INK}" stroke-width="2.5"`)}
+  const h=st/2,q=Math.min(17,h-3),A=a=>pol(CX,CY,R,a).map(f).join(' ');
+  const beak=P(`M${CX} ${CY}L${A(90-h)}A${R} ${R} 0 0 1 ${A(90-q)}L${CX} ${CY+R+42}L${A(90+q)}A${R} ${R} 0 0 1 ${A(90+h)}Z`,`fill="${BLUE}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"`);
+  const hub=C(CX+3,CY+6,41,`fill="${INK}"`)+C(CX,CY,40,`fill="${CREAM}"`)+C(CX,CY,29,`fill="${GROUND}"`)+[0,60,120,180,240,300].map(a=>C(...pol(CX,CY,34.5,a+30),2.6,`fill="${GROUND}"`)).join('')+C(CX,CY,11,`fill="${CORAL}"`);
+  frame('wheel-result',table(ROUND,GROUND)+w+crew(ROUND,{order:ord,next:-1})+beak+pg+hub
+    +person({x:CX,y:632,s:1.7,back:50,L:33,t:tone(1%N,'full'),hair:1,hands:[[-19,-15,52,'flat'],[19,-15,-52,'flat']]}),
+    head('La Roue','Manche 1')+'<div class="say big" style="top:98px;font-size:30px;line-height:32px">La roue a choisi<br><span style="font-size:70px;line-height:56px;color:#8CCBEA">Malik.</span></div>'+note(2,658)+act('Lancer la roue'));
+}
+/* mines */
+const SQ={cx:CX,cy:CY,w:334,h:334,r:46},CELL=52,GAP=5,G0=CX-140,GY=CY-140;
+function mine(cx,cy,r){let h='';for(let i=0;i<8;i++)h+=G(`translate(${f(cx)} ${f(cy)}) rotate(${i*45})`,P(`M${-r*.2} ${-r*.9}L${-r*.1} ${-r*1.36}Q0 ${-r*1.5} ${r*.1} ${-r*1.36}L${r*.2} ${-r*.9}Z`,`fill="${INK}"`)+P(`M${-r*.118} ${-r*1.28}L${-r*.1} ${-r*1.36}Q0 ${-r*1.5} ${r*.1} ${-r*1.36}L${r*.118} ${-r*1.28}Z`,`fill="${CORAL}"`));
+  const id='m'+(++uid);
+  return h+`<clipPath id="${id}">${C(cx,cy,r)}</clipPath>`+C(cx,cy,r,`fill="${INK}"`)+`<g clip-path="url(#${id})">`+C(cx-r*.18,cy-r*.2,r*.9,'fill="#2B3734"')+C(cx-r*.3,cy-r*.36,r*.6,'fill="#40504B"')+'</g>'
+   +P(`M${f(cx-r*.99)} ${f(cy+r*.1)}Q${cx} ${f(cy+r*.62)} ${f(cx+r*.99)} ${f(cy+r*.1)}`,`stroke="${INK}" stroke-width="${f(r*.2)}" fill="none"`)+[-.68,-.36,0,.36,.68].map(k=>C(cx+r*k,cy+r*(.355-.26*k*k),r*.055,'fill="#8FA39B"')).join('')
+   +P(`M${f(cx-r*.66)} ${f(cy-r*.28)}A${r*.72} ${r*.72} 0 0 1 ${f(cx-r*.12)} ${f(cy-r*.7)}`,`stroke="${CREAM}" stroke-width="${r*.15}" stroke-linecap="round" fill="none"`)}
+function field(open,boom){
+  const r=rng(77);let s='';
+  for(let i=0;i<25;i++){const c=i%5,l=i/5|0,x=G0+c*(CELL+GAP),y=GY+l*(CELL+GAP),n=open[i],a=r(),b=r(),e=r();
+    if(n!==undefined){s+=`<rect x="${x}" y="${y}" width="52" height="52" rx="10" fill="#4A3527"/><path d="M${x} ${y+17}V${y+10}a10 10 0 0 1 10-10h32a10 10 0 0 1 10 10v7a10 10 0 0 0-10-10h-32a10 10 0 0 0-10 10Z" fill="#2B1E15"/><text x="${x+26}" y="${y+43}" text-anchor="middle" font-family="Num" font-size="44" fill="${n>1?AMBER:CREAM}">${n}</text>`;continue}
+    let tr='';
+    if(boom!==undefined){const dx=c-boom%5,dy=l-(boom/5|0),d=Math.hypot(dx,dy);if(!d)continue;if(d<1.5)tr=`translate(${f(dx/d*13)} ${f(dy/d*13)}) rotate(${f((a-.5)*46)} ${x+25} ${y+25})`;else if(d<2.3)tr=`translate(${f(dx/d*4)} ${f(dy/d*4)}) rotate(${f((a-.5)*14)} ${x+25} ${y+25})`}
+    s+=G(tr,`<rect x="${x}" y="${y+4}" width="52" height="49" rx="10" fill="#4E8A63"/><rect x="${x}" y="${y}" width="52" height="47" rx="10" fill="${(c+l)%2?'#86C795':GREEN}"/>`+P(`M${f(x+10+a*10)} ${f(y+12+b*8)}l3-5l3 5M${f(x+26+b*10)} ${f(y+26+e*8)}l3-5l3 5`,'stroke="#4E8A63" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none"'))}
+  return s;
+}
+const FELT_M='#2E5342',OPEN={7:1,13:2},ELB=[[-25,-27],[25,-27]];
+frame('mines-choice',table(SQ,FELT_M)+crew(SQ,{rest:ELB,ready:[[-26,-33,-8,'open'],[26,-33,8,'open']]})+field(OPEN)
+  +person({...NEAR,L:36,hands:[[...loc(CX-92,589),10],[...loc(CX+92,589),-10]]})+nameOnBack('Jade',CX,717),
+  head('Terrain miné','Grille 1 sur 3')+'<div class="say" style="top:102px"><b>Une case de plus, ou tu t\'arrêtes ?</b><i>4 mines, 23 cases fermées</i></div>'+act('Je m\'arrête'));
+{ const b=17,bx=CX,by=GY+3*57+26;
+  frame('mines-boom',table(SQ,FELT_M)+field(OPEN,b)+blast(bx,by,186,15)+mine(bx,by-4,54)
+   +crew(SQ,{next:-1,push:8,pose:{all:[[-46,-26,-30,'open'],[46,-26,30,'open']]},names:false,lit:true})
+   +person(LOSER),
+   head('Terrain miné','Grille 1 sur 3')+`<div class="say big" style="top:94px;font-size:96px;line-height:84px;color:${CORAL}">Mine.</div>`+note(3,658)+act('Au suivant'));
+}
+/* deck */
+const LONG={cx:CX,cy:360,w:334,h:418,r:120};
+function cardBack(cx,cy,w,h,rot){
+  const id='c'+(++uid),x=-w/2,y=-h/2;let d='';
+  for(let i=-6;i<7;i++)for(let j=-8;j<9;j++)if((i+j)%2===0)d+=`M${i*17} ${j*17-11}l11 11l-11 11l-11-11Z`;
+  return G(`translate(${cx} ${cy}) rotate(${rot})`,`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="17" fill="${CREAM}"/><clipPath id="${id}"><rect x="${x+11}" y="${y+11}" width="${w-22}" height="${h-22}" rx="9"/></clipPath><g clip-path="url(#${id})"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#D9543F"/>${P(d,`fill="${CORAL}"`)}</g>`+P('M0-66L52 0L0 66L-52 0Z',`fill="${CREAM}" stroke="${GROUND}" stroke-width="7" stroke-linejoin="round"`)+P('M0-42L33 0L0 42L-33 0Z',`fill="${GROUND}"`)+P('M0-20L16 0L0 20L-16 0Z',`fill="${AMBER}"`));
+}
+const FELT_D='#5FA3C7',SH_D='#3C7899';
+function pack(cx,cy,w,h,n){let s=`<rect x="${cx-w/2+14}" y="${cy-h/2+22}" width="${w+8}" height="${h+6}" rx="18" fill="${SH_D}"/>`;const r=rng(3);
+  for(let i=n;i>0;i--)s+=G(`rotate(${f((r()-.5)*2.4)} ${cx} ${cy})`,`<rect x="${f(cx-w/2+i*1.1)}" y="${f(cy-h/2+i*2)}" width="${w}" height="${h}" rx="17" fill="${i%2?'#B9B2A0':'#E8E3D2'}"/>`);return s}
+frame('deck-idle',table(LONG,FELT_D)+crew(LONG)+pack(CX,338,212,290,11)+cardBack(CX-3,344,212,290,-4)
+  +person({...NEAR,hands:[[...loc(CX-80,556),8],[...loc(CX+66,484),-14]]})+nameOnBack('Jade',CX,717),
+  head('Le Grand Paquet','39 cartes restantes')+act('Piocher'));
+{ const w=292,h=330,cy=382,t=tone(0,'full');
+  const thumb=(x,y,a)=>G(`translate(${x} ${y}) rotate(${a})`,`<rect x="-10" y="-34" width="20" height="46" rx="10" fill="${t.s2}"/><rect x="-10" y="-34" width="16" height="46" rx="8" fill="${t.s}"/>`);
+  frame('deck-card',table(LONG,FELT_D)+crew(LONG)+pack(CX,322,212,290,9)+cardBack(CX,322,212,290,0)
+   +person({...NEAR,L:44,hands:[[...loc(CX-104,556),18,'grip'],[...loc(CX+104,552),-18,'grip']]})+nameOnBack('Jade',CX,717)
+   +G(`translate(${CX} ${cy}) rotate(-1.5)`,`<rect x="${-w/2+7}" y="${-h/2+12}" width="${w-4}" height="${h-14}" rx="20" fill="${SH_D}"/><rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="20" fill="${CREAM}"/><text x="${-w/2+20}" y="${-h/2+48}" font-family="Num" font-size="40" fill="#B23A28">Défi</text><path d="M${w/2-36} ${-h/2+18}l14 18l-14 18l-14-18Z" fill="${CORAL}"/><foreignObject x="${-w/2+20}" y="${-h/2+62}" width="${w-36}" height="${h-110}"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;font:36px/40px Title;color:#1E2624;letter-spacing:-.4px">Parle avec l'accent du Sud jusqu'à ton prochain tour.</div></foreignObject>`)
+   +thumb(CX-100,546,14)+thumb(CX+100,541,-14),
+   head('Le Grand Paquet','39 cartes restantes')+act('Refuser','Fait'));
+}
+</script>
+</body>
+</html>

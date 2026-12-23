@@ -4,6 +4,7 @@ import { officialServer } from "@/crew/servers";
 import { useT } from "@/i18n";
 import { ApiError } from "@/server/api";
 import { failureMessage } from "@/server/errors";
+import { firstServer, useLastAccount } from "@/server/lastAccount";
 import { useSession } from "@/server/session";
 import { Button } from "@/ui/Button";
 import { Panel } from "@/ui/controls";
@@ -14,7 +15,7 @@ import { Text } from "@/ui/Text";
 /** Missing accounts, loading and server failures have distinct, recoverable states. */
 export function ProfileLoadState({ connected, loading, error, onRetry }: { connected: boolean; loading: boolean; error: unknown; onRetry: () => Promise<void> }) {
   const i18n = useT();
-  const server = useSession((state) => state.session?.url) ?? officialServer();
+  const server = firstServer(useSession((state) => state.session?.url) ?? null, useLastAccount((state) => state.server), officialServer());
   const [accountMode, setAccountMode] = useState<AccountMode | null>(null);
   const expired = error instanceof ApiError && error.failure.kind === "http" && error.failure.status === 401;
   if (loading) return <SkeletonRows rows={3} />;

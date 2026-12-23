@@ -1,22 +1,43 @@
 import { roundRotation, type RoundRotation } from "@crew/money";
 import type { Db } from "./db";
 
-/** N-18: people at the party right now, the only ones a round can be for. */
-export async function presentAt(db: Db, partyId: string): Promise<{ user_id: string; display_name: string }[]> {
-  return db.query<{ user_id: string; display_name: string }>(
-    "select m.user_id, u.display_name from party_members m join users u on u.id = m.user_id where m.party_id = $1 and m.response = 'going' and m.home_safe_at is null order by m.user_id",
+export interface Present {
+  user_id: string;
+  display_name: string;
+  /** Gave a sign of life tonight. Saying yes days ago is not being there. */
+  seen: boolean;
+  driver: boolean;
+}
+
+/** N-18: people who said yes and are not home yet, the only ones a round can be for. */
+export async function presentAt(db: Db, partyId: string): Promise<Present[]> {
+  return db.query<Present>(
+    `select m.user_id, u.display_name, (m.arrived_at is not null or coalesce(m.last_activity_at >= p.starts_at, false)) as seen, m.designated_driver as driver
+     from party_members m join users u on u.id = m.user_id join parties p on p.id = m.party_id
+     where m.party_id = $1 and m.response = 'going' and m.home_safe_at is null order by m.user_id`,
     [partyId],
   );
 }
 
-/** N-18: the fair rotation for the people present tonight, from every round of the crew so far. */
-export async function rotationFor(db: Db, crewId: string, partyId: string, present: readonly string[]): Promise<RoundRotation> {
+/**
+ * Who the next round can be asked from: the people seen tonight, except whoever drives. Before two
+ * of them gave a sign of life, everyone who said yes. Nobody when that leaves one person.
+ */
+function payersAmong(present: readonly Present[]): string[] {
+  const free = present.filter((p) => !p.driver);
+  const seen = free.filter((p) => p.seen);
+  const payers = seen.length > 1 ? seen : free;
+  return payers.length > 1 ? payers.map((p) => p.user_id) : [];
+}
+
+/** N-18: the fair rotation for the people present tonight, from the crew's rounds. */
+export async function rotationFor(db: Db, crewId: string, partyId: string, present: readonly Present[]): Promise<RoundRotation> {
   const history = await db.query<{ party_id: string; payer_id: string; member_ids: string; created_at: number }>(
     "select r.party_id, r.payer_id, r.member_ids, r.created_at from rounds r join parties p on p.id = r.party_id where p.crew_id = $1",
     [crewId],
   );
   return roundRotation(
-    present,
+    payersAmong(present),
     history.map((r) => ({ partyId: r.party_id, payerId: r.payer_id, memberIds: JSON.parse(r.member_ids) as string[], at: Number(r.created_at) })),
     partyId,
   );
@@ -45,7 +66,7 @@ export async function dropFromRound(db: Db, roundId: string, userId: string, now
       const split = JSON.parse(expense.split) as { kind: string; members?: string[] };
       if (split.kind === "equal" && split.members?.includes(userId)) {
         const rest = split.members.filter((id) => id !== userId);
-        if (rest.length) await db.query("update expenses set split = $2 where id = $1", [round.expense_id, JSON.stringify({ kind: "equal", members: rest })]);
+        if (rest.length) await db.query("update expenses set split = $2 where id = $1", [round.expense_id, JSON.stringify({ ...split, members: rest })]);
         else await db.query("update expenses set deleted_at = $2 where id = $1", [round.expense_id, now]);
         poolId = expense.pool_id;
       }

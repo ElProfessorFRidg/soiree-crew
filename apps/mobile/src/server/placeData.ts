@@ -17,7 +17,8 @@ export type VibeTag = (typeof VIBE_TAGS)[number];
 export const CRITERIA = ["prices", "vibe", "music", "service", "queue", "safe"] as const;
 export type Criterion = (typeof CRITERIA)[number];
 export type ReviewAudience = "public" | "anonymous" | "friends" | "me";
-export type EventKind = "dj" | "student" | "match" | "concert" | "quiz" | "other";
+export const EVENT_KINDS = ["dj", "student", "match", "concert", "quiz", "other"] as const;
+export type EventKind = (typeof EVENT_KINDS)[number];
 export type IdCheck = "always" | "sometimes" | "never";
 export type AgePolicy = "adults" | "allAgesEarly";
 
@@ -28,7 +29,8 @@ export interface PlacePage {
   myTags: VibeTag[];
   weekdays: number[];
   hours: number[];
-  usersThisMonth: number;
+  /** Null below the number of people that keeps anyone from being picked out; an older server says 0. */
+  usersThisMonth: number | null;
   ratings: Record<Criterion, number | null>;
   ratingCount: number;
   reviews: {
@@ -65,7 +67,7 @@ export interface PlacePage {
   };
   /** PROF-04: the audience a new review starts with, from my profile's reviews section. */
   reviewAudience?: ReviewAudience;
-  events: { id: string; title: string; kind: EventKind; startsAt: number; official?: boolean; going: number; friendsGoing: number; mine: boolean }[];
+  events: { id: string; title: string; kind: EventKind; startsAt: number; official?: boolean; going: number; friendsGoing: number; mine: boolean; own?: boolean }[];
   regulars: { userId: string; name: string; nights: number; openToMeet: boolean; friend: boolean; legend: boolean }[];
 }
 
@@ -74,8 +76,10 @@ export interface NearbyPlace {
   name: string;
   distanceM: number;
   rating: number | null;
-  checkIns: number;
+  checkIns: number | null;
   pint: number | null;
+  /** Missing on an older server, which mixes currencies. */
+  pintCurrency?: string | null;
   strict: boolean;
   tags: VibeTag[];
   openNow?: boolean | null;
@@ -93,10 +97,12 @@ export const saveTags = (venueId: string, tags: VibeTag[]) => api(`/v1/places/${
 export const reportDoor = (venueId: string, idCheck: "always" | "sometimes" | "never", agePolicy: "adults" | "allAgesEarly" | null) =>
   api(`/v1/places/${venueId}/door`, { method: "PUT", body: { idCheck, agePolicy } });
 export const addEvent = (venueId: string, body: { id: string; title: string; kind: EventKind; startsAt: number }) => api(`/v1/places/${venueId}/events`, { method: "POST", body });
+export const removeEvent = (eventId: string) => api(`/v1/events/${eventId}`, { method: "DELETE" });
 export const rsvp = (eventId: string, going: boolean) => api(`/v1/events/${eventId}/rsvp`, { method: "POST", body: { going } });
-export const fetchNearby = (lat: number, lng: number, filters: { maxPint?: number; strict?: boolean; tag?: VibeTag; openNow?: boolean }) => {
+export const fetchNearby = (lat: number, lng: number, filters: { currency?: string; maxPint?: number; strict?: boolean; tag?: VibeTag; openNow?: boolean }) => {
   const params = new URLSearchParams({ lat: String(lat), lng: String(lng) });
   if (filters.openNow) params.set("open", "1");
+  if (filters.currency) params.set("currency", filters.currency);
   if (filters.maxPint) params.set("maxPint", String(filters.maxPint));
   if (filters.strict) params.set("strict", "1");
   if (filters.tag) params.set("tag", filters.tag);

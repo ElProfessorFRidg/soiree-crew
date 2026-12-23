@@ -69,7 +69,7 @@ export function EstimatePreview({ accent, delay = 0, sample = false }: { accent:
   const back = new Date();
   back.setHours(2, 40, 0, 0);
   const time = formatClock(back.getTime(), i18n.language, preferences.hourCycle);
-  const color = accent ? theme.amber : theme.text;
+  const color = accent ? theme.amberText : theme.text;
   return (
     <Panel>
       <View style={styles.estimate} accessible accessibilityLabel={`${i18n.t("onboarding.cardEstimate")}. ${shown.value} ${shown.unit}. ${i18n.t("onboarding.cardEstimateBack", { time })}`}>
@@ -86,7 +86,7 @@ export function EstimatePreview({ accent, delay = 0, sample = false }: { accent:
           </View>
           <Text variant="small">{i18n.t("onboarding.cardEstimateBack", { time })}</Text>
         </View>
-        <MiniCurve color={accent ? theme.amber : theme.textMuted} zeroColor={theme.ok} delay={delay + duration.enter} />
+        <MiniCurve color={accent ? theme.amberText : theme.textMuted} zeroColor={theme.ok} delay={delay + duration.enter} />
       </View>
     </Panel>
   );
@@ -137,7 +137,7 @@ function GamesCard({ delay }: { delay: number }) {
           <Animated.View style={roll}>
             <Icon name="dice" size={28} color={theme.text} />
           </Animated.View>
-          <Icon name="wine" size={28} color={theme.water} />
+          <Icon name="wine" size={28} color={theme.waterText} />
         </View>
       </View>
     </Panel>

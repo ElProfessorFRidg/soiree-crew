@@ -2,13 +2,18 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { appIconsOf } from "../appIcons";
 import { RateLimiter } from "../ratelimit";
-import { BacSimulation, distributionVolume, type BodyProfile, type DrinkIntake } from "@crew/bac";
+import { BacSimulation, distributionVolume, type BodyProfile } from "@crew/bac";
 import { territoryTitles } from "@crew/territory";
+import { holdsAlcohol } from "../alcohol";
 import { HttpError, requireUser, type Context } from "../context";
+import { intakeOf } from "../nightWatch";
+import { currentReigns, currentSeason } from "../territory";
 import { addExtraSections, hiddenItems } from "../profileExtras";
 import { AUDIENCES, audiencesOf, canSee, PRESETS, SECTIONS, seesDates, STATS, STRANGER, type Relation, type Section } from "../profileRules";
+import { facesChanged, facesFor, faceVisible } from "../faces";
 import { assertPublishable } from "../posting";
-import { dayBoundaryOf, nightOf, offsetMinutes } from "../time";
+import { stablePhotoUrl } from "./photos";
+import { dayBoundaryOf, nightOf } from "../time";
 import { ownNights, personalClock, personalHabits } from "../habits";
 
 const HOUR_MS = 3_600_000;
@@ -65,7 +70,9 @@ async function buildSections(ctx: Context, ownerId: string, relation: Relation, 
 
   if (visible("identity")) {
     const user = (await ctx.db.query<{ username: string; display_name: string }>("select username, display_name from users where id = $1", [ownerId]))[0]!;
-    out.identity = { displayName: user.display_name, username: user.username, bio: stored?.bio ?? "", country: stored?.country ?? "" };
+    const face = (await ctx.db.query<{ id: string; shown: boolean }>("select id, shown from profile_photos where user_id = $1", [ownerId]))[0];
+    const photoUrl = face && (relation.me || (face.shown && faceVisible(stored?.audiences ?? null, relation))) ? stablePhotoUrl(ctx, face.id) : undefined;
+    out.identity = { displayName: user.display_name, username: user.username, bio: stored?.bio ?? "", country: stored?.country ?? "", photoUrl, ...(relation.me ? { photoShown: face?.shown ?? false } : {}) };
   }
 
   if (visible("crews")) {
@@ -89,13 +96,7 @@ async function buildSections(ctx: Context, ownerId: string, relation: Relation, 
         )
       : [];
   const shown = relation.me ? checkIns : checkIns.filter((c) => !hidden.has(c.venue_id));
-  const reigns =
-    visible("venues") || visible("titles")
-      ? await ctx.db.query<{ venue_id: string; name: string }>(
-          "select r.venue_id, v.name from reigns r join venues v on v.id = r.venue_id where r.user_id = $1 and r.ended_at is null",
-          [ownerId],
-        )
-      : [];
+  const reigns = visible("venues") || visible("titles") ? await currentReigns(ctx, ownerId) : [];
   const ruled = relation.me ? reigns : reigns.filter((r) => !hidden.has(r.venue_id));
 
   if (visible("titles")) {
@@ -104,7 +105,7 @@ async function buildSections(ctx: Context, ownerId: string, relation: Relation, 
       {
         memberId: ownerId,
         ruled: ruled.map((r) => r.venue_id),
-        checkIns: shown.map((c) => ({ venueId: c.venue_id, night: nightOf(c.at, c.time_zone), thisSeason: now - c.at < 31 * 24 * HOUR_MS })),
+        checkIns: shown.map((c) => ({ venueId: c.venue_id, night: nightOf(c.at, c.time_zone), thisSeason: currentSeason(c.at, c.time_zone) === currentSeason(now, c.time_zone) })),
       },
     ]);
     const names = new Map(ruled.map((r) => [r.venue_id, r.name]));
@@ -136,33 +137,13 @@ async function buildSections(ctx: Context, ownerId: string, relation: Relation, 
 
   if (visible("drinks")) {
     const kinds = await ctx.db.query<{ kind: string; n: number }>(
-      "select kind, count(*)::int as n from drinks where user_id = $1 and deleted_at is null group by kind order by n desc limit 3",
+      `select kind, count(*)::int as n from drinks where user_id = $1 and deleted_at is null and ${holdsAlcohol()} group by kind order by n desc limit 3`,
       [ownerId],
     );
-    const total = (await ctx.db.query<{ n: number }>("select count(*)::int as n from drinks where user_id = $1 and deleted_at is null", [ownerId]))[0]!.n;
-    // N-13: habits as plain figures: the usual time of the first drink and the usual pace.
-    const own = await ownNights(ctx, ownerId);
-    const firsts: number[] = [];
-    const paces: number[] = [];
-    for (const { times } of own.nights) {
-      if (!times.length) continue;
-      const first = times[0]!;
-      const local = new Date(first + offsetMinutes(first, own.timeZone) * 60_000);
-      firsts.push(((local.getUTCHours() - 12 + 24) % 24) * 60 + local.getUTCMinutes());
-      const span = (times[times.length - 1]! - first) / HOUR_MS;
-      if (times.length >= 2 && span >= 0.5) paces.push(times.length / span);
-    }
-    const mean = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null);
-    const firstMean = mean(firsts);
-    const paceMean = mean(paces);
-    out.drinks = {
-      total,
-      favourites: kinds.map((k) => ({ kind: k.kind, count: k.n })),
-      usualFirstDrink: firstMean === null ? null : Math.round(firstMean),
-      usualPacePerHour: paceMean === null ? null : Math.round(paceMean * 10) / 10,
-      // N-13: when the night usually ends, on the owner's own night clock.
-      usualLeaving: (await personalHabits(ctx, ownerId, await personalClock(ctx, ownerId))).usualLeaving,
-    };
+    const total = (await ctx.db.query<{ n: number }>(`select count(*)::int as n from drinks where user_id = $1 and deleted_at is null and ${holdsAlcohol()}`, [ownerId]))[0]!.n;
+    // N-13: the same habits as the owner's own statistics, on their own night clock.
+    const { usualFirstDrink, usualPacePerHour, usualLeaving } = await personalHabits(ctx, ownerId, await personalClock(ctx, ownerId));
+    out.drinks = { total, favourites: kinds.map((k) => ({ kind: k.kind, count: k.n })), usualFirstDrink, usualPacePerHour, usualLeaving };
   }
 
   if (visible("records") && (relation.me || recordsPublic())) {
@@ -181,10 +162,7 @@ async function buildSections(ctx: Context, ownerId: string, relation: Relation, 
         "select id, sealed, consumed_at from drinks where user_id = $1 and deleted_at is null and consumed_at between $2 and $3",
         [ownerId, first - 12 * HOUR_MS, last],
       );
-      const intakes: DrinkIntake[] = rows.map((r) => {
-        const d = ctx.sealer.open<{ volumeMl: number; abv: number; withFood: boolean }>(r.sealed);
-        return { id: r.id, volumeMl: d.volumeMl, abv: d.abv, consumedAt: Number(r.consumed_at), withFood: d.withFood };
-      });
+      const intakes = rows.map((r) => intakeOf(ctx, r));
       const sim = new BacSimulation(intakes, distributionVolume(body), last + 8 * HOUR_MS);
       for (const point of sim.sample(first, last + 8 * HOUR_MS, 5 * 60_000)) highestBac = Math.max(highestBac ?? 0, point.bac);
     }
@@ -221,6 +199,13 @@ async function buildSections(ctx: Context, ownerId: string, relation: Relation, 
 export const birthdaySchema = z
   .object({ month: z.number().int().min(1).max(12), day: z.number().int().min(1).max(31), year: z.number().int().min(1900).max(2100).optional() })
   .refine((b) => b.day <= new Date(Date.UTC(b.year ?? 2000, b.month, 0)).getUTCDate(), { message: "day" });
+
+/** QOL-21: the crew birthday an account could show without typing it again. */
+async function birthdayOnFile(ctx: Context, userId: string): Promise<{ month: number; day: number; year?: number } | null> {
+  const date = (await ctx.db.query<{ birth_date: string | null }>("select birth_date from users where id = $1", [userId]))[0]?.birth_date;
+  const [, month, day] = date?.split("-").map(Number) ?? [];
+  return month && day ? { month, day } : null;
+}
 
 /** AC-09: the shame badge lasts a week, like the line on the venue page. */
 const CHEAT_VISIBLE_MS = 7 * 24 * HOUR_MS;
@@ -277,7 +262,7 @@ export function profileRoutes(app: FastifyInstance, ctx: Context): void {
       mutualFriends: ownerId === user.id ? 0 : await mutualFriends(ctx, user.id, ownerId),
       cheat: relation.me || relation.crewMate ? await cheatFlag(ctx, ownerId, as ? ownerId : user.id, ctx.now()) : null,
       // PROF-03: the figures I hid one by one, so the edit screen can show them.
-      ...(mine ? { hiddenStats: [...(await hiddenItems(ctx, ownerId)).stats] } : {}),
+      ...(mine ? { hiddenStats: [...(await hiddenItems(ctx, ownerId)).stats], birthdayOnFile: (await birthdayOnFile(ctx, ownerId)) !== null } : {}),
     };
   });
 
@@ -297,7 +282,8 @@ export function profileRoutes(app: FastifyInstance, ctx: Context): void {
         preset: z.enum(["private", "friends", "public"]).optional(),
         // One section or several at a time: a partial record, not an exhaustive one.
         audiences: z.partialRecord(z.enum(SECTIONS), z.enum(AUDIENCES)).optional(),
-        birthday: birthdaySchema.nullable().optional(),
+        // "account": the day and month of the date of birth given at sign-up, which itself stays here (O-02).
+        birthday: z.union([birthdaySchema, z.literal("account")]).nullable().optional(),
         hiddenVenues: z.array(uuid).max(500).optional(),
         hiddenReviews: z.array(uuid).max(500).optional(),
         hiddenStats: z.array(z.enum(STATS)).max(STATS.length).optional(),
@@ -341,10 +327,16 @@ export function profileRoutes(app: FastifyInstance, ctx: Context): void {
     if (input.hiddenReviews) await ctx.db.query("update profiles set hidden_reviews = $2 where user_id = $1", [user.id, JSON.stringify(input.hiddenReviews)]);
     if (input.hiddenStats) await ctx.db.query("update profiles set hidden_stats = $2 where user_id = $1", [user.id, JSON.stringify([...new Set(input.hiddenStats)])]);
     if (input.birthday !== undefined) {
-      const b = input.birthday;
+      const b = input.birthday === "account" ? await birthdayOnFile(ctx, user.id) : input.birthday;
+      if (input.birthday && !b) throw new HttpError(404, "not_found");
       await ctx.db.query("update profiles set birth_month = $2, birth_day = $3, birth_year = $4 where user_id = $1", [user.id, b?.month ?? null, b?.day ?? null, b?.year ?? null]);
     }
-    return { audiences: audiencesOf(audiences) };
+    if (audiencesOf(audiences).identity !== audiencesOf(current ? (JSON.parse(current.audiences) as Record<string, unknown>) : {}).identity) await facesChanged(ctx, user.id);
+    const row = (await ctx.db.query<{ birth_month: number | null; birth_day: number | null; birth_year: number | null }>("select birth_month, birth_day, birth_year from profiles where user_id = $1", [user.id]))[0];
+    return {
+      audiences: audiencesOf(audiences),
+      birthday: row?.birth_month && row.birth_day ? { month: row.birth_month, day: row.birth_day, ...(row.birth_year ? { year: row.birth_year } : {}) } : null,
+    };
   });
 
   /**
@@ -468,9 +460,10 @@ export function profileRoutes(app: FastifyInstance, ctx: Context): void {
       "select m.muted, u.display_name as name from mutes m join users u on u.id = m.muted where m.muter = $1",
       [user.id],
     );
+    const faces = rows.length ? await facesFor(ctx, user.id) : new Map<string, string>();
     return {
       muted: muted.map((m) => ({ userId: m.muted, name: m.name })),
-      friends: rows.filter((r) => r.status === "accepted").map((r) => ({ userId: r.other, name: r.name })),
+      friends: rows.filter((r) => r.status === "accepted").map((r) => ({ userId: r.other, name: r.name, photoUrl: faces.get(r.other) })),
       incoming: rows.filter((r) => r.status === "pending" && r.requested_by !== user.id).map((r) => ({ userId: r.other, name: r.name })),
       outgoing: rows.filter((r) => r.status === "pending" && r.requested_by === user.id).map((r) => ({ userId: r.other, name: r.name })),
       blocked: blocked.map((b) => ({ userId: b.blocked, name: b.name })),

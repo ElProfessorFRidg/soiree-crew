@@ -165,6 +165,36 @@ describe("expenses in another currency, tied to a trip and a venue, with a recei
   });
 });
 
+describe("a party's pool stays in the party's crew (N-18)", () => {
+  it("refuses a pool tied to another crew's party, and keeps rounds out of one that already exists", async () => {
+    const { users, crewId } = await crew("jade", "malik");
+    const [jade, malik] = users as [User, User];
+    const { users: others, crewId: otherCrew } = await crew("eve");
+    const eve = others[0]!;
+    const partyId = await party(jade, crewId, "party", [malik]);
+
+    const refused = await newPool(eve, otherCrew, [eve.id], { partyId });
+    expect(refused.res.statusCode).toBe(400);
+    expect(refused.res.json()).toMatchObject({ error: "not_in_crew" });
+    expect((await newPool(jade, crewId, [malik.id], { partyId: randomUUID() })).res.statusCode).toBe(400);
+
+    // One made before the check existed.
+    const foreign = randomUUID();
+    await db.query("insert into pools (id, crew_id, party_id, name, currency, created_by, created_at) values ($1, $2, $3, 'Piège', 'EUR', $4, $5)", [foreign, otherCrew, partyId, eve.id, clock - 1]);
+    const round = await app.inject({
+      method: "POST",
+      url: `/v1/parties/${partyId}/rounds`,
+      headers: jade.auth,
+      payload: { id: randomUUID(), payerId: jade.id, memberIds: [jade.id, malik.id], drink: { presetId: "m-pint", kind: "pint", volumeMl: 500, abv: 0.05 }, amount: 1200, currency: "EUR" },
+    });
+    expect(round.statusCode).toBe(201);
+    expect(await db.query("select 1 from pool_members where pool_id = $1", [foreign])).toHaveLength(0);
+    const state = (await app.inject({ method: "GET", url: `/v1/parties/${partyId}/rounds`, headers: malik.auth })).json() as { pool: { id: string } | null };
+    expect(state.pool).not.toBeNull();
+    expect((await detail(malik, state.pool!.id)).pool.crewId).toBe(crewId);
+  });
+});
+
 describe("tonight's spend for the budget alert (N-20)", () => {
   it("adds up my share of the party's pools and of expenses tied to the party", async () => {
     const { users, crewId } = await crew("jade", "malik");
@@ -180,5 +210,107 @@ describe("tonight's spend for the budget alert (N-20)", () => {
     expect(spend.spent).toEqual([{ currency: "EUR", amount: 1500 }]);
     const stranger = await account("stranger");
     expect((await app.inject({ method: "GET", url: `/v1/parties/${partyId}/spend`, headers: stranger.auth })).statusCode).toBe(404);
+  });
+});
+
+describe("settling up (O-70)", () => {
+  type Summary = { id: string; myBalance: number; lastAt?: number; crewName?: string };
+  const pools = async (u: User, crewId: string) => ((await app.inject({ method: "GET", url: `/v1/crews/${crewId}/pools`, headers: u.auth })).json() as { pools: Summary[] }).pools;
+  const repay = (u: User, poolId: string, payload: Record<string, unknown>) =>
+    app.inject({ method: "POST", url: `/v1/pools/${poolId}/repayments`, headers: u.auth, payload: { id: randomUUID(), currency: "EUR", ...payload } });
+  const leave = (u: User, crewId: string) => app.inject({ method: "DELETE", url: `/v1/crews/${crewId}/members/me`, headers: u.auth });
+
+  it("says nobody owes anything when only rounding cents are left", async () => {
+    const { users, crewId } = await crew("jade", "malik", "ines");
+    const all = users.map((u) => u.id);
+    const { id: poolId } = await newPool(users[0]!, crewId, all);
+    for (const u of users) await addExpense(u, poolId, { payerId: u.id, amount: 2000, currency: "EUR", split: { kind: "equal", members: all } });
+    expect((await detail(users[0]!, poolId)).settlement[0]!.transfers).toEqual([]);
+    for (const u of users) expect((await pools(u, crewId))[0]!.myBalance).toBe(0);
+  });
+
+  it("records a repayment once when both people mark it, and lets either cancel it", async () => {
+    const { users, crewId } = await crew("lea", "tom", "ines");
+    const [lea, tom, ines] = users as [User, User, User];
+    const { id: poolId } = await newPool(lea, crewId, [tom.id, ines.id]);
+    await addExpense(lea, poolId, { payerId: lea.id, amount: 2800, currency: "EUR", split: { kind: "equal", members: [tom.id] } });
+    const debt = { fromId: tom.id, toId: lea.id, amount: 2800 };
+    const id = randomUUID();
+    expect((await repay(tom, poolId, { ...debt, id })).statusCode).toBe(201);
+    // The same tap sent again is the same repayment; Léa's own tap is a second one.
+    expect((await repay(tom, poolId, { ...debt, id })).statusCode).toBe(201);
+    const second = await repay(lea, poolId, debt);
+    expect(second.statusCode).toBe(409);
+    expect(second.json()).toMatchObject({ error: "already_settled" });
+    expect((await detail(lea, poolId)).settlement[0]!.balance).toMatchObject({ [lea.id]: 0, [tom.id]: 0 });
+
+    const cancel = (u: User) => app.inject({ method: "DELETE", url: `/v1/pools/${poolId}/repayments/${id}`, headers: u.auth });
+    expect((await cancel(ines)).statusCode).toBe(404);
+    expect((await cancel(lea)).statusCode).toBe(204);
+    expect((await detail(lea, poolId)).settlement[0]!.transfers).toEqual([debt]);
+  });
+
+  it("refuses to repay more than what is owed now, and says the accounts moved", async () => {
+    const { users, crewId } = await crew("lea", "tom");
+    const [lea, tom] = users as [User, User];
+    const { id: poolId } = await newPool(lea, crewId, [tom.id]);
+    await addExpense(lea, poolId, { payerId: lea.id, amount: 2000, currency: "EUR", split: { kind: "equal", members: [tom.id] } });
+    expect((await repay(tom, poolId, { fromId: tom.id, toId: lea.id, amount: 2800 })).json()).toMatchObject({ error: "balance_changed" });
+    // Part of it is fine, and so is a rounding cent too many.
+    expect((await repay(tom, poolId, { fromId: tom.id, toId: lea.id, amount: 1500 })).statusCode).toBe(201);
+    expect((await repay(tom, poolId, { fromId: tom.id, toId: lea.id, amount: 501 })).statusCode).toBe(201);
+  });
+
+  it("lets someone who left the crew see what they owe and settle it, and nothing more", async () => {
+    const { users, crewId } = await crew("lea", "jade", "tom");
+    const [lea, jade, tom] = users as [User, User, User];
+    for (const [u, iban] of [[lea, "FR7630006000011234567890189"], [tom, "DE89370400440532013000"]] as const) await app.inject({ method: "PUT", url: "/v1/me/payment", headers: u.auth, payload: { iban } });
+    const { id: poolId } = await newPool(lea, crewId, [jade.id, tom.id]);
+    await addExpense(lea, poolId, { payerId: lea.id, amount: 1200, currency: "EUR", split: { kind: "equal", members: [jade.id] } });
+    expect((await leave(jade, crewId)).statusCode).toBe(204);
+
+    const former = async () => ((await app.inject({ method: "GET", url: "/v1/me/former-pools", headers: jade.auth })).json() as { former: Summary[] }).former;
+    expect(await former()).toEqual([expect.objectContaining({ id: poolId, myBalance: -1200, crewName: "Crew" })]);
+    // From another crew's money screen too.
+    const newCrew = ((await app.inject({ method: "POST", url: "/v1/crews", headers: jade.auth, payload: { name: "Coloc" } })).json() as { crew: { id: string } }).crew.id;
+    expect((await app.inject({ method: "GET", url: `/v1/crews/${newCrew}/pools`, headers: jade.auth })).json()).toMatchObject({ pools: [], former: [{ id: poolId }] });
+    const state = (await app.inject({ method: "GET", url: `/v1/pools/${poolId}`, headers: jade.auth })).json() as { members: { userId: string; left?: boolean; payment: object | null }[] };
+    // Only the details of the person to pay back.
+    expect(state.members.filter((m) => m.payment).map((m) => m.userId)).toEqual([lea.id]);
+    const flags = ((await app.inject({ method: "GET", url: `/v1/pools/${poolId}`, headers: tom.auth })).json() as typeof state).members;
+    expect(flags.filter((m) => m.left).map((m) => m.userId)).toEqual([jade.id]);
+
+    expect((await addExpense(jade, poolId, { payerId: jade.id, amount: 5000, currency: "EUR", split: { kind: "equal", members: [lea.id] } })).statusCode).toBe(403);
+    expect((await repay(jade, poolId, { fromId: jade.id, toId: lea.id, amount: 1200 })).statusCode).toBe(201);
+    expect(await former()).toEqual([]);
+  });
+
+  it("lists open balances first, then the latest settled pools, with their last movement", async () => {
+    const { users, crewId } = await crew("lea", "tom");
+    const [lea, tom] = users as [User, User];
+    const { id: open } = await newPool(lea, crewId, [tom.id]);
+    await addExpense(lea, open, { payerId: lea.id, amount: 1000, currency: "EUR", split: { kind: "equal", members: [tom.id] } });
+    const { id: recent } = await newPool(lea, crewId, [tom.id]);
+    const { id: old } = await newPool(lea, crewId, [tom.id]);
+    const day = 24 * 3_600_000;
+    await db.query("update pools set created_at = $2 where id = $1", [open, clock - 90 * day]);
+    await db.query("update expenses set created_at = $2 where pool_id = $1", [open, clock - 80 * day]);
+    await db.query("update pools set created_at = $2 where id = $1", [old, clock - 60 * day]);
+    const list = await pools(tom, crewId);
+    expect(list.map((p) => p.id)).toEqual([open, recent, old]);
+    expect(list.map((p) => p.lastAt)).toEqual([clock - 80 * day, clock, clock - 60 * day]);
+  });
+
+  it("counts one evening of a trip for the budget, not the days before", async () => {
+    const { users, crewId } = await crew("jade", "malik");
+    const [jade, malik] = users as [User, User];
+    const tripId = await party(jade, crewId, "trip", [malik]);
+    const { id: poolId } = await newPool(jade, crewId, [malik.id], { partyId: tripId });
+    const mine = (amount: number) => addExpense(jade, poolId, { payerId: jade.id, amount, currency: "EUR", split: { kind: "equal", members: [jade.id] } });
+    await mine(2500);
+    await db.query("update expenses set created_at = $1", [clock - 24 * 3_600_000]);
+    await mine(1800);
+    const spend = async () => ((await app.inject({ method: "GET", url: `/v1/parties/${tripId}/spend`, headers: jade.auth })).json() as { spent: { amount: number }[] }).spent;
+    expect((await spend()).map((s) => s.amount)).toEqual([1800]);
   });
 });

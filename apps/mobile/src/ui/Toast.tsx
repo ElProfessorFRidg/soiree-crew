@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
-import Animated, { FadeOut, SlideInDown } from "react-native-reanimated";
+import Animated, { FadeIn, FadeOut, SlideInDown } from "react-native-reanimated";
 import { create } from "zustand";
 import { duration, radius, scaled } from "@crew/design-tokens";
 import { easings } from "@/motion/easing";
@@ -45,7 +45,7 @@ export function useToastVisible(channel: ToastSpec["channel"]): boolean {
   return useToastStore((state) => state.queue.some((toast) => toast.channel === channel));
 }
 
-export function ToastHost({ bottomOffset, large, channel }: { bottomOffset: number; large?: boolean; channel?: "compatibility" }) {
+export function ToastHost({ bottomOffset, over, large, channel }: { bottomOffset: number; /** Near the top instead, where the bottom of the screen belongs to a game. */ over?: { top: number; left: number; right: number }; large?: boolean; channel?: "compatibility" }) {
   const theme = useTheme();
   const current = useToastStore((state) => state.queue.find((toast) => toast.channel === channel));
 
@@ -60,17 +60,20 @@ export function ToastHost({ bottomOffset, large, channel }: { bottomOffset: numb
   return (
     <Animated.View
       key={current.id}
-      entering={SlideInDown.duration(duration.toastIn).easing(easings.out)}
+      entering={over ? FadeIn.duration(duration.toggle) : SlideInDown.duration(duration.toastIn).easing(easings.out)}
       exiting={FadeOut.duration(scaled(160))}
       accessibilityLiveRegion="polite"
       style={[
         styles.toast,
-        { bottom: bottomOffset, backgroundColor: danger ? theme.danger : theme.text },
+        { backgroundColor: danger ? theme.danger : theme.text },
+        over ? [!large && styles.over, over] : { bottom: bottomOffset },
         large && styles.large,
+        // Under a header, the undo stays away from the button on the right that sent the message.
+        large && over && styles.mirrored,
       ]}
     >
       <View style={styles.message}>
-        <Text variant="h3" color={theme.onAccent} style={large ? { fontSize: 19, lineHeight: 24 } : { fontSize: 14 }}>
+        <Text variant="h3" color={danger ? theme.onAccent : theme.bg} style={large ? { fontSize: 19, lineHeight: 24 } : over ? { fontSize: 14, lineHeight: 17 } : { fontSize: 14 }}>
           {current.message}
         </Text>
       </View>
@@ -105,6 +108,13 @@ const styles = StyleSheet.create({
   },
   large: {
     paddingVertical: 18,
+  },
+  over: {
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+  },
+  mirrored: {
+    flexDirection: "row-reverse",
   },
   message: {
     flex: 1,

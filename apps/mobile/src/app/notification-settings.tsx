@@ -7,11 +7,13 @@ import { CHANNELS, NOTIFICATION_KINDS, isKind, type Channel, type NotificationKi
 import { REMOTE_PUSH } from "@/notify/remote";
 import { api } from "@/server/api";
 import { showFailure } from "@/server/errors";
+import { setPartyReminder } from "@/server/calendarData";
 import { useAppStore } from "@/state/store";
 import { useTheme } from "@/theme";
 import { Button } from "@/ui/Button";
 import { Panel, Row, Switch } from "@/ui/controls";
 import { Icon } from "@/ui/Icon";
+import { Loading, useLoading } from "@/ui/Loading";
 import { Screen } from "@/ui/Screen";
 import { Text } from "@/ui/Text";
 
@@ -28,9 +30,17 @@ export default function NotificationSettingsScreen() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const offline = showFailure(i18n);
 
-  const load = () => api<Settings>("/v1/notifications/settings").then(setSettings);
+  const { problem, follow } = useLoading();
+  const load = () =>
+    follow(
+      api<Settings>("/v1/notifications/settings").then((loaded) => {
+        setSettings(loaded);
+        const reminder = loaded.kinds.find((k) => k.kind === "partySoon");
+        if (reminder) setPartyReminder(reminder.on);
+      }),
+    );
   useEffect(() => {
-    void load().catch(offline);
+    void load();
   }, []);
 
   const toggle = (kind: NotificationKind, on: boolean) => {
@@ -38,8 +48,11 @@ export default function NotificationSettingsScreen() {
     const before = settings;
     // Optimistic: the switch moves at once and comes back if the server refuses.
     setSettings({ ...settings, kinds: settings.kinds.map((k) => (k.kind === kind ? { ...k, on } : k)) });
+    // The phone's own reminder obeys the same switch.
+    if (kind === "partySoon") setPartyReminder(on);
     api("/v1/notifications/settings", { method: "PUT", body: { types: { [kind]: on } } }).catch((error: unknown) => {
       setSettings(before);
+      if (kind === "partySoon") setPartyReminder(!on);
       offline(error);
     });
   };
@@ -49,7 +62,7 @@ export default function NotificationSettingsScreen() {
     setSettings({ ...settings, mutedParties: settings.mutedParties.filter((m) => m.partyId !== partyId) });
     api(`/v1/parties/${partyId}/mute`, { method: "DELETE" }).catch((error: unknown) => {
       offline(error);
-      void load().catch(() => undefined);
+      void load();
     });
   };
 
@@ -72,21 +85,26 @@ export default function NotificationSettingsScreen() {
                   <Icon name={CHANNEL_ICONS[channel]} size={18} color={theme.textMuted} />
                   <Text variant="label">{i18n.t(`notify.channels.${channel}`)}</Text>
                 </View>
+                {/* Said once for the group: these ring whatever is chosen, so there is nothing to switch. */}
+                {kinds.every((k) => k.safety) ? <Text variant="small">{i18n.t("notify.safetyLocked")}</Text> : null}
                 <Panel>
                   {kinds.map((k) => (
                     <View key={k.kind} style={styles.switchRow}>
-                      <View style={styles.flex}>
-                        <Text variant="h3">{i18n.t(`notify.kinds.${k.kind}`)}</Text>
-                        {k.safety ? <Text variant="small">{i18n.t("notify.safetyLocked")}</Text> : null}
-                      </View>
-                      <Switch value={k.on} disabled={k.safety} onValueChange={(on) => toggle(k.kind, on)} accessibilityLabel={i18n.t(`notify.kinds.${k.kind}`)} />
+                      <Text variant="h3" style={styles.flex}>
+                        {i18n.t(`notify.kinds.${k.kind}`)}
+                      </Text>
+                      {k.safety ? (
+                        <Icon name="check" color={theme.okText} />
+                      ) : (
+                        <Switch value={k.on} onValueChange={(on) => toggle(k.kind, on)} accessibilityLabel={i18n.t(`notify.kinds.${k.kind}`)} />
+                      )}
                     </View>
                   ))}
                 </Panel>
               </View>
             );
           })
-        : null}
+        : <Loading problem={problem} onRetry={load} />}
       {settings?.mutedParties.length ? (
         <View style={styles.group}>
           <Text variant="label">{i18n.t("notify.mutedParties")}</Text>

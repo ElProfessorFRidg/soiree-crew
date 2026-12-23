@@ -92,7 +92,7 @@ describe("prices and spend helpers (N-09, N-12)", () => {
 });
 
 describe("Where to? ranking (N-11, TER-08)", () => {
-  const base: WhereToCandidate = { venueId: "a", openNow: null, happyNow: false, pint: null, average: null, distanceM: null, wanted: false, hereNow: 0, visits: 0, explored: true };
+  const base: WhereToCandidate = { venueId: "a", openNow: null, happyNow: false, pint: null, average: null, distanceM: null, wanted: false, hereNow: 0, current: false, visits: 0, explored: true };
   it("filters, ranks with reasons, never suggests a closed place, and proposes a venue to conquer", () => {
     const candidates: WhereToCandidate[] = [
       { ...base, venueId: "closed", openNow: false, visits: 10 },
@@ -108,6 +108,23 @@ describe("Where to? ranking (N-11, TER-08)", () => {
     expect(rank(candidates, { maxPrice: 600 }).map((r) => r.venueId)).toEqual(["happy"]);
     expect(rank(candidates, { openNow: true }).map((r) => r.venueId)).not.toContain("closed");
     expect(rank(candidates, { happyNow: true }).map((r) => r.venueId)).toEqual(["happy"]);
+  });
+
+  it("never sends someone to the bar they are in, not even to conquer it", () => {
+    const candidates: WhereToCandidate[] = [
+      { ...base, venueId: "mine", openNow: true, happyNow: true, current: true, explored: false },
+      { ...base, venueId: "next", openNow: true },
+    ];
+    const ranked = rank(candidates, {});
+    expect(ranked.map((r) => r.venueId)).toEqual(["mine", "next"]);
+    expect(picks(ranked, candidates)).toEqual({ suggestion: "next", conquest: null });
+    expect(picks(ranked.slice(0, 1), candidates)).toEqual({ suggestion: null, conquest: null });
+  });
+
+  it("calls a bar a favourite from three nights there", () => {
+    const reasons = (visits: number) => rank([{ ...base, visits }], {})[0]!.reasons;
+    expect([1, 2].flatMap(reasons)).toEqual([]);
+    expect(reasons(3)).toEqual(["favourite"]);
   });
 });
 
@@ -184,21 +201,25 @@ describe("price history and venue stats (N-09, N-12)", () => {
     expect(res.prices[0]!.history.map((h) => h.amount)).toEqual([650, 600]);
   });
 
-  it("estimates the average spend per visit from drinks logged there", async () => {
-    const [jade] = [await account("jade")];
+  it("estimates the average spend per visit from three visits with drinks logged there", async () => {
+    const jade = await account("jade");
     const crewId = await crewOf(jade);
     const zinc = await addVenue(jade, crewId, { name: "Le Zinc" });
     await app.inject({ method: "PUT", url: `/v1/venues/${zinc.id}/prices`, headers: jade.auth, payload: { kind: "pint", amount: 700, currency: "EUR" } });
-    expect((await checkIn(jade, zinc.id)).statusCode).toBe(201);
-    for (const at of [clock + 5 * MIN, clock + 40 * MIN]) {
-      await db.query("insert into drinks (id, user_id, kind, preset_id, sealed, consumed_at, logged_at, updated_at) values ($1, $2, 'pint', 'm-pint', 'x', $3, $3, $3)", [randomUUID(), jade.id, at]);
+    const stats = async () => (await app.inject({ method: "GET", url: `/v1/venues/${zinc.id}/stats`, headers: jade.auth })).json() as { averageSpend: { amount: number; currency: string } | null; averageDrinks: number | null };
+    for (let visit = 1; visit <= 3; visit++) {
+      expect(await stats()).toMatchObject({ averageDrinks: null, averageSpend: null });
+      const checkInId = randomUUID();
+      const there = await app.inject({ method: "POST", url: "/v1/checkins", headers: jade.auth, payload: { id: checkInId, venueId: zinc.id, lat: ZINC.lat + visit / 100_000, lng: ZINC.lng, accuracy: 15, mocked: false, deviceNow: clock } });
+      expect(there.statusCode).toBe(201);
+      for (const at of [clock + 5 * MIN, clock + 40 * MIN]) {
+        await db.query("insert into drinks (id, user_id, kind, preset_id, sealed, consumed_at, logged_at, updated_at) values ($1, $2, 'pint', 'm-pint', 'x', $3, $3, $3)", [randomUUID(), jade.id, at]);
+      }
+      clock += 60 * MIN;
+      await app.inject({ method: "POST", url: `/v1/checkins/${checkInId}/end`, headers: jade.auth });
+      clock += 23 * 60 * MIN;
     }
-    clock += 60 * MIN;
-    await app.inject({ method: "POST", url: "/v1/checkins/x/end", headers: jade.auth });
-    await db.query("update check_ins set ended_at = $1", [clock]);
-    const stats = (await app.inject({ method: "GET", url: `/v1/venues/${zinc.id}/stats`, headers: jade.auth })).json() as { averageSpend: { amount: number; currency: string } | null; averageDrinks: number };
-    expect(stats.averageDrinks).toBe(2);
-    expect(stats.averageSpend).toEqual({ amount: 1400, currency: "EUR" });
+    expect(await stats()).toMatchObject({ averageDrinks: 2, averageSpend: { amount: 1400, currency: "EUR" } });
   });
 });
 
@@ -215,16 +236,25 @@ describe("Where to? for a crew (N-11, TER-08, COM-10)", () => {
     expect((await checkIn(jade, zinc.id)).statusCode).toBe(201);
     await app.inject({ method: "PUT", url: `/v1/crews/${crewId}/want-to-go`, headers: jade.auth, payload: { venueId: far.id, want: true } });
 
-    const res = (await app.inject({ method: "GET", url: `/v1/crews/${crewId}/where-to?lat=${ZINC.lat}&lng=${ZINC.lng}&currency=EUR`, headers: jade.auth })).json() as {
-      suggestion: string;
-      conquest: string | null;
-      options: { venueId: string; crewVenue: boolean; wanted: boolean; reasons: string[]; explored: boolean }[];
-    };
+    type WhereTo = { suggestion: string | null; conquest: string | null; options: { venueId: string; crewVenue: boolean; wanted: boolean; reasons: string[]; explored: boolean; hereNow: number; current: boolean }[] };
+    const ask = async (user: User) => (await app.inject({ method: "GET", url: `/v1/crews/${crewId}/where-to?lat=${ZINC.lat}&lng=${ZINC.lng}&currency=EUR`, headers: user.auth })).json() as WhereTo;
+    // Jade is at the Zinc: it stays in the list, and the next place is another one.
+    const res = await ask(jade);
     expect(res.options.map((o) => o.venueId).sort()).toEqual([zinc.id, quai.id, far.id].sort());
-    expect(res.suggestion).toBe(zinc.id);
-    expect(res.options[0]!.reasons).toContain("happyNow");
-    expect(res.options.find((o) => o.venueId === far.id)).toMatchObject({ crewVenue: false, wanted: true });
+    expect(res.options.find((o) => o.venueId === zinc.id)).toMatchObject({ current: true, hereNow: 0 });
+    expect(res.options.find((o) => o.venueId === zinc.id)!.reasons).not.toContain("friendsHere");
+    expect(res.options.find((o) => o.venueId === far.id)).toMatchObject({ crewVenue: false, wanted: true, current: false });
+    expect(res.suggestion).toBe(far.id);
     expect(res.conquest).toBe(quai.id);
+    // Someone of the crew who is elsewhere is sent to join her.
+    const malik = await account("malik");
+    const { code } = (await app.inject({ method: "POST", url: `/v1/crews/${crewId}/invites`, headers: jade.auth })).json() as { code: string };
+    await app.inject({ method: "POST", url: `/v1/invites/${code}/accept`, headers: malik.auth });
+    const his = await ask(malik);
+    expect(his.suggestion).toBe(zinc.id);
+    expect(his.options[0]).toMatchObject({ venueId: zinc.id, hereNow: 1, current: false });
+    expect(his.options[0]!.reasons).toEqual(expect.arrayContaining(["happyNow", "friendsHere"]));
+    expect(his.options[0]!.reasons).not.toContain("favourite");
 
     const open = (await app.inject({ method: "GET", url: `/v1/crews/${crewId}/where-to?open=1`, headers: jade.auth })).json() as { options: { venueId: string }[] };
     expect(open.options.map((o) => o.venueId)).toEqual([zinc.id]);

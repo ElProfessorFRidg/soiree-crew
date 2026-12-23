@@ -5,8 +5,9 @@ import { radius } from "@crew/design-tokens";
 import { formatMoney } from "@crew/money";
 import { Field } from "@/crew/Field";
 import { useT } from "@/i18n";
-import { formatClock } from "@/i18n/format";
+import { formatClock, formatDate, seasonName } from "@/i18n/format";
 import { haptic } from "@/motion/haptics";
+import { nightRoute } from "@/party/rules";
 import { useCrewData } from "@/server/crewData";
 import { useSession } from "@/server/session";
 import {
@@ -15,6 +16,7 @@ import {
   fetchVenuePhotos,
   overturnCheckIn,
   refreshVenues,
+  useVenueData,
   saveVenueHours,
   setCrewParticipation,
   updateVenue,
@@ -50,15 +52,15 @@ function VenueNumbers({ venueId }: { venueId: string }) {
     void fetchVenueStats(venueId).then(setStats).catch(() => undefined);
   }, [venueId]);
   if (!stats || stats.visits === 0) return null;
-  const date = (night: string) => new Intl.DateTimeFormat(i18n.locale, { day: "numeric", month: "long" }).format(new Date(`${night}T12:00:00`));
+  const date = (night: string) => formatDate(new Date(`${night}T12:00:00`), i18n, { day: "numeric", month: "long" });
   return (
     <Panel>
       <Text variant="label">{i18n.t("crewStats.venueTitle")}</Text>
       <Text>
         {[i18n.plural("crewStats.venueVisits", stats.visits), i18n.plural("crewStats.venueNights", stats.nights), i18n.plural("crewStats.venuePeople", stats.people)].join(", ")}
       </Text>
-      {stats.averageDrinks !== null ? <Text variant="small">{i18n.t("crewStats.venueAverage", { value: i18n.number(stats.averageDrinks, 1) })}</Text> : null}
-      {stats.averageSpend ? (
+      {stats.averageDrinks ? <Text variant="small">{i18n.t("crewStats.venueAverage", { value: i18n.number(stats.averageDrinks, 1) })}</Text> : null}
+      {stats.averageSpend?.amount ? (
         <Text variant="small">{i18n.t("crewStats.venueSpend", { amount: formatMoney(stats.averageSpend.amount, stats.averageSpend.currency, i18n.locale) })}</Text>
       ) : null}
       {stats.bestNights.length ? <Text variant="label">{i18n.t("crewStats.bestNights")}</Text> : null}
@@ -121,7 +123,7 @@ function VenuePhotos({ venueId }: { venueId: string }) {
           <ScalePressable
             key={p.id}
             accessibilityRole="imagebutton"
-            accessibilityLabel={i18n.t("venue.photoA11y", { date: new Intl.DateTimeFormat(i18n.locale, { day: "numeric", month: "long" }).format(new Date(p.at)) })}
+            accessibilityLabel={i18n.t("venue.photoA11y", { date: formatDate(p.at, i18n, { day: "numeric", month: "long" }) })}
             onPress={() => router.push({ pathname: "/album", params: { partyId: p.partyId } })}
           >
             <Image source={{ uri: p.url }} style={styles.photo} />
@@ -140,6 +142,7 @@ export default function VenueScreen() {
   const crews = useCrewData((state) => state.crews);
   const hourCycle = useAppStore((state) => state.preferences.hourCycle);
   const [page, setPage] = useState<VenuePage | null>(null);
+  const imHere = useVenueData((state) => state.openCheckIn?.venueId === id);
   const territoryOut = crews.find((c) => c.id === page?.venue.crewId)?.me.territoryOptOut ?? false;
 
   const load = useCallback(() => {
@@ -157,8 +160,8 @@ export default function VenueScreen() {
 
   return (
     <Screen back title={page.venue.name} withToasts>
-      <Text variant="small">{i18n.t("venue.season", { season: page.season })}</Text>
-      {page.venue.isHq || page.facts ? (
+      <Text variant="small">{i18n.t("venue.season", { season: seasonName(page.season, i18n) })}</Text>
+      {page.venue.isHq || (page.facts && (page.facts.openNow !== null || page.facts.happyNow)) ? (
         <View style={styles.tags}>
           {page.venue.isHq ? <Tag tone="amber" icon="home" label={i18n.t("venue.hq")} /> : null}
           {page.facts ? <OpenTags openNow={page.facts.openNow} happyNow={page.facts.happyNow} /> : null}
@@ -188,7 +191,7 @@ export default function VenueScreen() {
             subtitle={i18n.plural("venue.nights", row.nights)}
             leading={
               <View style={styles.rank}>
-                {row.userId === page.bossId ? <Icon name="crown" size={18} color={theme.amber} /> : <Text variant="h3">{index + 1}</Text>}
+                {row.userId === page.bossId ? <Icon name="crown" size={18} color={theme.amberText} /> : <Text variant="h3">{index + 1}</Text>}
                 <Avatar personId={row.userId} name={row.name} size={34} />
               </View>
             }
@@ -198,16 +201,16 @@ export default function VenueScreen() {
         ))}
       </View>
 
-      {page.venue.kind !== "home" ? (
-        <Button label={i18n.t("place.open")} icon="eye" variant="outline" height={48} onPress={() => router.push({ pathname: "/place", params: { venueId: page.venue.id } })} />
-      ) : null}
       <Button
-        label={i18n.t("bars.checkIn")}
-        icon="pin"
+        label={i18n.t(imHere ? "bars.imHere" : "bars.checkIn")}
+        icon={imHere ? "check" : "pin"}
         height={56}
         onPress={() => router.push({ pathname: "/checkin", params: { venueId: page.venue.id, crewId: page.venue.crewId } })}
       />
       <DirectionsButton lat={page.venue.lat} lng={page.venue.lng} label={page.venue.address || page.venue.name} />
+      {page.venue.kind !== "home" ? (
+        <Button label={i18n.t("place.open")} icon="eye" variant="outline" height={48} onPress={() => router.push({ pathname: "/place", params: { venueId: page.venue.id } })} />
+      ) : null}
       {page.facts ? (
         <HoursPanel
           facts={page.facts}
@@ -226,14 +229,14 @@ export default function VenueScreen() {
         </View>
       ) : null}
 
-      {page.rivalry ? (
+      {page.rivalry && page.rivalry.leaderPoints > 0 ? (
         <Panel tint={page.rivalry.myRank === 1 ? "amber" : undefined}>
           <Text variant="label">{i18n.t("venue.rivalryTitle")}</Text>
           <Text variant="h3">{i18n.t("venue.rivalryRank", { rank: page.rivalry.myRank, crews: page.rivalry.crews })}</Text>
           <Text variant="small">
             {page.rivalry.myRank === 1
-              ? i18n.t("venue.rivalryLead", { points: page.rivalry.myPoints })
-              : i18n.t("venue.rivalryBehind", { gap: page.rivalry.leaderPoints - page.rivalry.myPoints })}
+              ? i18n.plural("venue.rivalryLead", page.rivalry.myPoints)
+              : i18n.plural("venue.rivalryBehind", page.rivalry.leaderPoints - page.rivalry.myPoints)}
           </Text>
         </Panel>
       ) : null}
@@ -269,7 +272,7 @@ export default function VenueScreen() {
         <View>
           <Text variant="label">{i18n.t("venue.pastMayors")}</Text>
           {page.pastMayors.map((mayor, index) => (
-            <Row key={mayor.season} title={mayor.name} subtitle={mayor.season} leading={<Icon name="crown" color={theme.textMuted} />} last={index === page.pastMayors.length - 1} />
+            <Row key={mayor.season} title={mayor.name} subtitle={seasonName(mayor.season, i18n)} leading={<Icon name="crown" color={theme.textMuted} />} last={index === page.pastMayors.length - 1} />
           ))}
         </View>
       ) : null}
@@ -281,8 +284,9 @@ export default function VenueScreen() {
             <Row
               key={night.partyId}
               title={night.name}
-              subtitle={`${new Intl.DateTimeFormat(i18n.locale, { day: "numeric", month: "long" }).format(new Date(night.startsAt))}, ${formatClock(night.startsAt, i18n.language, hourCycle)}`}
-              trailing={<Text variant="small">{i18n.plural("crew.members", night.members)}</Text>}
+              subtitle={`${formatDate(night.startsAt, i18n, { day: "numeric", month: "long" })}, ${formatClock(night.startsAt, i18n.language, hourCycle)}`}
+              trailing={<Text variant="small">{i18n.plural("money.members", night.members)}</Text>}
+              onPress={() => router.push(nightRoute(night.partyId, useCrewData.getState().parties))}
               last={index === page.latestNights.length - 1}
             />
           ))}

@@ -1,9 +1,9 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { randomUUID } from "expo-crypto";
-import { Platform } from "react-native";
+import { AppState as RNAppState, Platform } from "react-native";
 import { getCalendars, getLocales } from "expo-localization";
 import { create } from "zustand";
-import { createJSONStorage, persist } from "zustand/middleware";
+import { persist } from "zustand/middleware";
 import { keptCopyFor } from "@/system/keptCopy";
 import type { FoodLevel, UiLevel, UiLevelState } from "@crew/bac";
 import { defaultPreferences, type UserPreferences } from "@crew/units";
@@ -11,8 +11,12 @@ import type { VaultItem } from "@/vault/vault";
 import type { CustomDrink, DrinkPreset } from "@/drinks/presets";
 import type { DrinkEntry, Mutation, PendingMutation, StoredProfile, SyncState, WaterEntry } from "@/sync/types";
 import type { FirstRun, OnboardingDraft } from "@/onboarding/flow";
+import type { Audience, VisibilityKey } from "@/onboarding/visibility";
+import type { WaterReminder } from "@/reminders/timing";
 import { withDeadline } from "@/system/launchGuard";
 import type { ThemeChoice } from "@/theme/choice";
+import { guardedStorage } from "./guardedStorage";
+import { reduceMutation, withEarlyWrites } from "./mutations";
 
 function deviceDefaults(): UserPreferences {
   const locales = getLocales();
@@ -26,6 +30,8 @@ function deviceDefaults(): UserPreferences {
 
 export interface AppState {
   hydrated: boolean;
+  /** The saved state could not be read: the app runs without it, and nothing is saved over it. */
+  loadFailed: boolean;
   ageConfirmedAt: number | null;
   profile: StoredProfile | null;
   preferences: UserPreferences;
@@ -37,6 +43,8 @@ export interface AppState {
   outbox: PendingMutation[];
   /** Server time of the last delta sync. */
   syncCursor: number | null;
+  /** SEC-08: when the account's health consent was last withdrawn, on the server's clock. */
+  healthWithdrawnAt: number | null;
   /** Set once the history logged before the account was sent to the server. */
   uploadedToServerAt: number | null;
   /** Account the local history belongs to; null while it only lives on this phone. */
@@ -90,13 +98,19 @@ export interface AppState {
   /** HUB-02: the iOS Live Activity of tonight, so a relaunch updates it instead of starting another. */
   liveActivityId: string | null;
   /** SLOP-11: the last variant shown of each recurring line, and for which occasion. */
-  copyVariants: Record<string, { index: number; occasion: string }>;
+  copyVariants: Record<string, { index: number; occasion: string; /** The last ones shown, oldest first. */ recent?: number[] }>;
   /** QOL-32: when the logging nudge was last answered. */
   nudgeDismissedAt: number | null;
   /** QOL-30: party reminders muted until this morning time. */
   remindersMutedUntil: number | null;
   /** Nudges to launch a party already started, and the weekend comeback nudge. */
   nudgesOn: boolean;
+  /** The curve was zoomed once: its hint has done its job. */
+  zoomKnown: boolean;
+  /** The dare of the night already done: `partyId:night`. */
+  dareDone: string | null;
+  /** The reminder an hour before a party I go to; follows the "partySoon" switch of the notification settings. */
+  partyReminderOn: boolean;
   /** "Rappel quand t'es de sortie": background location, off until switched on (location/outing.ts). */
   outingNudgeOn: boolean;
   /** "Me détecter avec mon crew": a coarse position to the server at night, off until switched on. */
@@ -115,6 +129,9 @@ export interface AppState {
   launchedParties: string[];
   /** Time of the peak warning already scheduled tonight: one per night. */
   peakWarnedAt: number | null;
+  /** The same for the warning before the personal limit, kept until the night is over. */
+  limitWarnedAt: number | null;
+  waterReminder: WaterReminder;
   /** The extra night notifications switched on in Settings (food, pace, ride home, morning after). */
   nightNudges: { food: boolean; pace: boolean; ride: boolean; morning: boolean };
   /** When each extra night notification was scheduled tonight: one of each per night. */
@@ -127,6 +144,8 @@ export interface AppState {
   travelZoneDismissed: string | null;
   /** QOL-21: birthdays already scheduled on this phone, as "userId:date". */
   birthdayNotified: string[];
+  /** The crew last picked in a switcher: screens open on it (server/defaultCrew.ts). */
+  lastCrewId: string | null;
   /** QOL-02: "userId:time zone" last sent to the server, so it is sent again only on a change. */
   clockSent: string | null;
   /** O-85: what was eaten each evening, by night key; new drinks of that night start from it. */
@@ -150,8 +169,14 @@ export interface AppState {
   onboarding: OnboardingDraft | null;
   /** When the arrival flow was finished, with or without the health consent. */
   onboardedAt: number | null;
-  /** O-04: my profile photo, a small JPEG as a data address. Kept on this phone only. */
+  /** O-04: my profile photo, a small JPEG as a data address; the server has it too once there is an account. */
   profilePhoto: string | null;
+  /** PROF-02: my crews and friends see it. Photos from before this choice existed stay mine until I say yes. */
+  photoShown: boolean;
+  /** The one-time "show it?" card of the crew page was answered. */
+  photoAsked: boolean;
+  /** PROF-01: visibility choices made without network, sent at the next catch-up. */
+  pendingAudiences: Partial<Record<VisibilityKey, Audience>>;
   /** Cards of the first days on the Party screen, and what they wait for. */
   firstRun: FirstRun;
 }
@@ -164,10 +189,17 @@ export function isOnboarded(state: Pick<AppState, "ageConfirmedAt" | "profile" |
   return state.onboarding === null && state.profile !== null;
 }
 
+const storage = guardedStorage<Omit<AppState, "hydrated" | "loadFailed">>(AsyncStorage);
+
+/** Waits before reading a disk that refused again. All of them fit before the launch goes on without it. */
+const READ_AGAIN_MS = [300, 1_000, 3_000];
+let failedReads = 0;
+
 export const useAppStore = create<AppState>()(
   persist(
     (): AppState => ({
       hydrated: false,
+      loadFailed: false,
       ageConfirmedAt: null,
       profile: null,
       preferences: deviceDefaults(),
@@ -178,6 +210,7 @@ export const useAppStore = create<AppState>()(
       levelState: null,
       outbox: [],
       syncCursor: null,
+      healthWithdrawnAt: null,
       uploadedToServerAt: null,
       accountUserId: null,
       morningShown: [],
@@ -210,6 +243,9 @@ export const useAppStore = create<AppState>()(
       nudgeDismissedAt: null,
       remindersMutedUntil: null,
       nudgesOn: true,
+      partyReminderOn: true,
+      zoomKnown: false,
+      dareDone: null,
       outingNudgeOn: false,
       crewDetectOn: false,
       driveAlertOn: null,
@@ -219,12 +255,15 @@ export const useAppStore = create<AppState>()(
       outingHabit: null,
       launchedParties: [],
       peakWarnedAt: null,
+      limitWarnedAt: null,
+      waterReminder: { pendingAt: null, shownAt: null },
       nightNudges: { food: true, pace: true, ride: true, morning: true },
       nightNudgesAt: {},
       weekStartOverride: null,
       lastTimeZone: null,
       travelZoneDismissed: null,
       birthdayNotified: [],
+      lastCrewId: null,
       clockSent: null,
       foodByNight: {},
       emergencyContact: null,
@@ -235,28 +274,66 @@ export const useAppStore = create<AppState>()(
       onboarding: null,
       onboardedAt: null,
       profilePhoto: null,
+      photoShown: false,
+      photoAsked: false,
+      pendingAudiences: {},
       firstRun: { active: false, dismissed: [], invitedAt: null, playedAt: null },
     }),
     {
       name: "crew-app-v1",
-      storage: createJSONStorage(() => AsyncStorage),
-      partialize: ({ hydrated: _hydrated, ...rest }) => rest,
+      storage,
+      partialize: ({ hydrated: _hydrated, loadFailed: _loadFailed, ...rest }) => rest,
       // Settings added in a later version get their default instead of undefined.
       merge: (persisted, current) => {
-        const stored = (persisted ?? {}) as Partial<AppState>;
-        return { ...current, ...stored, preferences: { ...current.preferences, ...stored.preferences } };
+        if (!persisted) return current;
+        const stored = persisted as Partial<AppState>;
+        return withEarlyWrites({ ...current, ...stored, outbox: stored.outbox ?? [], preferences: { ...current.preferences, ...stored.preferences } }, current.outbox);
       },
-      onRehydrateStorage: () => (state) => {
-        // A reinstall finds an empty store: the copy kept in the Keychain fills it before anything
-        // is shown, so the person lands where they were (system/keptCopy.ts).
-        void withDeadline("keychain", keptCopyFor(state), null)
-          .then((kept) => useAppStore.setState({ ...(kept ?? {}), hydrated: true }))
-          .catch(() => useAppStore.setState({ hydrated: true }))
-          .finally(followPhoneHourCycle);
-      },
+      onRehydrateStorage: () => (state) => onStoreRead(state),
     },
   ),
 );
+
+function readAgain(): void {
+  void useAppStore.persist.rehydrate();
+}
+
+/** `saved` is undefined when the disk could not be read. */
+function onStoreRead(saved: AppState | undefined): void {
+  if (saved) storage.open();
+  else {
+    const wait = READ_AGAIN_MS[failedReads];
+    failedReads += 1;
+    if (wait !== undefined) {
+      setTimeout(readAgain, wait);
+      return;
+    }
+    if (failedReads === READ_AGAIN_MS.length + 1) {
+      const subscription = RNAppState.addEventListener("change", (status) => {
+        if (useAppStore.persist.hasHydrated()) subscription.remove();
+        else if (status === "active") readAgain();
+      });
+    }
+  }
+  // A reinstall finds an empty store, and a disk that cannot be read leaves one: the copy kept in the
+  // Keychain fills it before anything is shown, so the person lands where they were (system/keptCopy.ts).
+  void withDeadline("keychain", keptCopyFor(saved ?? useAppStore.getState(), saved !== undefined), null)
+    .then((kept) => useAppStore.setState({ ...(kept ?? {}), hydrated: true, loadFailed: saved === undefined }))
+    .catch(() => useAppStore.setState({ hydrated: true, loadFailed: saved === undefined }))
+    .finally(followPhoneHourCycle);
+}
+
+/** A headless launch starts with an empty store: resolves once what was saved is in it. */
+export async function whenHydrated(): Promise<void> {
+  if (useAppStore.getState().hydrated) return;
+  await new Promise<void>((resolve) => {
+    const stop = useAppStore.subscribe((state) => {
+      if (!state.hydrated) return;
+      stop();
+      resolve();
+    });
+  });
+}
 
 /**
  * A v4 UUID. A browser on plain http (a LAN preview) has no crypto.randomUUID, only getRandomValues,
@@ -284,30 +361,7 @@ export function followPhoneHourCycle(): void {
 // Optimistic reducers: each mutation is applied at once and can be reverted if the server refuses it.
 
 export function applyMutation(mutation: Mutation): void {
-  useAppStore.setState((state) => {
-    switch (mutation.kind) {
-      case "drink.add":
-        return { drinks: [...state.drinks.filter((d) => d.id !== mutation.drink.id), mutation.drink] };
-      case "drink.edit":
-        return { drinks: state.drinks.map((d) => (d.id === mutation.drink.id ? mutation.drink : d)) };
-      case "drink.remove":
-        return { drinks: state.drinks.filter((d) => d.id !== mutation.drink.id) };
-      case "water.add":
-        return { water: [...state.water.filter((w) => w.id !== mutation.water.id), mutation.water] };
-      case "water.remove":
-        return { water: state.water.filter((w) => w.id !== mutation.water.id) };
-      case "profile.set":
-        return { profile: mutation.profile };
-      case "preferences.set":
-        return { preferences: { ...state.preferences, ...mutation.patch } };
-      case "uiLevel.set":
-        return { manualLevel: mutation.manual };
-      case "customDrink.set":
-        return { customDrinks: [...state.customDrinks.filter((d) => d.id !== mutation.drink.id), mutation.drink] };
-      case "customDrink.remove":
-        return { customDrinks: state.customDrinks.filter((d) => d.id !== mutation.drink.id) };
-    }
-  });
+  useAppStore.setState((state) => reduceMutation(state, mutation));
 }
 
 export function revertMutation(mutation: Mutation): void {
@@ -369,41 +423,35 @@ export function buildWater(at: number): WaterEntry {
   return { id: newId(), at, sync: "pending" };
 }
 
-/** O-13: one account's history never shows under another account on the same phone. */
-export function clearAccountHistory(): void {
-  useAppStore.setState({
-    // Body, safety and night state are the previous person's too.
-    profile: null,
-    vault: [],
-    levelState: null,
-    manualLevel: null,
-    foodByNight: {},
-    emergencyContact: null,
-    drivePassengerUntil: null,
-    driveAlertedAt: null,
-    driveWarningAt: null,
-    drinkVenues: {},
-    hiddenRowDrinks: [],
-    // Their files go at the next launch (pruneDrinkPhotos).
-    customDrinkPhotos: {},
-    learnedSpellings: {},
-    morningShown: [],
-    recapNotified: [],
-    nudgeDismissedAt: null,
-    remindersMutedUntil: null,
-    launchedParties: [],
-    peakWarnedAt: null,
-    // AC-12: the server ties an install's chain to one account; another account starts a new one.
-    installId: null,
-    eventSeq: 0,
-    chainHead: "",
-    nonceBook: [],
-    drinks: [],
-    water: [],
-    customDrinks: [],
-    outbox: [],
-    syncCursor: null,
-    uploadedToServerAt: null,
-    accountUserId: null,
-  });
+/** What belongs to the phone, not to the person: it stays when the account changes. */
+export const OF_THE_PHONE = [
+  "hydrated",
+  "loadFailed",
+  "checkUpdates",
+  "updateAnnounced",
+  "updateCheckedAt",
+  "latestRelease",
+  "seenOtaUpdateId",
+  "soundsOn",
+  "hapticsOn",
+  "hapticsSoft",
+  "textScale",
+  "ecoOn",
+  "dataSaver",
+  "themeChoice",
+  "copyVariants",
+  "weekStartOverride",
+  "lastTimeZone",
+  "travelZoneDismissed",
+] as const satisfies readonly (keyof AppState)[];
+
+/**
+ * O-13: nothing of one account shows, rings or is sent under another one on the same phone. A new field is
+ * the person's until it is listed above. `leaving`: nobody takes over, so the phone goes back to the welcome.
+ */
+export function clearAccountHistory(leaving: boolean): void {
+  const state = useAppStore.getState();
+  const kept = Object.fromEntries(OF_THE_PHONE.map((key) => [key, state[key]])) as Partial<AppState>;
+  const place = leaving ? {} : { onboardedAt: state.onboardedAt, onboarding: state.onboarding, ageConfirmedAt: state.ageConfirmedAt };
+  useAppStore.setState({ ...useAppStore.getInitialState(), preferences: deviceDefaults(), ...kept, ...place });
 }

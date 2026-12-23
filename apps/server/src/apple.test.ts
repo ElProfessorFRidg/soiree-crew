@@ -6,6 +6,7 @@ import type { FastifyInstance } from "fastify";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { nonceHash, type AppleJwk } from "./appleAuth";
 import { buildApp } from "./app";
+import type { Context } from "./context";
 import { Sealer } from "./crypto";
 import { connectPglite, migrate, type Db } from "./db";
 import { LiveHub } from "./live";
@@ -26,11 +27,12 @@ function token(claims: Record<string, unknown> = {}, key = pair.privateKey, kid 
 }
 
 let db: Db;
+let ctx: Context;
 let app: FastifyInstance;
 beforeEach(async () => {
   db = await connectPglite();
   await migrate(db);
-  app = await buildApp({
+  ctx = {
     db,
     sealer: new Sealer(randomBytes(32).toString("base64")),
     live: new LiveHub(),
@@ -39,7 +41,8 @@ beforeEach(async () => {
     hashSecret: "s",
     uploadDir: mkdtempSync(join(tmpdir(), "crew-apple-")),
     apple: { clientIds: ["app.soireecrew.mobile"], keys: async () => [jwk] },
-  });
+  };
+  app = await buildApp(ctx);
 });
 afterEach(async () => {
   await app.close();
@@ -72,6 +75,26 @@ describe("Continue with Apple (O-01)", () => {
       expect((await create(bad)).statusCode).toBe(401);
     }
     expect((await db.query("select 1 from users")).length).toBe(0);
+  });
+
+  it("says who can come back with Apple, and whether this server offers it", async () => {
+    const auth = { authorization: `Bearer ${((await create(token())).json() as { token: string }).token}` };
+    const plain = (await app.inject({ method: "POST", url: "/v1/accounts", payload: { username: "malik", displayName: "Malik", birthDate: "1990-01-01" } })).json() as { token: string };
+    const credentials = async (headers: { authorization: string }) => (await app.inject({ method: "GET", url: "/v1/me/credentials", headers })).json();
+    const offered = async () => ((await app.inject({ method: "GET", url: "/v1/info" })).json() as { appleSignIn?: boolean }).appleSignIn;
+    expect(await credentials(auth)).toEqual({ hasPassword: false, email: null, apple: true });
+    expect(await credentials({ authorization: `Bearer ${plain.token}` })).toEqual({ hasPassword: false, email: null, apple: false });
+    const saved = await app.inject({ method: "PUT", url: "/v1/me/credentials", headers: auth, payload: { email: null, password: "long enough pass" } });
+    expect(saved.json()).toEqual({ hasPassword: true, email: null, apple: true });
+    expect(await offered()).toBe(true);
+
+    // Without Apple on the server the identity opens nothing: signing out would lock the account.
+    for (const apple of [null, { clientIds: [], keys: async () => [jwk] }]) {
+      await app.close();
+      app = await buildApp({ ...ctx, apple });
+      expect(await credentials(auth)).toMatchObject({ apple: false });
+      expect(await offered()).toBe(false);
+    }
   });
 
   it("refuses under 18 before anything is stored", async () => {

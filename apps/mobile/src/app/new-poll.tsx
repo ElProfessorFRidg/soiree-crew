@@ -1,11 +1,14 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Field } from "@/crew/Field";
+import { PlaceField } from "@/crew/PlaceField";
 import { useT } from "@/i18n";
 import { formatClock } from "@/i18n/format";
 import { haptic } from "@/motion/haptics";
 import { createPoll, fetchUsualNights, type UsualNights } from "@/server/pollData";
+import { useDraft } from "@/state/drafts";
+import { useFormId } from "@/state/formId";
 import { newId, useAppStore } from "@/state/store";
 import { Button } from "@/ui/Button";
 import { Chip, Segmented } from "@/ui/controls";
@@ -25,12 +28,14 @@ export default function NewPollScreen() {
   const i18n = useT();
   const hourCycle = useAppStore((state) => state.preferences.hourCycle);
   const [usual, setUsual] = useState<UsualNights | null>(null);
-  const [title, setTitle] = useState("");
-  const [place, setPlace] = useState("");
+  const [title, setTitle, clearTitle] = useDraft(`new-poll:${crewId}:title`);
+  const [place, setPlace, clearPlace] = useDraft(`new-poll:${crewId}:place`);
   const [plan, setPlan] = useState("");
   const [start, setStart] = useState<(typeof STARTS)[number]>(21);
   const [nights, setNights] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [pollId] = useFormId();
+  const slotIds = useRef<Record<string, string>>({});
 
   useEffect(() => {
     void fetchUsualNights(crewId)
@@ -52,11 +57,13 @@ export default function NewPollScreen() {
     setBusy(true);
     const slots = nights.map((night) => {
       const startsAt = new Date(`${night}T${String(start).padStart(2, "0")}:00:00`).getTime();
-      return { id: newId(), startsAt, endsAt: startsAt + LENGTH_HOURS * 3_600_000 };
+      return { id: (slotIds.current[night] ??= newId()), startsAt, endsAt: startsAt + LENGTH_HOURS * 3_600_000 };
     });
-    void createPoll(crewId, { id: newId(), title: title.trim(), place: place.trim(), plan: plan.trim(), slots })
+    void createPoll(crewId, { id: pollId, title: title.trim(), place: place.trim(), plan: plan.trim(), slots })
       .then(() => {
         haptic.confirmed();
+        clearTitle();
+        clearPlace();
         router.back();
       })
       .catch(showFailure(i18n))
@@ -71,11 +78,11 @@ export default function NewPollScreen() {
       footer={<Button label={i18n.t("polls.send")} height={56} disabled={!ready} loading={busy} onPress={submit} />}
     >
       <Field label={i18n.t("polls.titleLabel")} placeholder={i18n.t("polls.titlePlaceholder")} value={title} onChangeText={setTitle} maxLength={60} />
-      <Field label={i18n.t("polls.place")} value={place} onChangeText={setPlace} maxLength={80} />
+      <PlaceField crewId={crewId} value={place} onChange={setPlace} />
       <Field label={i18n.t("polls.plan")} value={plan} onChangeText={setPlan} maxLength={200} />
 
       <Text variant="label">{i18n.t("polls.nights")}</Text>
-      <Text variant="small">{i18n.t("polls.nightsHint")}</Text>
+      {usual?.nights.some((n) => n.usually.length) ? <Text variant="small">{i18n.t("polls.nightsHint")}</Text> : null}
       <View style={styles.chips}>
         {(usual?.nights ?? []).map((n) => (
           <Chip key={n.night} label={label(n.night, n.usually.length)} selected={nights.includes(n.night)} onPress={() => toggle(n.night)} />

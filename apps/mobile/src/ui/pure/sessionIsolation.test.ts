@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ServerSession } from "../../server/session";
 
 vi.mock("react-native", () => ({ Platform: { OS: "web" } }));
+vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: vi.fn(async () => null), setItem: vi.fn(async () => undefined), removeItem: vi.fn(async () => undefined) } }));
 vi.mock("expo-secure-store", () => ({
   AFTER_FIRST_UNLOCK: "afterFirstUnlock",
   getItemAsync: vi.fn(async () => null),

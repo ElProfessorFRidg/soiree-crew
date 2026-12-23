@@ -1,7 +1,8 @@
 import * as SecureStore from "expo-secure-store";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import { create } from "zustand";
 import { withDeadline } from "@/system/launchGuard";
+import { useLastAccount } from "./lastAccount";
 
 // The session token lives in the iOS Keychain / Android Keystore (SEC-05), never in AsyncStorage.
 const TOKEN_KEY = "crew.session.token";
@@ -18,11 +19,16 @@ export interface ServerSession {
 }
 
 interface SessionState {
+  /** The launch no longer waits for the Keychain. */
   ready: boolean;
+  /** The Keychain has answered, or someone signed in or out: until then, no session does not mean signed out. */
+  known: boolean;
   session: ServerSession | null;
+  /** Another phone signed this one out: what the account left here goes (server/connection.ts). */
+  revoked: boolean;
 }
 
-export const useSession = create<SessionState>(() => ({ ready: false, session: null }));
+export const useSession = create<SessionState>(() => ({ ready: false, known: false, session: null, revoked: false }));
 
 /** An in-flight authenticated request must never publish data after an account or server switch. */
 export function sessionStillCurrent(atStart: ServerSession | null): boolean {
@@ -52,14 +58,23 @@ async function write(key: string, value: string | null): Promise<void> {
   else await SecureStore.setItemAsync(key, value, { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK });
 }
 
+async function readSession(): Promise<void> {
+  const [token, raw] = await Promise.all([read(TOKEN_KEY), read(URL_KEY)]);
+  const meta = raw ? (JSON.parse(raw) as Omit<ServerSession, "token">) : null;
+  // A late answer never replaces an account signed in meanwhile.
+  if (useSession.getState().known) return;
+  useSession.setState({ ready: true, known: true, session: token && meta ? { ...meta, token } : null });
+}
+
 export async function loadSession(): Promise<void> {
-  try {
-    const [token, raw] = await withDeadline("keychain", Promise.all([read(TOKEN_KEY), read(URL_KEY)]), [null, null] as [string | null, string | null]);
-    const meta = raw ? (JSON.parse(raw) as Omit<ServerSession, "token">) : null;
-    useSession.setState({ ready: true, session: token && meta ? { ...meta, token } : null });
-  } catch {
-    useSession.setState({ ready: true, session: null });
-  }
+  await withDeadline("keychain", readSession(), undefined);
+  useSession.setState({ ready: true });
+  if (useSession.getState().known) return;
+  // Late, locked or refused: a late answer still counts, and each return to the app asks again.
+  const subscription = AppState.addEventListener("change", (status) => {
+    if (useSession.getState().known) subscription.remove();
+    else if (status === "active") void readSession().catch(() => undefined);
+  });
 }
 
 export async function saveSession(session: ServerSession | null): Promise<void> {
@@ -71,7 +86,22 @@ export async function saveSession(session: ServerSession | null): Promise<void> 
     await write(TOKEN_KEY, token);
     await write(URL_KEY, JSON.stringify(meta));
   }
-  useSession.setState({ session });
+  if (session) useLastAccount.setState({ server: session.url, username: null });
+  useSession.setState({ known: true, session, revoked: false });
+}
+
+/**
+ * The server no longer takes this session's token. Out of date: everything stays on the phone and waits
+ * for the same person to sign back in. Revoked from another phone: the connection wipes what is here.
+ */
+export async function endSession(token: string, revoked: boolean): Promise<void> {
+  const { session } = useSession.getState();
+  if (session?.token !== token) return;
+  useLastAccount.setState({ server: session.url, username: revoked ? null : session.username });
+  useSession.setState({ known: true, session: null, revoked });
+  // Left behind by a Keychain that refuses, the token is refused again at the next launch.
+  await write(TOKEN_KEY, null).catch(() => undefined);
+  await write(URL_KEY, null).catch(() => undefined);
 }
 
 /** A real private IPv4 literal: four numbers, not a name that merely starts like one ("10.evil.com"). */

@@ -12,12 +12,14 @@ import {
   type Directory,
   type KeyPackageBundle,
 } from "@crew/mls";
+import { markRead as markNoticesRead, useInbox } from "@/notify/inbox";
 import { api, ApiError } from "@/server/api";
 import { useSession } from "@/server/session";
 import { newId } from "@/state/store";
 import { vaultClosed } from "@/vault/vault";
+import { mergeHistory, mergeMeta } from "./history";
 import { loadSealed, removeAllSealed, removeSealed, saveSealed } from "./secure";
-import { EMPTY_META, useChat, type ChatMessage, type ChatMeta, type Conversation, type HeldMessage } from "./store";
+import { EMPTY_META, lastMessage, useChat, type ChatMessage, type ChatMeta, type Conversation, type HeldMessage } from "./store";
 
 // MSG-01, MSG-02, MSG-10: this phone's MLS client. Group state, keys and history stay sealed on the
 // phone (secure.ts); the server only relays ciphertext (apps/server/src/routes/chat.ts).
@@ -65,6 +67,10 @@ interface Roster {
   members: string[];
   expected: { deviceId: string; userId: string; signatureKey: string; keyPackages: number }[];
   inGroup: string[];
+  /** Missing on an older server. */
+  restart?: boolean;
+  leader?: string | null;
+  overdue?: boolean;
 }
 
 interface ServerMessage {
@@ -133,22 +139,67 @@ async function saveGroup(conversationId: string, record: Omit<GroupRecord, "devi
   await saveSealed(name(`g.${conversationId}`), { ...record, deviceId: device!.deviceId });
 }
 
+/** The account whose settings and send queue were read from the phone; nothing is saved over them before. */
+let restoredFor: string | null = null;
+/** Conversations whose saved history was read; nothing is saved over the others. */
+const loadedHistories = new Set<string>();
+
+/** Reads this account's settings and send queue, once. */
+async function restoreLocal(): Promise<void> {
+  const userId = me();
+  if (!userId || restoredFor === userId) return;
+  const [meta, queued] = await Promise.all([loadSealed<ChatMeta>(name("meta")), loadSealed<OutboxItem[]>(name("outbox"))]);
+  if (me() !== userId || restoredFor === userId) return;
+  if (restoredFor !== null) forgetLocal();
+  restoredFor = userId;
+  const early = useChat.getState().meta;
+  const waiting = outbox;
+  outbox = [...(queued ?? []), ...waiting];
+  useChat.setState({ meta: mergeMeta(meta, early) });
+  if (early !== EMPTY_META) saveMetaSoon();
+  if (waiting.length) await saveOutbox();
+}
+
+/** Reads the saved history of a conversation, once, under whatever came in meanwhile. */
+async function loadHistory(conversationId: string): Promise<void> {
+  const userId = me();
+  if (loadedHistories.has(conversationId)) return;
+  const saved = (await loadSealed<ChatMessage[]>(name(`h.${conversationId}`))) ?? [];
+  if (me() !== userId || loadedHistories.has(conversationId)) return;
+  loadedHistories.add(conversationId);
+  const early = useChat.getState().messages[conversationId] ?? [];
+  useChat.setState((s) => ({ messages: { ...s.messages, [conversationId]: mergeHistory(saved, early) } }));
+  if (early.length) saveHistorySoon(conversationId);
+}
+
+async function saveHistory(conversationId: string): Promise<void> {
+  if (!loadedHistories.has(conversationId)) return;
+  const list = useChat.getState().messages[conversationId] ?? [];
+  await saveSealed(name(`h.${conversationId}`), list.slice(-HISTORY_CAP));
+}
+
 const historyTimers = new Map<string, ReturnType<typeof setTimeout>>();
 function saveHistorySoon(conversationId: string): void {
   clearTimeout(historyTimers.get(conversationId));
   historyTimers.set(
     conversationId,
-    setTimeout(() => {
-      const list = useChat.getState().messages[conversationId] ?? [];
-      void saveSealed(name(`h.${conversationId}`), list.slice(-HISTORY_CAP));
-    }, 400),
+    setTimeout(() => void saveHistory(conversationId).catch(() => undefined), 400),
   );
+}
+
+/** Adds the messages of a backup to a conversation; what this phone already has stays as it is. */
+export async function importHistory(conversationId: string, list: ChatMessage[]): Promise<void> {
+  await loadHistory(conversationId);
+  useChat.setState((s) => ({ messages: { ...s.messages, [conversationId]: mergeHistory(list, s.messages[conversationId] ?? []) } }));
+  await saveHistory(conversationId);
 }
 
 let metaTimer: ReturnType<typeof setTimeout> | undefined;
 function saveMetaSoon(): void {
   clearTimeout(metaTimer);
-  metaTimer = setTimeout(() => void saveSealed(name("meta"), useChat.getState().meta), 300);
+  metaTimer = setTimeout(() => {
+    if (restoredFor !== null && restoredFor === me()) void saveSealed(name("meta"), useChat.getState().meta).catch(() => undefined);
+  }, 300);
 }
 
 export function updateMeta(change: (meta: ChatMeta) => ChatMeta): void {
@@ -213,20 +264,15 @@ async function uploadKeyPackages(): Promise<void> {
 export function startChat(): Promise<void> {
   starting ??= (async () => {
     try {
-      const meta = (await loadSealed<ChatMeta>(name("meta"))) ?? EMPTY_META;
-      outbox = (await loadSealed<OutboxItem[]>(name("outbox"))) ?? [];
-      useChat.setState({ meta: { ...EMPTY_META, ...meta, settings: { ...EMPTY_META.settings, ...meta.settings } } });
+      await restoreLocal();
       await ensureDevice();
       await refreshConversations();
+      for (const c of useChat.getState().conversations) await loadHistory(c.id);
+      orderConversations();
       await processWelcomes();
-      for (const c of useChat.getState().conversations) {
-        if (!useChat.getState().messages[c.id]) {
-          const history = (await loadSealed<ChatMessage[]>(name(`h.${c.id}`))) ?? [];
-          useChat.setState((s) => ({ messages: { ...s.messages, [c.id]: history } }));
-        }
-      }
       useChat.setState({ ready: true, problem: null });
       for (const c of useChat.getState().conversations) await syncConversation(c.id).catch(() => undefined);
+      orderConversations();
       await flushOutbox();
     } catch (error) {
       useChat.setState({ ready: true, problem: error instanceof ApiError && error.failure.kind !== "http" ? "offline" : "server" });
@@ -239,8 +285,53 @@ export function startChat(): Promise<void> {
 
 export async function refreshConversations(): Promise<void> {
   const res = await api<{ conversations: Conversation[] }>("/v1/conversations");
+  orderConversations(res.conversations);
+  void serial("quiet", settleQuiet).catch(() => undefined);
+}
+
+/** Newest message first, the chats of nights long over last. The server cannot tell a message from a receipt, so what this phone can read wins. */
+function orderConversations(list = useChat.getState().conversations): void {
+  const { messages } = useChat.getState();
   const order = (c: Conversation) => c.lastAt ?? c.startsAt ?? 0;
-  useChat.setState({ conversations: res.conversations.sort((a, b) => order(b) - order(a)) });
+  useChat.setState({ conversations: list.map((c) => ({ ...c, lastAt: lastMessage(messages[c.id])?.at ?? c.lastAt })).sort((a, b) => Number(a.readOnly) - Number(b.readOnly) || order(b) - order(a)) });
+}
+
+/**
+ * MSG-12: the switches flipped on this phone go to the server until it has them; past that, the
+ * server's copy, shared by all the person's phones, wins.
+ */
+async function settleQuiet(): Promise<void> {
+  for (const { id, muted } of useChat.getState().conversations) {
+    // A server without the mute route: muting stays on this phone.
+    if (muted === undefined) continue;
+    const { quiet, quietPending } = useChat.getState().meta;
+    const wanted = quiet.includes(id);
+    if (!quietPending.includes(id)) {
+      if (wanted !== muted) updateMeta((m) => ({ ...m, quiet: withOrWithout(m.quiet, id, muted) }));
+      continue;
+    }
+    if (wanted !== muted) {
+      await api(`/v1/conversations/${id}/mute`, { method: "PUT", body: { muted: wanted } });
+      useChat.setState((s) => ({ conversations: s.conversations.map((c) => (c.id === id ? { ...c, muted: wanted } : c)) }));
+    }
+    // Flipped again meanwhile: that change has its own turn.
+    if (useChat.getState().meta.quiet.includes(id) === wanted) updateMeta((m) => ({ ...m, quietPending: withOrWithout(m.quietPending, id, false) }));
+  }
+}
+
+const withOrWithout = (ids: string[], id: string, present: boolean) => [...ids.filter((i) => i !== id), ...(present ? [id] : [])];
+
+/** MSG-12: mutes a conversation, or brings it back, for all the person's phones. */
+export function setQuiet(conversationId: string, on: boolean): void {
+  updateMeta((m) => ({ ...m, quiet: withOrWithout(m.quiet, conversationId, on), quietPending: withOrWithout(m.quietPending, conversationId, true) }));
+  if (on) clearNotices(conversationId);
+  void serial("quiet", settleQuiet).catch(() => undefined);
+}
+
+/** QOL-03: the bell and the icon stop counting a conversation once it was read, or muted. */
+function clearNotices(conversationId: string): void {
+  const ids = useInbox.getState().items.filter((i) => i.kind === "chatMessage" && i.refId === conversationId && i.readAt === null).map((i) => i.id);
+  if (ids.length) void markNoticesRead(ids).catch(() => undefined);
 }
 
 /** `inside` is the conversation whose lock the caller already holds. */
@@ -317,11 +408,15 @@ async function pull(conversationId: string, group: ChatGroup, record: GroupRecor
 /**
  * Brings this phone's copy of a group up to date, creating or joining it when needed, then adds the
  * devices that should be in it and removes those that should not (members who left, signed-out
- * phones). `steer` is set while someone looks at the conversation; otherwise only one device,
- * the first in the group, does the membership work, so phones do not race each other.
+ * phones). `steer` is set while someone looks at the conversation; otherwise only one device, named
+ * by the server, does the membership work, so phones do not race each other. Any of them does once
+ * a newcomer has waited too long.
  */
 export function syncConversation(conversationId: string, steer = false): Promise<void> {
   return serial(conversationId, async () => {
+    // Before anything is received: the server sends a message once, the history must be there to keep it.
+    await restoreLocal();
+    await loadHistory(conversationId);
     const mine = await ensureDevice();
     const deviceId = mine.deviceId!;
     let roster = await api<Roster>(`/v1/conversations/${conversationId}/roster`);
@@ -331,7 +426,7 @@ export function syncConversation(conversationId: string, steer = false): Promise
     if (!record) {
       // Nobody runs this group (new, or every device left it): this phone starts it.
       const active = new Set(roster.expected.map((d) => d.deviceId));
-      if (roster.epoch === null || !roster.inGroup.some((d) => active.has(d))) {
+      if (roster.epoch === null || roster.restart || !roster.inGroup.some((d) => active.has(d))) {
         try {
           await api(`/v1/conversations/${conversationId}/init`, { method: "POST" });
           const [own] = await newKeyPackages({ userId: mine.userId, deviceId }, signatureKeys(), 1);
@@ -365,8 +460,8 @@ export function syncConversation(conversationId: string, steer = false): Promise
     ({ group, record } = pulled);
     noticeKeyChanges(roster);
 
-    const leader = [...roster.inGroup].sort()[0] === deviceId;
-    if (group.active && (steer || leader)) {
+    const leader = (roster.leader ?? [...roster.inGroup].sort()[0]) === deviceId;
+    if (group.active && (steer || leader || roster.overdue)) {
       for (let attempt = 0; attempt < COMMIT_ATTEMPTS; attempt++) {
         const outcome = await reconcile(conversationId, group, deviceId, Date.now() - (record.selfUpdatedAt ?? 0) > SELF_UPDATE_MS);
         if (outcome === "done") break;
@@ -381,6 +476,13 @@ export function syncConversation(conversationId: string, steer = false): Promise
     }
     await flushConversation(conversationId, group).catch(() => undefined);
   });
+}
+
+/** The person is looking at a chat this phone is not in yet: look again, then remind the phones that are online. */
+export async function knock(conversationId: string): Promise<void> {
+  await syncConversation(conversationId, true);
+  if (!useChat.getState().waiting[conversationId]) return;
+  await api(`/v1/conversations/${conversationId}/rejoin`, { method: "POST" });
 }
 
 async function reconcile(conversationId: string, group: ChatGroup, deviceId: string, renew: boolean): Promise<"done" | "retry" | { group: ChatGroup; record: GroupRecord }> {
@@ -485,6 +587,13 @@ function receive(conversationId: string, senderId: string, payload: ChatPayload,
         ...(payload.t === "timer" ? { seconds: payload.seconds } : {}),
       };
       setMessages(conversationId, (l) => [...l, message].sort((a, b) => a.at - b.at));
+      // What they were typing is what just arrived.
+      if (useChat.getState().typing[conversationId]?.[senderId]) {
+        useChat.setState((s) => {
+          const { [senderId]: _sent, ...others } = s.typing[conversationId] ?? {};
+          return { typing: { ...s.typing, [conversationId]: others } };
+        });
+      }
       return;
     }
     case "react":
@@ -511,8 +620,11 @@ function receive(conversationId: string, senderId: string, payload: ChatPayload,
   }
 }
 
+/** What is no new message for the others: the server notifies nobody of it. */
+const isSilent = (payload: ChatPayload) => payload.t !== "text" && payload.t !== "media";
+
 async function saveOutbox(): Promise<void> {
-  await saveSealed(name("outbox"), outbox);
+  if (restoredFor !== null && restoredFor === me()) await saveSealed(name("outbox"), outbox);
 }
 
 /** Sends what waits for one conversation, in order; anything that fails stays for the next try. */
@@ -523,13 +635,14 @@ async function flushConversation(conversationId: string, group: ChatGroup): Prom
       group = encrypted.group;
       // The ratchet moved: save it before the ciphertext leaves, so no key is ever used twice.
       const current = await loadGroup(conversationId);
-      await saveGroup(conversationId, { state: group.save(), cursor: current?.cursor ?? 0 });
+      // The rest of the record stays: without the date of the last key change, every message sent made the phone change it again.
+      await saveGroup(conversationId, { ...current, state: group.save(), cursor: current?.cursor ?? 0 });
       item.ciphertext = encrypted.message;
       item.epoch = group.epoch;
       await saveOutbox();
     }
     try {
-      await api(`/v1/conversations/${conversationId}/messages`, { method: "POST", body: { kind: "application", epoch: item.epoch, data: item.ciphertext } });
+      await api(`/v1/conversations/${conversationId}/messages`, { method: "POST", body: { kind: "application", epoch: item.epoch, data: item.ciphertext, ...(isSilent(item.payload) ? { silent: true } : {}) } });
       outbox = outbox.filter((o) => o.id !== item.id);
       await saveOutbox();
       if (item.payload.t === "text" || item.payload.t === "media" || item.payload.t === "timer") patchMessage(conversationId, item.payload.id, { status: "sent" });
@@ -643,12 +756,14 @@ export async function setDisappearing(conversationId: string, seconds: number): 
 
 /** Marks the conversation read; with receipts on, tells the others too (MSG-10). */
 export function markRead(conversationId: string): void {
-  const list = useChat.getState().messages[conversationId] ?? [];
-  const last = [...list].reverse().find((m) => m.kind !== "timer");
+  clearNotices(conversationId);
+  const last = lastMessage(useChat.getState().messages[conversationId]);
   if (!last) return;
   const { meta } = useChat.getState();
-  if (meta.lastRead[conversationId] === last.id) return;
-  updateMeta((m) => ({ ...m, lastRead: { ...m.lastRead, [conversationId]: last.id } }));
+  const known = meta.lastRead[conversationId] === last.id;
+  if (known && meta.lastReadAt[conversationId] !== undefined) return;
+  updateMeta((m) => ({ ...m, lastRead: { ...m.lastRead, [conversationId]: last.id }, lastReadAt: { ...m.lastReadAt, [conversationId]: last.at } }));
+  if (known) return;
   if (meta.settings.readReceipts && last.senderId !== me() && !conversation(conversationId)?.readOnly) queue(conversationId, { t: "read", id: newId(), upTo: last.id });
 }
 
@@ -724,13 +839,21 @@ export async function reportMessage(conversationId: string, messageId: string, r
   });
 }
 
+/** What an account left in memory; its saved copy is not touched. */
+function forgetLocal(): void {
+  restoredFor = null;
+  loadedHistories.clear();
+  outbox = [];
+  useChat.setState({ messages: {}, meta: EMPTY_META });
+}
+
 /** Sign-out: chat keys and history of this account leave the phone. */
 export async function forgetChat(userId: string): Promise<void> {
   await removeAllSealed(`${userId}.`);
   device = null;
   registered = false;
-  outbox = [];
-  useChat.setState({ ready: false, conversations: [], messages: {}, meta: EMPTY_META, typing: {}, waiting: {} });
+  forgetLocal();
+  useChat.setState({ ready: false, conversations: [], typing: {}, waiting: {} });
 }
 
 export const chatDeviceId = () => device?.deviceId ?? null;

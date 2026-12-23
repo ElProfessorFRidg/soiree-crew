@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyDrawingEvent, createLocalTransport, keepPoint, strokePath, type DrawingEvent, type Stroke } from "./drawing";
+import { applyDrawingEvent, createLocalTransport, createPicture, keepPoint, redraw, strokePath, type DrawingEvent, type Stroke } from "./drawing";
 
 describe("drawing", () => {
   it("rebuilds strokes from events, the way a remote viewer would", () => {
@@ -45,5 +45,62 @@ describe("drawing", () => {
     transport.send({ type: "clear" });
     expect(seen).toHaveLength(1);
     expect(transport.kind).toBe("local");
+  });
+});
+
+describe("the picture of a turn", () => {
+  const line = (id: string, count = 3): DrawingEvent[] => redraw([{ id, colour: "#000", width: 0.02, points: Array.from({ length: count }, (_, i) => ({ x: i / count, y: 0.5 })) }]);
+  const drawn = () => {
+    const transport = createLocalTransport();
+    return { transport, picture: createPicture(transport), draw: (...events: DrawingEvent[]) => events.forEach((e) => transport.send(e)) };
+  };
+
+  it("sends strokes again in pieces the server takes", () => {
+    const events = line("a", 700);
+    expect(events.map((e) => (e.type === "stroke.extend" ? e.points.length : e.type))).toEqual(["stroke.start", 300, 300, 99]);
+    expect(events.reduce<Stroke[]>(applyDrawingEvent, [])[0]?.points).toHaveLength(700);
+  });
+
+  it("brings back what was wiped, stroke for stroke", () => {
+    const { picture, draw } = drawn();
+    draw(...line("a"), ...line("b"));
+    const before = picture.strokes();
+    picture.wipe();
+    expect(picture.strokes()).toEqual([]);
+    picture.undo();
+    expect(picture.strokes()).toEqual(before);
+    picture.undo();
+    expect(picture.strokes().map((s) => s.id)).toEqual(["a"]);
+  });
+
+  it("takes off a stroke drawn since before it brings the rest back", () => {
+    const { picture, draw } = drawn();
+    draw(...line("a"));
+    picture.wipe();
+    draw(...line("b"));
+    picture.undo();
+    expect(picture.strokes()).toEqual([]);
+    picture.undo();
+    expect(picture.strokes().map((s) => s.id)).toEqual(["a"]);
+  });
+
+  it("brings nothing back from the turn before", () => {
+    const { picture, draw } = drawn();
+    draw(...line("a"));
+    picture.wipe();
+    picture.clean();
+    picture.undo();
+    expect(picture.strokes()).toEqual([]);
+  });
+
+  it("tells whoever watches", () => {
+    const { picture, draw } = drawn();
+    let told = 0;
+    const stop = picture.subscribe(() => (told += 1));
+    draw(...line("a"));
+    expect(told).toBe(2);
+    stop();
+    picture.wipe();
+    expect(told).toBe(2);
   });
 });

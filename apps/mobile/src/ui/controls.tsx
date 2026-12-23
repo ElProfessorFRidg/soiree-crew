@@ -1,7 +1,7 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import Animated, { interpolateColor, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
-import { duration, palette, radius, size, space } from "@crew/design-tokens";
+import { duration, radius, size, space } from "@crew/design-tokens";
 import { easings } from "@/motion/easing";
 import { haptic } from "@/motion/haptics";
 import { useTheme } from "@/theme";
@@ -15,10 +15,10 @@ export function Tag({ label, tone = "neutral", icon }: { label: string; tone?: T
   const theme = useTheme();
   const tones: Record<TagTone, { bg: string; fg: string }> = {
     neutral: { bg: theme.surfaceRaised, fg: theme.name === "dark" ? "#E3E7E4" : theme.text },
-    amber: { bg: palette.tint.amberBg, fg: palette.tint.amberText },
-    danger: { bg: palette.tint.dangerBg, fg: palette.tint.dangerText },
-    water: { bg: palette.tint.waterBg, fg: palette.tint.waterText },
-    ok: { bg: palette.tint.okBg, fg: palette.tint.okText },
+    amber: { bg: theme.tint.amberBg, fg: theme.tint.amberText },
+    danger: { bg: theme.tint.dangerBg, fg: theme.tint.dangerText },
+    water: { bg: theme.tint.waterBg, fg: theme.tint.waterText },
+    ok: { bg: theme.tint.okBg, fg: theme.tint.okText },
   };
   const colors = tones[tone];
   return (
@@ -63,7 +63,7 @@ export function Chip({
       style={[styles.chip, { backgroundColor: bg }]}
     >
       {icon ? <Icon name={icon} size={16} color={fg} /> : null}
-      <Text variant="chip" color={fg}>
+      <Text variant="chip" color={fg} style={styles.chipText}>
         {label}
       </Text>
     </ScalePressable>
@@ -132,14 +132,19 @@ export function Segmented<T extends string | number>({
   const theme = useTheme();
   const reduceMotion = useReducedMotion();
   const [width, setWidth] = useState(0);
-  const index = Math.max(0, items.findIndex((item) => item.value === value));
+  const index = items.findIndex((item) => item.value === value);
+  // Nothing chosen yet lights nothing: the first item is not an answer. The pill then appears where it is put.
+  const chosen = index >= 0;
+  const wasChosen = useRef(chosen);
   // The light pill slides to the chosen item instead of jumping (DESIGN.md §5, toggle).
   const pillWidth = items.length ? (width - SEG_PAD * 2 - SEG_GAP * (items.length - 1)) / items.length : 0;
   const x = useSharedValue(0);
   useEffect(() => {
-    const target = index * (pillWidth + SEG_GAP);
-    x.value = reduceMotion || pillWidth <= 0 ? target : withTiming(target, { duration: duration.toggle, easing: easings.toggle });
-  }, [index, pillWidth, reduceMotion, x]);
+    const target = Math.max(0, index) * (pillWidth + SEG_GAP);
+    const slides = wasChosen.current && chosen;
+    wasChosen.current = chosen;
+    x.value = reduceMotion || pillWidth <= 0 || !slides ? target : withTiming(target, { duration: duration.toggle, easing: easings.toggle });
+  }, [index, chosen, pillWidth, reduceMotion, x]);
   const pill = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
   return (
     <View
@@ -148,7 +153,7 @@ export function Segmented<T extends string | number>({
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
       style={[styles.seg, { backgroundColor: theme.surface2 }]}
     >
-      {pillWidth > 0 ? (
+      {pillWidth > 0 && chosen ? (
         <Animated.View
           pointerEvents="none"
           style={[styles.segPill, { width: pillWidth, top: SEG_PAD, bottom: SEG_PAD, left: SEG_PAD, backgroundColor: theme.text }, pill]}
@@ -169,7 +174,7 @@ export function Segmented<T extends string | number>({
             }}
             // The 38 px token is under the 44 px touch rule: the hit area covers the gap.
             hitSlop={{ top: 3, bottom: 3 }}
-            style={[styles.segItem, { minHeight: height, backgroundColor: on && pillWidth <= 0 ? theme.text : "transparent" }]}
+            style={[styles.segItem, { minHeight: height, backgroundColor: on && pillWidth <= 0 ? theme.text : chosen ? "transparent" : theme.surfaceRaised }]}
           >
             {/* One line in every segment: a label that wrapped made its pill taller than its neighbours. */}
             <Text
@@ -197,10 +202,10 @@ const SEG_GAP = 3;
 export function Panel({ children, style, tint }: { children: ReactNode; style?: StyleProp<ViewStyle>; tint?: TagTone }) {
   const theme = useTheme();
   const tints: Partial<Record<TagTone, string>> = {
-    amber: palette.tint.amberBg,
-    danger: palette.tint.dangerBg,
-    water: palette.tint.waterBg,
-    ok: palette.tint.okBg,
+    amber: theme.tint.amberBg,
+    danger: theme.tint.dangerBg,
+    water: theme.tint.waterBg,
+    ok: theme.tint.okBg,
   };
   return (
     <View style={[styles.panel, { backgroundColor: (tint && tints[tint]) ?? theme.surface }, style]}>{children}</View>
@@ -262,7 +267,10 @@ const styles = StyleSheet.create({
     minHeight: size.chip,
     paddingHorizontal: 14,
     borderRadius: radius.pill,
+    // A label longer than the screen wraps inside its pill instead of leaving it.
+    maxWidth: "100%",
   },
+  chipText: { flexShrink: 1 },
   track: {
     width: size.switch.width,
     height: size.switch.height,

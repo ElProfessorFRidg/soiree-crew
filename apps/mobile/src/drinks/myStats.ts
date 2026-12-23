@@ -1,6 +1,6 @@
 import { ethanolGrams } from "@crew/bac";
-import { nightKey } from "@crew/units";
 import type { DrinkEntry, WaterEntry } from "@/sync/types";
+import { eveningOf } from "./evening";
 import type { DrinkKind } from "./presets";
 
 export type DrinkFamily = "all" | "beer" | "wine" | "spirits" | "cocktail" | "other";
@@ -32,14 +32,30 @@ export interface MyStats {
   grams: number;
   perNight: number;
   water: number;
-  /** Glasses of water per alcoholic drink. */
-  waterRatio: number | null;
   byFamily: Record<Exclude<DrinkFamily, "all">, number>;
   /** Nights out per weekday, Monday first. */
   weekdays: number[];
   /** Drinks per bucket, oldest first: weeks for short periods, months for a year. */
   buckets: { start: number; count: number }[];
   topKinds: { kind: DrinkKind; name?: string; count: number }[];
+}
+
+export type StatsPeriod = "30" | "90" | "365";
+
+/** Midnight on the first day of the week (Monday) or month a moment is in, or of one some weeks or months away. */
+function bucketStart(at: number, bucket: "week" | "month", shift = 0): number {
+  const date = new Date(at);
+  return bucket === "month"
+    ? new Date(date.getFullYear(), date.getMonth() + shift, 1).getTime()
+    : new Date(date.getFullYear(), date.getMonth(), date.getDate() - ((date.getDay() + 6) % 7) + shift * 7).getTime();
+}
+
+/**
+ * Where a period starts: on the edge of its first bar, so that bar is not a cut week that looks
+ * quiet, and the bars add up to the total above them. A year is this month and the eleven before.
+ */
+export function statsFrom(period: StatsPeriod, to: number): number {
+  return period === "365" ? bucketStart(to, "month", -11) : bucketStart(to - Number(period) * 86_400_000, "week");
 }
 
 /**
@@ -51,11 +67,11 @@ export function myStats(
   water: readonly WaterEntry[],
   options: { from: number; to: number; family: DrinkFamily; dayBoundaryHour: number; bucket: "week" | "month" },
 ): MyStats {
-  const offset = (at: number) => -new Date(at).getTimezoneOffset();
+  const evening = eveningOf(drinks, options.dayBoundaryHour);
   const inRange = drinks.filter((d) => d.consumedAt >= options.from && d.consumedAt < options.to);
   const alcoholic = inRange.filter((d) => d.abv > 0);
   const picked = options.family === "all" ? alcoholic : inRange.filter((d) => familyOf(d.kind) === options.family);
-  const nights = new Set(picked.filter((d) => d.abv > 0).map((d) => nightKey(d.consumedAt, offset(d.consumedAt), options.dayBoundaryHour)));
+  const nights = new Set(picked.filter((d) => d.abv > 0).map((d) => evening(d.consumedAt)));
   const waterIn = water.filter((w) => w.at >= options.from && w.at < options.to).length;
   const byFamily = { beer: 0, wine: 0, spirits: 0, cocktail: 0, other: 0 };
   for (const d of alcoholic) byFamily[familyOf(d.kind)] += 1;
@@ -64,12 +80,10 @@ export function myStats(
   for (const night of nights) weekdays[(new Date(`${night}T12:00:00`).getDay() + 6) % 7]! += 1;
 
   const buckets: { start: number; count: number }[] = [];
-  const first = new Date(options.from);
-  let cursor =
-    options.bucket === "month" ? new Date(first.getFullYear(), first.getMonth(), 1).getTime() : new Date(first.getFullYear(), first.getMonth(), first.getDate() - ((first.getDay() + 6) % 7)).getTime();
+  let cursor = bucketStart(options.from, options.bucket);
   while (cursor < options.to) {
     const start = cursor;
-    const next = options.bucket === "month" ? new Date(new Date(start).getFullYear(), new Date(start).getMonth() + 1, 1).getTime() : start + 7 * 86_400_000;
+    const next = bucketStart(start, options.bucket, 1);
     buckets.push({ start, count: picked.filter((d) => d.consumedAt >= start && d.consumedAt < next).length });
     cursor = next;
   }
@@ -89,7 +103,6 @@ export function myStats(
     grams: Math.round(grams),
     perNight: nights.size ? Math.round((alcoholicPicked / nights.size) * 10) / 10 : 0,
     water: waterIn,
-    waterRatio: alcoholic.length ? Math.round((waterIn / alcoholic.length) * 100) / 100 : null,
     byFamily,
     weekdays,
     buckets,
@@ -110,17 +123,20 @@ export function nightsByWeek(
   crewNights: ReadonlySet<string> | null,
   weeks = 52,
 ): { crew: number[]; solo: number[] } {
-  const offset = (at: number) => -new Date(at).getTimezoneOffset();
-  const from = to - weeks * 7 * 86_400_000;
+  const evening = eveningOf(drinks, dayBoundaryHour);
+  // Weeks as the calendar has them, this one last: a Friday and the next Tuesday are two squares.
+  const starts = Array.from({ length: weeks }, (_, i) => bucketStart(to, "week", i + 1 - weeks));
+  const from = starts[0]!;
   const seen = new Set<string>();
   const crew = new Array<number>(weeks).fill(0);
   const solo = new Array<number>(weeks).fill(0);
   for (const d of drinks) {
-    if (d.abv <= 0 || d.consumedAt < from || d.consumedAt >= to) continue;
-    const night = nightKey(d.consumedAt, offset(d.consumedAt), dayBoundaryHour);
-    if (seen.has(night)) continue;
+    if (d.abv <= 0 || d.consumedAt >= to) continue;
+    const night = evening(d.consumedAt);
+    const noon = new Date(`${night}T12:00:00`).getTime();
+    if (noon < from || seen.has(night)) continue;
     seen.add(night);
-    const week = Math.min(weeks - 1, Math.floor((d.consumedAt - from) / (7 * 86_400_000)));
+    const week = starts.findLastIndex((start) => start <= noon);
     (crewNights === null || crewNights.has(night) ? crew : solo)[week]! += 1;
   }
   return { crew, solo };
