@@ -11,7 +11,7 @@ import { useAppStore } from "@/state/store";
 import { useTheme } from "@/theme";
 import { Avatar } from "@/ui/Avatar";
 import { Button } from "@/ui/Button";
-import { Chip, Panel, Segmented, Tag } from "@/ui/controls";
+import { Chip, Panel, Tag } from "@/ui/controls";
 import { Screen } from "@/ui/Screen";
 import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
@@ -175,12 +175,12 @@ export default function GoingHomeScreen() {
           {mine && mine.homeSafeAt === null ? (
             <>
               <Text variant="label">{i18n.t("goingHome.myMode")}</Text>
-              <Segmented<HomeMode | "none">
-                accessibilityLabel={i18n.t("goingHome.myMode")}
-                value={mine.homeMode ?? "none"}
-                items={MODES.map((mode) => ({ value: mode, label: i18n.t(`goingHome.${mode}`) }))}
-                onChange={(mode) => act({ mode: mode === "none" ? null : mode })}
-              />
+              {/* Four ways home do not fit one line in most languages. A second tap takes the choice back. */}
+              <View style={styles.row} accessibilityLabel={i18n.t("goingHome.myMode")}>
+                {MODES.map((mode) => (
+                  <Chip key={mode} label={i18n.t(`goingHome.${mode}`)} selected={mine.homeMode === mode} onPress={() => act({ mode: mine.homeMode === mode ? null : mode })} />
+                ))}
+              </View>
               {/* A car is fine with the right person driving: said only to someone who drank. */}
               {mine.homeMode === "car" && mine.drinks > 0 ? (
                 <Text>{driver && driver.userId !== me ? i18n.t("goingHome.driverIs", { name: nameOf(driver.userId) }) : i18n.t("goingHome.driverSober")}</Text>

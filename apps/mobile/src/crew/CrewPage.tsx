@@ -209,7 +209,7 @@ const styles = StyleSheet.create({
   block: { gap: space.blockGap },
   flex: { flex: 1 },
   pair: { flexDirection: "row", gap: 10 },
-  grow: { flexGrow: 1 },
+  grow: { flexGrow: 1, flexShrink: 1 },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   declined: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56 },
   side: { flexDirection: "row", alignItems: "center", gap: 8 },

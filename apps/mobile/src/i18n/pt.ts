@@ -1113,7 +1113,7 @@ export const pt: Messages = {
     unitSystem: "Volumes",
     metric: "cl e L",
     usCustomary: "oz (EUA)",
-    ukImperial: "pints (Reino Unido)",
+    ukImperial: "pints (UK)",
     currency: "Moeda",
     timeFormat: "Hora",
     h23: "21:30",

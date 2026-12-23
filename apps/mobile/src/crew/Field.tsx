@@ -44,5 +44,5 @@ export const Field = forwardRef<ComponentRef<typeof TextInput>, Props>(function 
 const styles = StyleSheet.create({
   field: { gap: 6 },
   lines: { paddingVertical: 14 },
-  input: { minHeight: 52, borderRadius: radius.input, borderWidth: 1.5, paddingHorizontal: 14 },
+  input: { minWidth: 0, minHeight: 52, borderRadius: radius.input, borderWidth: 1.5, paddingHorizontal: 14 },
 });

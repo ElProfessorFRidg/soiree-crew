@@ -72,14 +72,11 @@ export default function ItemsScreen() {
   return (
     <Screen back title={i18n.t("items.title")} withToasts onRefresh={load}>
       <View style={styles.add}>
-        <Field label={i18n.t("items.add")} placeholder={i18n.t("items.placeholder")} value={label} onChangeText={setLabel} maxLength={60} returnKeyType="done" onSubmitEditing={add} style={styles.flex} />
-        <Button
-          label={i18n.t("items.add")}
-          icon="plus"
-          height={52}
-          disabled={!label.trim()}
-          onPress={add}
-        />
+        <View style={styles.flex}>
+          <Field label={i18n.t("items.add")} placeholder={i18n.t("items.placeholder")} value={label} onChangeText={setLabel} maxLength={60} returnKeyType="done" onSubmitEditing={add} />
+        </View>
+        {/* The field already says "Add": the button beside it is the plus alone. */}
+        <Button label="" accessibilityLabel={i18n.t("items.add")} icon="plus" height={52} style={styles.plus} disabled={!label.trim()} onPress={add} />
       </View>
       {items === null ? <Loading problem={problem} onRetry={load} rows={3} /> : null}
       {items && items.length === 0 ? <EmptyState icon="check" text={i18n.t("items.empty")} /> : null}
@@ -108,6 +105,7 @@ export default function ItemsScreen() {
 
 const styles = StyleSheet.create({
   add: { flexDirection: "row", alignItems: "flex-end", gap: 10 },
-  flex: { flex: 1 },
+  flex: { flex: 1, minWidth: 0 },
+  plus: { width: 60, paddingHorizontal: 0 },
   item: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 64, borderBottomWidth: 1, flexWrap: "wrap" },
 });

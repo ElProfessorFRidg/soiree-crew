@@ -63,7 +63,7 @@ export function Chip({
       style={[styles.chip, { backgroundColor: bg }]}
     >
       {icon ? <Icon name={icon} size={16} color={fg} /> : null}
-      <Text variant="chip" color={fg}>
+      <Text variant="chip" color={fg} style={styles.chipText}>
         {label}
       </Text>
     </ScalePressable>
@@ -267,7 +267,10 @@ const styles = StyleSheet.create({
     minHeight: size.chip,
     paddingHorizontal: 14,
     borderRadius: radius.pill,
+    // A label longer than the screen wraps inside its pill instead of leaving it.
+    maxWidth: "100%",
   },
+  chipText: { flexShrink: 1 },
   track: {
     width: size.switch.width,
     height: size.switch.height,

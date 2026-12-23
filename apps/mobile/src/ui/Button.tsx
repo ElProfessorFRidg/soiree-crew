@@ -143,12 +143,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
+    maxWidth: "100%",
   },
   vertical: {
     flexDirection: "column",
     gap: 10,
   },
-  label: { flexShrink: 1 },
+  label: { flexShrink: 1, minWidth: 0 },
   glass: { borderRadius: radius.iconButton },
   iconButton: {
     borderRadius: radius.iconButton,
