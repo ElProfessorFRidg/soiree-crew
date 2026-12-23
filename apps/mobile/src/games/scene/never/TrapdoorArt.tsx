@@ -40,13 +40,6 @@ export const Flap = memo(function Flap({ width, height }: { width: number; heigh
   return picture(width, height + 8, [-2, -4, width, height + 8], B(0, 0, width - 4, height, 3, vermilion, ink, 3), B(1.5, height * 0.55, width - 7, height * 0.35, 1, vermilionShade), C(3, height / 2, height * 0.5 + 2, cream, ink, 3));
 });
 
-/** Somebody's name, painted on what they stand on. */
-export const Block = memo(function Block({ id, name, width, height, size }: { id: string; name: string; width: number; height: number; size: number }) {
-  const { band, edge } = personTones(id);
-  const under = Math.max(4, Math.min(9, height * 0.12));
-  return picture(width, height, null, B(1.75, 1.75, width - 3.5, height - 3.5, 7, edge, ink), B(3.5, 3.5, width - 7, height - 7 - under, 5, band), T(width / 2, (height - under) / 2 + size * 0.36, name, "numeral", size, ink, "middle"));
-});
-
 interface PosterProps {
   id: string;
   name: string;

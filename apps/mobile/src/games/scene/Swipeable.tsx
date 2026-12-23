@@ -20,7 +20,7 @@ interface Props {
   /** What a swipe does here does not take the card away: it comes back. */
   stays?: boolean;
   onSwipe: (side: SwipeSide) => void;
-  /** How it leaves when a button sent it away. */
+  /** How it leaves when a button sent it away, in calm mode too. */
   exiting?: React.ComponentProps<typeof Animated.View>["exiting"];
   children: ReactNode;
 }
@@ -28,7 +28,7 @@ interface Props {
 const FLY = 170;
 
 /** MOT-06 on a drawing: the card follows the finger and leaves on that side, the next one is already behind it. */
-export function Swipeable({ cardKey, order, width, height, enabled, calm, stays = false, onSwipe, exiting = LEAVE.right, children }: Props) {
+export function Swipeable({ cardKey, order, width, height, enabled, calm, stays = false, onSwipe, exiting, children }: Props) {
   const x = useSharedValue(0);
   const busy = useSharedValue(false);
   // A card thrown by the finger is already gone: it must not leave a second time.
@@ -75,7 +75,7 @@ export function Swipeable({ cardKey, order, width, height, enabled, calm, stays 
   return (
     <GestureDetector gesture={pan}>
       <Animated.View collapsable={false} style={[styles.card, { width, height }, moved]}>
-        <Animated.View key={cardKey} exiting={calm || thrown === cardKey ? undefined : exiting} style={[styles.card, { zIndex: order }]}>
+        <Animated.View key={cardKey} exiting={thrown === cardKey ? undefined : (exiting ?? (calm ? undefined : LEAVE.right))} style={[styles.card, { zIndex: order }]}>
           {children}
         </Animated.View>
       </Animated.View>

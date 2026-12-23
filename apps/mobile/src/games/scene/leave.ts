@@ -7,6 +7,10 @@ const MS = 140;
 const out = Easing.bezier(0.5, 0, 0.9, 0.5);
 type Move = { x?: number; y?: number; r?: number; s?: number };
 
+/** Stays as it is while what replaces it covers it. */
+const held = { opacity: 1 };
+const hold = new Keyframe({ from: held, to: held }).duration(scaled(230)).reduceMotion(ReduceMotion.Never);
+
 const leaving = ({ x = 0, y = 0, r = 0, s = 1 }: Move, ms = MS) => {
   const still = [{ translateX: 0 }, { translateY: 0 }, { rotate: "0deg" }, { scale: 1 }];
   const gone = [{ translateX: x }, { translateY: y }, { rotate: `${r}deg` }, { scale: s }];
@@ -21,4 +25,5 @@ export const LEAVE = {
   toLeft: leaving({ x: -120 }),
   toRight: leaving({ x: 120 }),
   right: leaving({ x: 420, y: -30, r: 16 }, 200),
+  hold,
 } as const;

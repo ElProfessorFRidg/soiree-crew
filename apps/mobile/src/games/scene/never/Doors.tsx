@@ -3,11 +3,12 @@ import { StyleSheet, View } from "react-native";
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withSequence, withTiming, type SharedValue } from "react-native-reanimated";
 import { scaled } from "@crew/design-tokens";
 import { easings } from "@/motion/easing";
+import { Block } from "../Block";
 import type { Key } from "../keys";
 import { Part } from "../Part";
 import type { Cell, TrapLayout } from "./layout";
 import { blockFalls, blockReturns, FLAP_CLOSES, flapOpens } from "./steps";
-import { Block, Flap } from "./TrapdoorArt";
+import { Flap } from "./TrapdoorArt";
 
 const REST: readonly Key[] = [{ at: 0 }];
 const NUDGE: readonly Key[] = [0, 3, -1.2, 1.6, 0].map((r, i) => ({ at: i * 160, r }));
