@@ -16,7 +16,7 @@ Updates come from our own server, not from Expo: no Expo account and no EAS. The
 On every push to a PR or to `main`, the **Build** workflow picks the route and records why:
 
 1. **Checks only** when nothing that ships in the app changed (server, docs).
-2. **OTA update** when the change only touches the app's JS and assets compared with the IPA the phones run:
+2. **OTA update** when the change only touches the app's JS and assets compared with the IPA the phones run (server, docs, CI and design review files never count):
    - Preview: the newest preview IPA among the PRs still open, since the Preview app holds whichever one was installed last;
    - public: the newest public IPA.
 3. **New IPA** otherwise, with the reason: native code, dependencies, configuration, the certificate, or no IPA with OTA yet.

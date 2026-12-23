@@ -22,8 +22,9 @@ export function planUpdate({ tag, target, info, otaUrl, serverUrl = "", publicSe
   }
   // CI orchestration and server deployment files do not ship in the app: the checks above already compare the update
   // configuration with the IPA, so workflow and CI tool changes alone do not need a new binary.
+  // Nor do the pictures and notes of a design review; the rest of design/ is read by packages/design-tokens.
   const changed = paths.filter((path) => !path.startsWith("docs/") && !path.startsWith("apps/server/") && !/^[\w-]+\.md$/i.test(path)
-    && !path.startsWith(".github/") && !path.startsWith("tools/ci/") && !path.startsWith("deploy/"));
+    && !path.startsWith(".github/") && !path.startsWith("design/reviews/") && !path.startsWith("tools/ci/") && !path.startsWith("deploy/"));
   const native = changed.filter((path) => !sourcePattern.test(path));
   if (native.length) {
     const list = native.slice(0, 15).map((path) => `\n- ${path}`).join("") + (native.length > 15 ? `\n- … ${native.length - 15} more` : "");
