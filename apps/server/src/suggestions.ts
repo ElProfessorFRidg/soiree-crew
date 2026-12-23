@@ -30,7 +30,7 @@ export const CLOSING_AHEAD_MS = 30 * MINUTE_MS;
 /** Written variants of each suggestion line (SLOP-11). */
 export const SUGGESTION_VARIANTS = 4;
 
-const variant = () => 1 + Math.floor(Math.random() * SUGGESTION_VARIANTS);
+export const variant = () => 1 + Math.floor(Math.random() * SUGGESTION_VARIANTS);
 
 export interface VenueSpot {
   id: string;

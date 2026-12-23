@@ -1,6 +1,6 @@
 import { formatMoney } from "@crew/money";
 import type { MessageKey, Translator } from "@/i18n";
-import { formatDayTime } from "@/i18n/format";
+import { formatClock, formatDayTime } from "@/i18n/format";
 import { isKind, type InboxItem, type NotificationKind } from "./inbox";
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
@@ -18,6 +18,15 @@ export function itemText(i18n: Translator, item: InboxItem, hourCycle: "h12" | "
     const v = typeof item.params.v === "number" && item.params.v >= 1 && item.params.v <= 4 ? item.params.v : 1;
     return i18n.t(`notify.${item.kind}.item.v${v}` as MessageKey, { ...params, count: Number(item.params.count) || 0, minutes: Number(item.params.minutes) || 0 });
   }
+  if (item.kind === "pollOpened" || item.kind === "partyPlanned" || item.kind === "partySoon") {
+    const at = Number(item.params.startsAt) || item.at;
+    const all = { ...params, poll: text(item.params.poll), when: formatDayTime(at, i18n, hourCycle), time: formatClock(at, i18n.language, hourCycle) };
+    // Someone who already said yes is not asked again; someone who has not answered still is.
+    if (item.kind === "partyPlanned" && item.params.going) return i18n.t("notify.partyPlanned.dated", all);
+    if (item.kind === "partySoon" && !item.params.going) return i18n.t("notify.partySoon.ask", all);
+    const v = typeof item.params.v === "number" && item.params.v >= 1 && item.params.v <= 4 ? item.params.v : 1;
+    return i18n.t(`notify.${item.kind}.item.v${v}` as MessageKey, all);
+  }
   // An older server only says who logged the round.
   if (item.kind === "round" && item.params.payer) {
     const { payerIsYou, share, currency } = item.params;
@@ -30,7 +39,7 @@ export function itemText(i18n: Translator, item: InboxItem, hourCycle: "h12" | "
   if (item.kind === "notHome" && Number(item.params.count) > 1) return i18n.t("notify.items.notHomeMany", params);
   if (item.kind === "partyMoved") return i18n.t("notify.items.partyMoved", { ...params, when: formatDayTime(Number(item.params.startsAt) || item.at, i18n, hourCycle) });
   if (!isKind(item.kind)) return i18n.t("notify.title");
-  return i18n.t(`notify.items.${item.kind as Exclude<NotificationKind, "chatMessage" | "confirmDrink" | "crewNearby" | "gathering" | "partyStarted" | "closingSoon">}` as MessageKey, params);
+  return i18n.t(`notify.items.${item.kind as Exclude<NotificationKind, "chatMessage" | "confirmDrink" | "crewNearby" | "gathering" | "partyStarted" | "closingSoon" | "pollOpened" | "partyPlanned" | "partySoon">}` as MessageKey, params);
 }
 
 /** Lock-screen copy: the same generic text the server pushes (QOL-27, MSG-04). */

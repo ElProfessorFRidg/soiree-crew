@@ -25,7 +25,9 @@ export function pushCopy(language: UiLanguage, kind: NotificationKind, params: R
     const lines = catalogues[language].notify.crewNearby[params.live ? "pushLive" : "gathered"] as Record<string, string>;
     return { title: copy.title, body: lines[v] ?? copy.body };
   }
-  if (kind === "gathering" || kind === "partyStarted" || kind === "closingSoon") {
+  if (kind === "partyPlanned" && params.going) return { title: copy.title, body: catalogues[language].notify.partyPlanned.pushDated };
+  if (kind === "partySoon" && !params.going) return { title: copy.title, body: catalogues[language].notify.partySoon.pushAsk };
+  if (kind === "gathering" || kind === "partyStarted" || kind === "closingSoon" || kind === "pollOpened" || kind === "partyPlanned" || kind === "partySoon") {
     const lines = catalogues[language].notify[kind].push as Record<string, string>;
     return { title: copy.title, body: lines[v] ?? copy.body };
   }

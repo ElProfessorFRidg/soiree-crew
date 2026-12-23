@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Party } from "@/server/crewData";
-import { birthdayParty, inviteTonight, splitParties, whoIsOutText } from "./nights";
+import { birthdayParty, inviteTonight, partyOn, splitParties, whoIsOutText } from "./nights";
 
 const HOUR = 3_600_000;
 const now = new Date(2026, 11, 22, 18, 0).getTime();
@@ -70,5 +70,18 @@ describe("the party of a birthday", () => {
     expect(birthdayParty([saturday], "coloc", jade)?.id).toBe("sat");
     expect(birthdayParty([saturday], "coloc", { name: "Tom", date: "2026-12-25" })).toBeNull();
     expect(birthdayParty([saturday], "coloc", { name: "Jade", date: "2027-01-15" })).toBeNull();
+  });
+});
+
+describe("two parties the same night", () => {
+  const evening = new Date(2026, 11, 22, 0, 0).getTime();
+  const at = (day: number, hour: number) => new Date(2026, 11, day, hour, 0).getTime();
+  it("finds what the crew already has that evening, past midnight included", () => {
+    expect(partyOn([party("a", { crewId: "c", startsAt: at(22, 20) })], "c", evening)?.id).toBe("a");
+    expect(partyOn([party("late", { crewId: "c", startsAt: at(23, 1) })], "c", evening)?.id).toBe("late");
+  });
+  it("leaves out another crew, another evening and a party that is over", () => {
+    const others = [party("crew", { crewId: "x", startsAt: at(22, 20) }), party("next", { crewId: "c", startsAt: at(23, 20) }), party("over", { crewId: "c", startsAt: at(22, 20), closedAt: at(22, 23) })];
+    expect(partyOn(others, "c", evening)).toBeNull();
   });
 });

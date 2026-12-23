@@ -64,6 +64,8 @@ export function Button({
       onPress={disabled || loading ? undefined : onPress}
       onLongPress={disabled ? undefined : onLongPress}
       disabled={disabled}
+      // The target stays 44 pt high whatever the button looks like.
+      hitSlop={height < 44 ? { top: (44 - height) / 2, bottom: (44 - height) / 2 } : undefined}
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: !!disabled, busy: !!loading }}

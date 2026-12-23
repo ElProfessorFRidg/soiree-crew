@@ -3,17 +3,20 @@ import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Field } from "@/crew/Field";
 import { moodIcon } from "@/crew/moods";
+import { partyOn } from "@/crew/nights";
 import { useT } from "@/i18n";
 import { formatClock } from "@/i18n/format";
 import { addDays, atMinutes, pickedMinutes, shiftStart, slotLimits, slotOf, slotTimes, STEP_MIN, TRIP_END_MIN, TRIP_MAX_DAYS, type PartySlot } from "@/party/times";
+import { liveRoute } from "@/party/rules";
 import { haptic } from "@/motion/haptics";
 import { useTheme } from "@/theme";
 import { createParty, fetchHabits, moveParty, useCrewData, type CrewHabits, type PartyMood } from "@/server/crewData";
 import { useDefaultCrew } from "@/server/defaultCrew";
 import { linkCallToParty } from "@/server/radarData";
+import { useVenueData } from "@/server/venueData";
 import { useAppStore } from "@/state/store";
 import { Button } from "@/ui/Button";
-import { Chip, Panel, Segmented } from "@/ui/controls";
+import { Chip, Panel, Row, Segmented } from "@/ui/controls";
 import { Screen } from "@/ui/Screen";
 import { hasNativeTimePicker, TimePicker } from "@/ui/native/TimePicker";
 import { Stepper } from "@/ui/Stepper";
@@ -87,7 +90,11 @@ export default function NewPartyScreen() {
   }, [crewId]);
 
   const weekday = new Intl.DateTimeFormat(i18n.locale, { weekday: "long" }).format(day);
-  const autoName = habits?.venue ? i18n.t("newParty.autoNameAt", { weekday, venue: habits.venue.name }) : i18n.t("newParty.autoName", { weekday });
+  // Tonight, the bar I am in says more than the one we usually go to.
+  const here = useVenueData((state) => (day === nightBase && state.openCheckIn ? state.byCrew[crewId]?.venues.find((v) => v.id === state.openCheckIn?.venueId)?.name : undefined));
+  const venueName = here ?? habits?.venue?.name;
+  const autoName = venueName ? i18n.t("newParty.autoNameAt", { weekday, venue: venueName }) : i18n.t("newParty.autoName", { weekday });
+  const already = useCrewData((state) => (moving ? null : partyOn(state.parties, crewId, day)));
   const { startsAt, endsAt } = slotTimes(slot);
   const week = Array.from({ length: 7 }, (_, offset) => addDays(nightBase, offset));
   // A party planned further away keeps its own day in the list.
@@ -194,6 +201,7 @@ export default function NewPartyScreen() {
             <Chip key={at} label={dayLabel(at)} selected={at === day} onPress={() => patch({ day: at })} />
           ))}
         </View>
+        {already ? <Row title={i18n.t("newParty.already", { party: already.name })} last onPress={() => router.push(liveRoute(already.id))} /> : null}
       </Panel>
 
       <Panel>

@@ -22,6 +22,12 @@ export const KINDS = {
   gathering: { channel: "plans", safety: false, canWait: false, category: null },
   /** QOL-17: a crew mate just launched a party. */
   partyStarted: { channel: "plans", safety: false, canWait: false, category: null },
+  /** N-04: a crew mate asks which night suits. */
+  pollOpened: { channel: "plans", safety: false, canWait: true, category: null },
+  /** O-36: a crew mate set a party for later, or a poll found its date. */
+  partyPlanned: { channel: "plans", safety: false, canWait: true, category: null },
+  /** O-36: a party planned a while ago starts in a couple of hours. */
+  partySoon: { channel: "plans", safety: false, canWait: false, category: null },
   /** O-40: a party someone said yes to takes place at another time. */
   partyMoved: { channel: "plans", safety: false, canWait: true, category: null },
   /** O-40: a party someone said yes to is called off. */
@@ -61,7 +67,7 @@ export const KINDS = {
 } as const satisfies Record<string, KindSpec>;
 
 /** About one moment of one night: a day later there is nothing left to do or to check. */
-export const PASSING_KINDS = ["crewNearby", "gathering", "partyStarted", "closingSoon", "confirmDrink", "overtaken", "quietMember", "danger", "unwell", "homeCheck", "notHome"] as const satisfies readonly (keyof typeof KINDS)[];
+export const PASSING_KINDS = ["crewNearby", "gathering", "partyStarted", "partySoon", "closingSoon", "confirmDrink", "overtaken", "quietMember", "danger", "unwell", "homeCheck", "notHome"] as const satisfies readonly (keyof typeof KINDS)[];
 
 export type NotificationKind = keyof typeof KINDS;
 export const KIND_NAMES = Object.keys(KINDS) as NotificationKind[];

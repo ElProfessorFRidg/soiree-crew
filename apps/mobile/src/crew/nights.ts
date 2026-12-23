@@ -39,6 +39,12 @@ function daysBetween(night: string, at: number): number {
   return Math.round((new Date(evening.getFullYear(), evening.getMonth(), evening.getDate()).getTime() - new Date(y, m - 1, d).getTime()) / (24 * HOUR_MS));
 }
 
+/** What this crew already has on the evening of that day: two parties the same night split it in half without anyone meaning to. */
+export function partyOn(parties: readonly Party[], crewId: string, day: number): Party | null {
+  const evening = new Date(day).toDateString();
+  return parties.find((p) => p.crewId === crewId && p.closedAt === null && new Date(p.startsAt - NIGHT_ENDS_HOUR * HOUR_MS).toDateString() === evening) ?? null;
+}
+
 /** QOL-21: the party this crew already planned for a birthday: that night's, or one close to it in their name. */
 export function birthdayParty(parties: readonly Party[], crewId: string, birthday: Pick<Birthday, "name" | "date">): Party | null {
   const planned = parties.filter((p) => p.crewId === crewId && p.mood === "birthday");

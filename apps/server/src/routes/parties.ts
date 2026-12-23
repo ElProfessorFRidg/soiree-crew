@@ -7,7 +7,7 @@ import { inCompany, intakeOf, isQuiet, PRE_PARTY_MS, sweepParty, tellUnwell, wat
 import { notifyPlanChanged, notifyRecapReady } from "../notifications/producers";
 import { closeEnded, HOME_WINDOW_MS, keepGoing, MAX_PARTY_MS, MAX_TRIP_MS, OPEN_CHECK_IN_MS, reopenParty, signOfLife, tellNewEnds, WAS_THERE } from "../partyLife";
 import { partySchema, responseSchema } from "../schemas";
-import { notifyPartyStarted } from "../suggestions";
+import { notifyNewParty } from "../plans";
 
 const HOUR_MS = 3_600_000;
 /** QOL-10: the last known position shown with a low battery stays this long. */
@@ -109,8 +109,8 @@ export function partyRoutes(app: FastifyInstance, ctx: Context): void {
     const members = await ctx.db.query<{ user_id: string }>("select user_id from crew_members where crew_id = $1", [input.crewId]);
     ctx.live.notify(members.map((m) => m.user_id), { type: "crew.changed", crewId: input.crewId });
     const rows = await ctx.db.query<PartyRow>("select * from parties where id = $1", [input.id]);
-    // QOL-17: a party launched now tells the rest of the crew. A failure never fails the creation.
-    await notifyPartyStarted(ctx, rows[0]!).catch(() => undefined);
+    // QOL-17, O-36: launched now or set for later, the rest of the crew hears about it. A failure never fails the creation.
+    await notifyNewParty(ctx, rows[0]!).catch(() => undefined);
     return reply.status(201).send({ party: partyView(rows[0]!, now) });
   });
 
@@ -301,6 +301,8 @@ export function partyRoutes(app: FastifyInstance, ctx: Context): void {
       if (party.closed_at !== null || party.starts_at <= now) throw new HttpError(409, "party_started");
       if (!spanFits(party.kind, startsAt, endsAt) || endsAt <= now) throw new HttpError(400, "invalid_dates");
       await ctx.db.query("update parties set starts_at = $2, ends_at = $3 where id = $1", [party.id, startsAt, endsAt]);
+      // An invitation nobody has answered yet must not go on giving the old time.
+      await ctx.db.query("update notifications set params = jsonb_set(params::jsonb, '{startsAt}', to_jsonb($2::bigint))::text where party_id = $1 and kind = 'partyPlanned'", [party.id, startsAt]);
     }
     const quietAfterMinutes = input.quietAfterMinutes ?? party.quiet_after_minutes;
     if (input.quietAfterMinutes !== undefined) {

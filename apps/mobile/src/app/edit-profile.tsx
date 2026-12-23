@@ -5,7 +5,7 @@ import { Field } from "@/crew/Field";
 import { useT } from "@/i18n";
 import { useAppStore } from "@/state/store";
 import { haptic } from "@/motion/haptics";
-import { findableFor, isVisibilityKey, VISIBILITY_KEYS } from "@/onboarding/visibility";
+import { foundBy, foundByInput, isVisibilityKey, VISIBILITY_KEYS } from "@/onboarding/visibility";
 import { PhotoEditor } from "@/profile/PhotoEditor";
 import { VisibilityPicker } from "@/profile/VisibilityPicker";
 import { PROFILE_SECTIONS, PROFILE_STATS, saveProfile, type Audience, type Findable, type ProfileSection, type ReviewAudience } from "@/server/profileData";
@@ -100,9 +100,9 @@ export default function EditProfileScreen() {
       </View>
 
       <Text variant="label">{i18n.t("people.audiences")}</Text>
-      {/* The five choices of the arrival flow: the same component, so the same drawings and wording. */}
-      {VISIBILITY_KEYS.map((key) => (
-        <VisibilityPicker key={key} item={key} mode="settings" value={audiences[key]} onChange={(a) => apply({ audiences: { [key]: a }, ...(key === "find" && findableFor(a) ? { findable: findableFor(a) } : {}) })} />
+      {/* The choices of the arrival flow: the same component, so the same drawings and wording. Being found has its own setting below. */}
+      {VISIBILITY_KEYS.filter((key) => key !== "find").map((key) => (
+        <VisibilityPicker key={key} item={key} mode="settings" value={audiences[key]} onChange={(a) => apply({ audiences: { [key]: a } })} />
       ))}
       {PROFILE_SECTIONS.filter((section) => !isVisibilityKey(section)).map((section: ProfileSection) => (
         <View key={section} style={styles.section}>
@@ -121,15 +121,16 @@ export default function EditProfileScreen() {
       <Text variant="label">{i18n.t("people.findable")}</Text>
       <Segmented<Findable>
         accessibilityLabel={i18n.t("people.findable")}
-        value={profile.findable ?? "username"}
+        value={foundBy(audiences.find, profile.findable)}
         items={[
           { value: "search", label: i18n.t("people.findableSearch") },
           { value: "username", label: i18n.t("people.findableUsername") },
           { value: "nobody", label: i18n.t("people.findableNobody") },
         ]}
         onChange={(findable) => {
-          setProfile((p) => (p ? { ...p, findable } : p));
-          apply({ findable });
+          const input = foundByInput(findable);
+          setProfile((p) => (p?.audiences ? { ...p, findable, audiences: { ...p.audiences, ...input.audiences } } : p));
+          apply(input);
         }}
       />
       <Text variant="small">{i18n.t("people.findableHint")}</Text>

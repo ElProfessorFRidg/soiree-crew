@@ -1,5 +1,6 @@
 import { router } from "expo-router";
 import { useT } from "@/i18n";
+import { foundBy } from "@/onboarding/visibility";
 import { PROFILE_SECTIONS } from "@/server/profileData";
 import { ApiError } from "@/server/api";
 import { ProfileLoadState } from "@/profile/ProfileLoadState";
@@ -25,9 +26,11 @@ export default function PrivacySummaryScreen() {
     );
   }
   const audiences = profile.audiences;
-  const open = PROFILE_SECTIONS.filter((s) => audiences[s] === "everyone");
-  const closed = PROFILE_SECTIONS.filter((s) => audiences[s] !== "everyone");
-  const findable = profile.findable ?? "username";
+  // Being found is said in a sentence of its own below: it is not something one sees on the profile.
+  const shown = PROFILE_SECTIONS.filter((s) => s !== "find");
+  const open = shown.filter((s) => audiences[s] === "everyone");
+  const closed = shown.filter((s) => audiences[s] !== "everyone");
+  const findable = foundBy(audiences.find, profile.findable);
 
   return (
     <Screen back title={i18n.t("privacySummary.title")} withToasts onRefresh={refresh}>

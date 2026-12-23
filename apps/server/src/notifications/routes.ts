@@ -68,7 +68,15 @@ async function tidy(ctx: Context, userId: string): Promise<void> {
        and ((n.kind = 'quietMember' and m.user_id = n.actor_id and (m.last_seen_at > n.created_at or m.home_safe_at is not null))
          or (n.kind = 'notHome' and m.user_id = n.actor_id and m.home_safe_at is not null)
          or (n.kind = 'recapReady' and m.user_id = n.user_id and m.recap_seen_at is not null)
-         or (n.kind = 'homeCheck' and m.user_id = n.user_id and m.home_safe_at is not null))`,
+         or (n.kind = 'homeCheck' and m.user_id = n.user_id and m.home_safe_at is not null)
+         or (n.kind in ('partyPlanned', 'partySoon', 'partyStarted') and m.user_id = n.user_id and m.response <> 'invited' and (n.params::jsonb->>'going') is null))`,
+    [userId, now],
+  );
+  // N-04: my nights are given, or the date is chosen: the poll asks me nothing any more.
+  await ctx.db.query(
+    `update notifications n set read_at = $2 from polls o
+     where n.user_id = $1 and n.kind = 'pollOpened' and n.read_at is null and o.id::text = n.ref_id
+       and (o.closed_at is not null or exists (select 1 from poll_votes v join poll_slots s on s.id = v.slot_id where s.poll_id = o.id and v.user_id = $1))`,
     [userId, now],
   );
 }

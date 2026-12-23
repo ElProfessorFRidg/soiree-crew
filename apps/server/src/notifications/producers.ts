@@ -6,6 +6,7 @@ import { crewTimeZone, type Takeover } from "../territory";
 import { closeEnded, HOME_ASKED, HOME_WINDOW_MS, WAS_THERE } from "../partyLife";
 import { claimMark, notifyLater, releaseHeld } from "./notify";
 import { sweepOuting } from "../outing";
+import { sweepPartySoon } from "../plans";
 import { sweepClosingSoon } from "../suggestions";
 
 const MINUTE_MS = 60_000;
@@ -336,6 +337,7 @@ export async function sweepNotifications(ctx: Context): Promise<void> {
 
   // QOL-17: half an hour before a venue closes, the people checked in there hear it.
   await sweepClosingSoon(ctx).catch(() => undefined);
+  await sweepPartySoon(ctx).catch(() => undefined);
 
   // AC-07: a drink someone confirmed, a drink too old, a party that ended.
   await settleDrinkConfirmations(ctx).catch(() => undefined);

@@ -1,4 +1,4 @@
-import { elideFrench } from "@crew/units";
+import { frenchJoins } from "@crew/units";
 import type { Recap } from "@/server/recapData";
 import { narrationEn } from "./narrationText/en";
 import { narrationFr } from "./narrationText/fr";
@@ -54,7 +54,8 @@ export type NarrationText = typeof narrationFr;
 
 function fill(template: string, values: Record<string, string | number>): string {
   // The two texts are French and English; nothing in English ends in "de" or "que".
-  return elideFrench(template, values).replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ""));
+  const joined = frenchJoins(template, values);
+  return joined.template.replace(/\{(\w+)\}/g, (_, key: string) => String(joined.values[key] ?? ""));
 }
 
 /** A stable pick, so the same night and tone always read the same until the user asks for another. */

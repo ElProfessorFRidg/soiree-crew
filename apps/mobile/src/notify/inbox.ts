@@ -10,6 +10,9 @@ export const NOTIFICATION_KINDS = [
   "crewNearby",
   "gathering",
   "partyStarted",
+  "pollOpened",
+  "partyPlanned",
+  "partySoon",
   "partyMoved",
   "partyCancelled",
   "closingSoon",
@@ -122,11 +125,15 @@ export function itemRoute(item: Pick<InboxItem, "kind" | "partyId" | "refId"> & 
       return ref ? `/chat/${ref}` : "/messages";
     case "newDevice":
       return "/settings?section=security";
+    case "pollOpened":
+      return crew ? `/polls?crewId=${crew}` : "/(tabs)/crew";
     case "outCall":
     case "gathering":
     case "partyCancelled":
       return crew ? `/(tabs)/crew?crewId=${crew}` : "/(tabs)/crew";
     case "partyStarted":
+    case "partyPlanned":
+    case "partySoon":
     case "partyMoved":
       return party ? `/live?id=${party}` : "/(tabs)";
     default:

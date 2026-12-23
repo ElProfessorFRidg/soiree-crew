@@ -3,7 +3,7 @@ import { useCallback, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useT, type Translator } from "@/i18n";
 import { useCrewNames } from "@/crew/names";
-import { bestSlot, isOver } from "@/crew/polls";
+import { isOver, leadingSlot } from "@/crew/polls";
 import { formatClock, formatDate } from "@/i18n/format";
 import { haptic } from "@/motion/haptics";
 import { refreshParties, useCrewData } from "@/server/crewData";
@@ -12,6 +12,7 @@ import { useSession } from "@/server/session";
 import { newId, useAppStore } from "@/state/store";
 import { useTheme } from "@/theme";
 import { Button } from "@/ui/Button";
+import { confirmAction } from "@/ui/confirm";
 import { Chip, Panel, Segmented } from "@/ui/controls";
 import { Screen } from "@/ui/Screen";
 import { SkeletonRows } from "@/ui/Skeleton";
@@ -93,7 +94,7 @@ export default function PollsScreen() {
       {polls?.length === 0 ? <EmptyState icon="check" text={i18n.t("polls.empty")} /> : null}
       {polls?.map((poll) => {
         const canClose = poll.createdBy === me || crew?.role === "admin";
-        const best = bestSlot(poll.slots, now);
+        const best = leadingSlot(poll.slots, now);
         const startsAt = poll.partyStartsAt ?? parties.find((p) => p.id === poll.partyId)?.startsAt;
         return (
           <Panel key={poll.id}>
@@ -160,7 +161,15 @@ export default function PollsScreen() {
               })
             )}
             {canClose && !poll.closedAt ? (
-              <Button label={i18n.t("polls.delete")} variant="outline" height={44} onPress={() => void deletePoll(poll.id).then(load).catch(offline)} />
+              <Button label={i18n.t("polls.delete")} variant="outline" height={44} onPress={() =>
+                  void confirmAction({
+                    title: i18n.t("polls.deleteConfirm", { title: poll.title }),
+                    confirmLabel: i18n.t("polls.delete"),
+                    cancelLabel: i18n.t("polls.deleteKeep"),
+                    destructive: true,
+                  }).then((ok) => (ok ? deletePoll(poll.id).then(load).catch(offline) : undefined))
+                }
+              />
             ) : null}
           </Panel>
         );

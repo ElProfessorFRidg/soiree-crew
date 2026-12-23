@@ -1,6 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { assertCrewMember, HttpError, requireUser, type Context } from "../context";
+import { notifyNewParty, notifyPollOpened } from "../plans";
+import { assertPublishable } from "../posting";
 import { crewTimeZone } from "../territory";
 import { dayBoundaryOf, nightOf } from "../time";
 
@@ -52,6 +54,8 @@ export function pollRoutes(app: FastifyInstance, ctx: Context): void {
     const user = requireUser(request);
     await assertCrewMember(ctx, request.params.id, user.id);
     const input = pollSchema.parse(request.body);
+    // COM-08: the whole crew reads it, and its title becomes the party's name.
+    await assertPublishable(ctx, user.id, [input.title, input.place, input.plan]);
     const now = ctx.now();
     for (const slot of input.slots) {
       if (slot.endsAt <= slot.startsAt || slot.endsAt - slot.startsAt > DAY_MS) throw new HttpError(400, "invalid_dates");
@@ -75,6 +79,7 @@ export function pollRoutes(app: FastifyInstance, ctx: Context): void {
       }
     });
     await notifyCrew(ctx, request.params.id);
+    await notifyPollOpened(ctx, { id: input.id, crewId: request.params.id, title: input.title }, user.id).catch(() => undefined);
     return reply.status(201).send({ id: input.id });
   });
 
@@ -186,13 +191,17 @@ export function pollRoutes(app: FastifyInstance, ctx: Context): void {
         `insert into party_members (party_id, user_id, response)
          select $1, m.user_id,
                 case when m.user_id = $2 or exists (select 1 from poll_votes v where v.slot_id = $4 and v.user_id = m.user_id and v.answer = 'yes')
-                     then 'going' else 'invited' end
+                     then 'going'
+                     -- "No" to this night was already an answer: nobody asks again, and changing one's mind stays possible.
+                     when exists (select 1 from poll_votes v where v.slot_id = $4 and v.user_id = m.user_id and v.answer = 'no') then 'declined'
+                     else 'invited' end
          from crew_members m where m.crew_id = $3`,
         [partyId, user.id, poll.crew_id, slotId],
       );
       await tx.query("update polls set closed_at = $2, party_id = $3 where id = $1", [poll.id, now, partyId]);
     });
     await notifyCrew(ctx, poll.crew_id);
+    await notifyNewParty(ctx, { id: partyId, crew_id: poll.crew_id, name: poll.title, starts_at: slot.starts_at, ends_at: slot.ends_at, created_by: user.id }).catch(() => undefined);
     return { partyId };
   });
 
@@ -201,6 +210,8 @@ export function pollRoutes(app: FastifyInstance, ctx: Context): void {
     const { poll, role } = await pollForMember(ctx, request.params.id, user.id);
     if (poll.created_by !== user.id && role !== "admin") throw new HttpError(403, "forbidden");
     await ctx.db.query("delete from polls where id = $1", [poll.id]);
+    // Its question goes with it: the notice would open on nothing.
+    await ctx.db.query("delete from notifications where kind = 'pollOpened' and ref_id = $1", [poll.id]);
     await notifyCrew(ctx, poll.crew_id);
     return reply.status(204).send();
   });
