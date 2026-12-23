@@ -5839,6 +5839,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51276883651.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• Greet Thursdays, Saturdays, Halloween and Christmas, and say why a page did not load",
+      "date": "2026-12-23T07:40:44Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51274216284.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Tell those on their way when a party changes place",
@@ -6008,18 +6017,17 @@
       "appID": "app.soireecrew.mobile.preview",
       "tintColor": "F4B33D",
       "notify": false
-    },
-    {
-      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51191074045.1",
-      "title": "Soirée Crew Preview 0.2.89 · OTA",
-      "caption": "• Make the clock follow the app's theme on iPhone\n• Point the update's changelog entry at the branch's own commit",
-      "date": "2026-12-22T22:58:38Z",
-      "appID": "app.soireecrew.mobile.preview",
-      "tintColor": "F4B33D",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-ipad-51276883651.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T07:40:44Z",
+      "notes": "• Greet Thursdays, Saturdays, Halloween and Christmas, and say why a page did not load"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-ipad-51274216284.1",
       "channel": "preview",
