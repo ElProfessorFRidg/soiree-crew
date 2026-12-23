@@ -2733,6 +2733,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51309757468.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• Fix toasts invisible in the light theme, and big buttons late in the night\n• Redraw La Mèche: a bomb that rolls from hand to hand",
+      "date": "2026-12-23T10:39:54Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51300768432.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Join names without Intl.ListFormat, which the phones do not have",
@@ -2902,18 +2911,17 @@
       "appID": "app.soireecrew.mobile.preview",
       "tintColor": "F4B33D",
       "notify": false
-    },
-    {
-      "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51252751460.1",
-      "title": "Soirée Crew Preview 0.2.89 · OTA",
-      "caption": "• Send an update instead of a new app when only design review files were added\n• Show an invitation nobody answered as open, not as a yes\n• Write down why the crew is optional\n• Start a party without a crew: people come in by scanning a code\n• Picture the screens a change touches first, in the situations people really meet\n• Show tonight's invitation on the first screen\n• Say where a party is: a bar, home, a friend's place or outside, recognised by the phone\n• Say who an SOS reaches, and never say it left when nobody was told",
-      "date": "2026-12-23T05:15:16Z",
-      "appID": "app.soireecrew.mobile.preview",
-      "tintColor": "F4B33D",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-iphone-51309757468.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T10:39:54Z",
+      "notes": "• Fix toasts invisible in the light theme, and big buttons late in the night\n• Redraw La Mèche: a bomb that rolls from hand to hand"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-iphone-51300768432.1",
       "channel": "preview",
