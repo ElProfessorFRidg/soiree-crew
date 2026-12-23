@@ -309,7 +309,7 @@ export const INGREDIENT_ABV: Record<IngredientId, number> = {
 };
 
 /** Never needed to say "you can make it": everyone has some, or it is only a garnish. */
-export const STAPLES: ReadonlySet<IngredientId> = new Set(["ice", "salt", "sugar"]);
+export const STAPLES: ReadonlySet<IngredientId> = new Set(["ice", "salt", "sugar", "water"]);
 
 export type Unit = "leaf" | "wedge" | "tsp" | "dash" | "slice";
 
@@ -3463,15 +3463,38 @@ export function recipeVolume(recipe: Recipe): number {
   return recipe.ingredients.reduce((sum, i) => sum + (i.cl ?? 0), 0);
 }
 
+/** One slice or wedge on the rim: nice to have, and no reason to say a vodka orange cannot be made. */
+const isGarnish = (i: RecipeIngredient): boolean => i.count === 1 && (i.unit === "slice" || i.unit === "wedge");
+
+/** What a recipe cannot do without. */
 export function ingredientsOf(recipe: Recipe): IngredientId[] {
-  return recipe.ingredients.map((i) => i.id).filter((id) => !STAPLES.has(id));
+  return recipe.ingredients.filter((i) => !STAPLES.has(i.id) && !isGarnish(i)).map((i) => i.id);
 }
 
-/** O-69: what can be made with what is at hand, best first, and what is missing for the rest. */
-export function makeable(have: ReadonlySet<IngredientId>): { recipe: Recipe; missing: IngredientId[] }[] {
+/** A fruit at hand is also its juice. */
+const JUICE_OF: Partial<Record<IngredientId, IngredientId>> = { lime: "limeJuice", lemon: "lemonJuice", orange: "orangeJuice" };
+const withJuices = (have: ReadonlySet<IngredientId>): ReadonlySet<IngredientId> => new Set([...have, ...[...have].flatMap((id) => JUICE_OF[id] ?? [])]);
+
+/** O-69: what can be made with what is at hand, best first, and what is missing for the rest. A recipe that uses none of it is no answer. */
+export function makeable(at: ReadonlySet<IngredientId>): { recipe: Recipe; missing: IngredientId[] }[] {
+  const have = withJuices(at);
   return RECIPES.map((recipe) => ({ recipe, missing: ingredientsOf(recipe).filter((id) => !have.has(id)) }))
-    .filter((r) => r.missing.length <= 2)
+    .filter((r) => r.missing.length <= 2 && ingredientsOf(r.recipe).length > r.missing.length)
     .sort((a, b) => a.missing.length - b.missing.length || a.recipe.difficulty - b.recipe.difficulty);
+}
+
+/** O-69: the ingredients worth asking about next: those that bring the most recipes within reach of what is at hand. */
+export function usefulNext(at: ReadonlySet<IngredientId>, count: number): IngredientId[] {
+  const have = withJuices(at);
+  const gain = new Map<IngredientId, number>();
+  for (const recipe of RECIPES) {
+    const needed = ingredientsOf(recipe);
+    const missing = needed.filter((id) => !have.has(id));
+    // Once something is at hand, only the recipes using it say what goes with it.
+    if (have.size && missing.length === needed.length) continue;
+    for (const id of missing) gain.set(id, (gain.get(id) ?? 0) + 1 / missing.length ** 2);
+  }
+  return [...gain].sort((a, b) => b[1] - a[1]).slice(0, count).map(([id]) => id);
 }
 
 /** Every ingredient used by a recipe, for the mixer's chips. */

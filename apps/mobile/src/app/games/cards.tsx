@@ -142,8 +142,7 @@ export default function CrewCardsScreen() {
         </Panel>
       ) : null}
 
-      <Text variant="label">{g.plural("crewCards.inPlay", approved.length)}</Text>
-      {approved.length === 0 ? <Text variant="small">{g.t("crewCards.none")}</Text> : null}
+      {approved.length ? <Text variant="label">{g.plural("crewCards.inPlay", approved.length)}</Text> : <Text variant="small">{g.t("crewCards.none")}</Text>}
       {cards
         .filter((c) => c.status !== "pending" || !isAdmin)
         .map((c) => (

@@ -33,7 +33,8 @@ export default function RecapsScreen() {
     }, [load]),
   );
 
-  const date = (at: number) => formatDate(at, i18n, { weekday: "short", day: "numeric", month: "long", year: "numeric" });
+  const thisYear = new Date().getFullYear();
+  const date = (at: number) => formatDate(at, i18n, { weekday: "short", day: "numeric", month: "long", ...(new Date(at).getFullYear() === thisYear ? {} : { year: "numeric" }) });
 
   return (
     <Screen back title={i18n.t("recap.list")} withToasts onRefresh={load}>
@@ -46,7 +47,7 @@ export default function RecapsScreen() {
             title={recap.name}
             subtitle={`${date(recap.startsAt)}, ${i18n.number(recap.going)} ${i18n.plural("recap.present", recap.going)}`}
             leading={<Icon name="x:sparkle" color={theme.textMuted} />}
-            trailing={recap.seenAt === null ? <Tag label={i18n.t("recap.title")} tone="amber" /> : <Icon name="chev" color={theme.textMuted} />}
+            trailing={recap.seenAt === null ? <Tag label={i18n.t("recap.unseen")} tone="amber" /> : <Icon name="chev" color={theme.textMuted} />}
             onPress={() => router.push({ pathname: "/recap", params: { id: recap.id } })}
             last={index === recaps.length - 1}
           />
