@@ -19,6 +19,8 @@ it("releases the IPA after the launch check, without waiting for the screenshots
   expect(job("release")).toContain("needs.ios-launch.result == 'success'");
   for (const name of ["release", "ios-launch", "altstore"]) expect(needs(name)).not.toContain("ios-screens");
   expect(job("ios-launch")).not.toContain("name: Screens on iOS");
+  // Beside it, the pictures took the Macs the launch check was waiting for.
+  expect(needs("ios-screens")).toContain("ios-launch");
 });
 
 it("still blocks the merge when the screenshots or the diagnostics fail", () => {

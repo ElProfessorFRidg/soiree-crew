@@ -398,9 +398,10 @@ jobs:
           overwrite: true
 
   ios-screens:
-    # Runs beside ios-launch and never holds the release back: the IPA is out before its pictures.
+    # Starts after ios-launch, so it never holds the release back: GitHub lends five Macs at once, and
+    # pictures that started beside the launch check once kept it waiting for more than twenty minutes.
     # A failure here still turns build-gate red, so the change cannot merge.
-    needs: ios
+    needs: [ios, ios-launch]
     runs-on: macos-26
     # Simulator boot and screenshots can be slow on shared macOS runners.
     timeout-minutes: 60
