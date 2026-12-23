@@ -2733,6 +2733,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51289850084.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• Start a round from the drink in my glass",
+      "date": "2026-12-23T08:58:18Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51288288988.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Write more lines for coming back, going out and quiet mornings",
@@ -2902,18 +2911,17 @@
       "appID": "app.soireecrew.mobile.preview",
       "tintColor": "F4B33D",
       "notify": false
-    },
-    {
-      "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51247691444.1",
-      "title": "Soirée Crew Preview 0.2.89 · OTA",
-      "caption": "• Show profile photos to the crew once their owner says so\n• Make greetings and reminders say what is true tonight",
-      "date": "2026-12-23T04:39:54Z",
-      "appID": "app.soireecrew.mobile.preview",
-      "tintColor": "F4B33D",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-iphone-51289850084.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T08:58:18Z",
+      "notes": "• Start a round from the drink in my glass"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-iphone-51288288988.1",
       "channel": "preview",
