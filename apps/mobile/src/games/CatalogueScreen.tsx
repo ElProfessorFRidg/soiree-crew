@@ -13,7 +13,7 @@ import { Button, IconButton } from "@/ui/Button";
 import { Chip, Segmented } from "@/ui/controls";
 import { Icon } from "@/ui/Icon";
 import { Numeral, Text } from "@/ui/Text";
-import { useGameUi } from "./hooks";
+import { useGameUi, useTonightsTable } from "./hooks";
 import { useGameT } from "./i18n";
 import { useT } from "@/i18n";
 import { useGamesStore } from "./store";
@@ -99,6 +99,7 @@ function GameCardView({ game, width, height, compact = false }: { game: GameDefi
 
 /** O-44: swipeable catalogue with pagination, filter, and a Play button for the game on screen. */
 export function CatalogueScreen() {
+  useTonightsTable();
   const layout = useContentLayout();
   const spacing = useScreenSpacing();
   const i18n = useT();

@@ -9,7 +9,7 @@ import { it } from "./it";
 import { pt } from "./pt";
 import { ru } from "./ru";
 import type { GameMessageKey, GameMessages, GamePluralKey, PluralForms } from "./types";
-import { pluralCategory } from "@crew/units";
+import { elideFrench, pluralCategory } from "@crew/units";
 
 export type { GameMessageKey, GamePluralKey } from "./types";
 
@@ -26,9 +26,9 @@ function lookup(messages: GameMessages, key: string): unknown {
   return node;
 }
 
-function interpolate(template: string, params: Params | undefined, format: (n: number) => string): string {
+function interpolate(template: string, params: Params | undefined, format: (n: number) => string, language: UiLanguage): string {
   if (!params) return template;
-  return template.replace(/\{(\w+)\}/g, (match, name: string) => {
+  return (language === "fr" ? elideFrench(template, params) : template).replace(/\{(\w+)\}/g, (match, name: string) => {
     const value = params[name];
     if (value === undefined) return match;
     return typeof value === "number" ? format(value) : value;
@@ -50,12 +50,12 @@ export function createGameTranslator(language: UiLanguage): GameTranslator {
     language,
     t(key, params) {
       const value = lookup(messages, key);
-      return typeof value === "string" ? interpolate(value, params, format) : key;
+      return typeof value === "string" ? interpolate(value, params, format, language) : key;
     },
     plural(key, count, params) {
       const forms = lookup(messages, key) as PluralForms | undefined;
       if (!forms) return key;
-      return interpolate(forms[pluralCategory(language, count)] ?? forms.other, { count, ...params }, format);
+      return interpolate(forms[pluralCategory(language, count)] ?? forms.other, { count, ...params }, format, language);
     },
   };
 }

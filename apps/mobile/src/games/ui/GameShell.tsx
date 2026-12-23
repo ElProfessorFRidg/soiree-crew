@@ -26,16 +26,18 @@ import { inputText } from "@/ui/inputText";
 
 interface Props {
   gameId: GameId;
-  /** Round or turn line under the title. */
+  /** Round or cards left, under the title. */
   status?: string;
+  /** What the player holding the turn is doing, above their name: "C'est à", "À la lecture". */
+  turn?: string;
   /** The player holding the turn; shown prominently above the game area. */
   currentPlayerId?: string | null;
   /** The other participant when the game is a head-to-head round. */
   secondPlayerId?: string | null;
   /** Live timed phases (fuse, curve): the "?" is hidden so nobody stalls (research/games.md §2.0). */
   helpHidden?: boolean;
-  /** Where the add-drink button sits, away from the main tap zone of the game. */
-  fab?: "top" | "bottom" | "none";
+  /** The add-drink button in the header; off when the game has its own, or while nobody should stop. */
+  drink?: boolean;
   /** Everyone who sat at the table this game. */
   players: readonly TablePlayer[];
   /** Ids still playing. */
@@ -66,7 +68,7 @@ interface Props {
 }
 
 /** Frame of every game: header with back and "?", players sheet, add-drink button, toasts, and the level-3 way home. */
-export function GameShell({ gameId, status, currentPlayerId, secondPlayerId, helpHidden, fab = "bottom", players, activeIds, ledger, onRemovePlayer, onAddPlayer, onStop, over = false, onBack, online = false, footer, step, scroll = true, bleed = false, rules, playerNote, children }: Props) {
+export function GameShell({ gameId, status, turn, currentPlayerId, secondPlayerId, helpHidden, drink = true, players, activeIds, ledger, onRemovePlayer, onAddPlayer, onStop, over = false, onBack, online = false, footer, step, scroll = true, bleed = false, rules, playerNote, children }: Props) {
   useKeepAwake();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -110,15 +112,22 @@ export function GameShell({ gameId, status, currentPlayerId, secondPlayerId, hel
   const header = (
     <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
       <IconButton icon="back" accessibilityLabel={i18n.t("common.back")} onPress={back} />
-      <View style={styles.title}>
-        <Text variant="h3" numberOfLines={2} accessibilityRole="header">
-          {g.t(`games.${gameId}.name`)}
-        </Text>
-        {status ? <Text variant="small">{status}</Text> : null}
-      </View>
+      {/* Late in the night the way home matters more than the name of the game. */}
       {ui.level === 3 ? (
-        <Button label={g.t("shell.headHome")} icon="home" height={44} variant="secondary" onPress={() => router.replace("/(tabs)")} />
-      ) : null}
+        <Button label={g.t("shell.headHome")} icon="home" height={size.iconButton} variant="secondary" style={styles.title} onPress={() => router.replace("/(tabs)")} />
+      ) : (
+        <View style={styles.title}>
+          <Text variant="h3" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} accessibilityRole="header">
+            {g.t(`games.${gameId}.name`)}
+          </Text>
+          {status ? (
+            <Text variant="small" numberOfLines={1}>
+              {status}
+            </Text>
+          ) : null}
+        </View>
+      )}
+      {drink ? <DrinkFab inHeader /> : null}
       <IconButton icon="users" accessibilityLabel={g.t("shell.showPlayers")} onPress={() => setSheet("players")} />
       {helpHidden ? null : (
         <ScalePressable accessibilityLabel={g.t("shell.showRules")} onPress={() => setSheet("rules")} style={[styles.help, { backgroundColor: theme.surface2 }]}>
@@ -134,7 +143,7 @@ export function GameShell({ gameId, status, currentPlayerId, secondPlayerId, hel
   ) : (
     <ScrollView
       scrollEnabled={scroll}
-      contentContainerStyle={[styles.content, { paddingBottom: (footer ? 16 : insets.bottom + 24) + (fab === "bottom" ? 72 : 0) }]}
+      contentContainerStyle={[styles.content, { paddingBottom: (footer ? 16 : insets.bottom + 24) }]}
       keyboardShouldPersistTaps="handled"
     >
       {children}
@@ -146,14 +155,20 @@ export function GameShell({ gameId, status, currentPlayerId, secondPlayerId, hel
       {/* A swipe from the edge is a card, a stroke or a finger on the play area before it is a way out. */}
       <Stack.Screen options={{ gestureEnabled: over && !bleed && !onBack }} />
       {header}
+      {ui.level === 3 && status ? (
+        <Text variant="small" align="center" style={styles.lateStatus}>
+          {status}
+        </Text>
+      ) : null}
       {currentPlayer ? (
+        <View style={styles.turnRow}>
         <Animated.View
           key={`${currentPlayer.id}-${secondPlayer?.id ?? ""}`}
           entering={ui.calmMotion ? undefined : FadeIn.duration(duration.toggle)}
           style={[styles.turnBanner, { backgroundColor: theme.surfaceRaised, borderColor: theme.amber }]}
           accessible
           accessibilityLiveRegion="polite"
-          accessibilityLabel={`${status ?? g.t(`games.${gameId}.name`)}: ${currentPlayer.name}${secondPlayer ? `, ${secondPlayer.name}` : ""}`}
+          accessibilityLabel={`${turn ?? g.t(`games.${gameId}.name`)}: ${currentPlayer.name}${secondPlayer ? `, ${secondPlayer.name}` : ""}`}
         >
           <View style={[styles.turnAccent, { backgroundColor: theme.amber }]} />
           {secondPlayer ? (
@@ -169,18 +184,16 @@ export function GameShell({ gameId, status, currentPlayerId, secondPlayerId, hel
             <>
               <Avatar personId={currentPlayer.id} name={currentPlayer.name} size={ui.big ? 52 : 44} />
               <View style={styles.turnText}>
-                {status ? <Text variant="small" numberOfLines={1} color={theme.textSoft}>{status}</Text> : null}
+                {turn ? <Text variant="small" numberOfLines={1} color={theme.textSoft}>{turn}</Text> : null}
                 <Text variant="h2" numberOfLines={2}>{currentPlayer.name}</Text>
               </View>
             </>
           )}
         </Animated.View>
+        </View>
       ) : null}
       {body}
       {footer ? <Footer step={step}>{footer}</Footer> : null}
-      {fab === "none" ? null : (
-        <DrinkFab style={fab === "top" ? [styles.fabTop, { top: insets.top + 64 }] : [styles.fabBottom, { bottom: (footer ? 96 : 24) + insets.bottom + (ui.big ? 24 : 0) }]} />
-      )}
       <ToastHost bottomOffset={insets.bottom + 16} large={ui.big} />
       <Sheet
         visible={sheet === "rules"}
@@ -327,7 +340,9 @@ const styles = StyleSheet.create({
   header: { width: "100%", maxWidth: 980, alignSelf: "center", flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: space.screenX, paddingBottom: 8 },
   title: { flex: 1, minWidth: 0 },
   help: { width: size.iconButton, height: size.iconButton, borderRadius: radius.iconButton, alignItems: "center", justifyContent: "center" },
-  turnBanner: { width: "100%", maxWidth: 940, alignSelf: "center", flexDirection: "row", alignItems: "center", gap: 12, borderWidth: 1.5, borderRadius: radius.card, paddingVertical: 12, paddingHorizontal: 14, marginBottom: 8, overflow: "hidden" },
+  turnBanner: { width: "100%", flexDirection: "row", alignItems: "center", gap: 12, borderWidth: 1.5, borderRadius: radius.card, paddingVertical: 12, paddingHorizontal: 14, marginBottom: 8, overflow: "hidden" },
+  turnRow: { width: "100%", maxWidth: 980, alignSelf: "center", paddingHorizontal: space.screenX },
+  lateStatus: { paddingHorizontal: space.screenX, paddingBottom: 6 },
   turnAccent: { position: "absolute", left: 0, top: 0, bottom: 0, width: 5 },
   turnText: { flex: 1, minWidth: 0, gap: 2 },
   pairRow: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12 },
@@ -335,8 +350,6 @@ const styles = StyleSheet.create({
   pairName: { flex: 1, minWidth: 0 },
   content: { flexGrow: 1, width: "100%", maxWidth: 980, alignSelf: "center", paddingHorizontal: space.screenX, paddingTop: 8, gap: space.sectionGap },
   footer: { width: "100%", maxWidth: 980, alignSelf: "center", paddingHorizontal: space.screenX, paddingTop: 10, gap: 10 },
-  fabBottom: { position: "absolute", right: 16 },
-  fabTop: { position: "absolute", right: 16 },
   addRow: { flexDirection: "row", gap: 8, alignItems: "center" },
   input: { flex: 1, minHeight: size.input, borderRadius: radius.input, borderWidth: 1.5, paddingHorizontal: 14, ...inputText({ fontSize: 16, fontFamily: "Archivo-Medium" }) },
 });

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { palette } from "@crew/design-tokens";
-import { bigDeckReducer, cardsLeft, createBigDeck, fillCard, mathRandom, type BigDeckKind } from "@crew/games";
+import { bigDeckReducer, cardsLeft, createBigDeck, mathRandom, type BigDeckKind } from "@crew/games";
 import { haptic } from "@/motion/haptics";
 import { useTheme } from "@/theme";
 import { Button } from "@/ui/Button";
@@ -19,6 +19,7 @@ import { PenaltyList } from "../ui/PenaltyList";
 import { PlayerGrid } from "../ui/PlayerGrid";
 import { RoundTimer } from "../ui/RoundTimer";
 import { SwipeCard } from "../ui/SwipeCard";
+import { cardText } from "../cardText";
 import { CardTag, CardText, GameCard, cardColours, ids, useTable, type GameScreenProps } from "./common";
 
 const KIND_COLOUR: Record<BigDeckKind, string> = { dare: cardColours.amber, rule: cardColours.water, vote: cardColours.mint, minigame: cardColours.lavender };
@@ -52,7 +53,7 @@ export function BigDeckScreen({ session, content, onAgain }: GameScreenProps) {
 
   if (state.phase === "end") {
     return (
-      <GameShell {...shellProps} fab="top" over onAddPlayer={state.endReason === "notEnoughPlayers" ? shellProps.onAddPlayer : undefined}>
+      <GameShell {...shellProps} over onAddPlayer={state.endReason === "notEnoughPlayers" ? shellProps.onAddPlayer : undefined}>
         {state.endReason === "completed" ? <PenaltyList lines={state.lastPenalties} players={table.all} wasted={wasted} forfeits={content.forfeits} /> : null}
         <EndScreen session={session} activeIds={shellProps.activeIds} players={table.all} ledger={state.ledger} endReason={state.endReason} record={null} onAgain={onAgain} />
       </GameShell>
@@ -86,14 +87,14 @@ export function BigDeckScreen({ session, content, onAgain }: GameScreenProps) {
   );
 
   return (
-    <GameShell {...shellProps} currentPlayerId={drawer} status={`${g.t("games.bigDeck.turnOf", { name: table.nameOf(drawer) })}, ${g.plural("games.bigDeck.cardsLeft", cardsLeft(state))}`} fab="top" footer={footer}>
+    <GameShell {...shellProps} currentPlayerId={drawer} turn={g.t("shell.turn")} status={g.plural("games.bigDeck.cardsLeft", cardsLeft(state))} footer={footer}>
       <RoundTimer seconds={session.timerSeconds} roundKey={state.deck.length} paused={!current} />
       {state.activeRule ? (
         <Panel tint="water">
           <Text variant="label" color={palette.tint.waterText}>
             {g.t("games.bigDeck.activeRule")}
           </Text>
-          <Text color={palette.tint.waterText}>{fillCard(state.activeRule.card.text, { player: table.nameOf(state.activeRule.playerId), other: table.nameOf(state.activeRule.otherId) })}</Text>
+          <Text color={palette.tint.waterText}>{cardText(state.activeRule.card.text, { player: table.nameOf(state.activeRule.playerId), other: table.nameOf(state.activeRule.otherId) })}</Text>
           {ruleBreak ? (
             <>
               <Text variant="h3">{g.t("games.bigDeck.whoBroke")}</Text>
@@ -123,7 +124,7 @@ export function BigDeckScreen({ session, content, onAgain }: GameScreenProps) {
           <Dealt dealKey={state.deck.length}>
             <GameCard minHeight={ui.big ? 300 : 340}>
               <CardTag label={g.t(KIND_LABEL[current.card.kind])} colour={KIND_COLOUR[current.card.kind]} />
-              <CardText>{fillCard(current.card.text, names)}</CardText>
+              <CardText>{cardText(current.card.text, names)}</CardText>
               <Text variant="small" color={cardColours.muted}>
                 {table.nameOf(current.playerId)}
               </Text>

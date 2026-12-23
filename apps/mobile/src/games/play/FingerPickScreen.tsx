@@ -107,7 +107,7 @@ export function FingerPickScreen({ session, content }: GameScreenProps) {
       onStop={() => undefined}
       over
       onBack={naming ? () => setNaming(false) : undefined}
-      fab="none"
+      drink={false}
       scroll={false}
       bleed
     >

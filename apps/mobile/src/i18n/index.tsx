@@ -9,7 +9,7 @@ import { it } from "./it";
 import { pt } from "./pt";
 import { ru } from "./ru";
 import type { MessageKey, Messages, PluralForms, PluralKey } from "./types";
-import { pluralCategory } from "@crew/units";
+import { elideFrench, pluralCategory } from "@crew/units";
 
 export type { MessageKey, PluralKey } from "./types";
 
@@ -46,9 +46,9 @@ function lookup(messages: Messages, key: string): unknown {
   return node;
 }
 
-function interpolate(template: string, params: Params | undefined, format: (n: number) => string): string {
+function interpolate(template: string, params: Params | undefined, format: (n: number) => string, language: UiLanguage): string {
   if (!params) return template;
-  return template.replace(/\{(\w+)\}/g, (match, name: string) => {
+  return (language === "fr" ? elideFrench(template, params) : template).replace(/\{(\w+)\}/g, (match, name: string) => {
     const value = params[name];
     if (value === undefined) return match;
     return typeof value === "number" ? format(value) : value;
@@ -78,14 +78,14 @@ export function createTranslator(language: UiLanguage): Translator {
     t(key, params) {
       const value = lookup(messages, key);
       // A missing key is a build-time error through MessageKey; at runtime show the key, never a blank.
-      return typeof value === "string" ? interpolate(value, params, formatParam) : key;
+      return typeof value === "string" ? interpolate(value, params, formatParam, language) : key;
     },
     plural(key, count, params) {
       const forms = lookup(messages, key) as PluralForms | undefined;
       if (!forms) return key;
       const category = pluralCategory(language, count);
       const template = forms[category] ?? forms.other;
-      return interpolate(template, { count, ...params }, formatParam);
+      return interpolate(template, { count, ...params }, formatParam, language);
     },
   };
 }

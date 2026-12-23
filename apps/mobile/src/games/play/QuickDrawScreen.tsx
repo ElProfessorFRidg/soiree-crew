@@ -78,7 +78,7 @@ export function QuickDrawScreen({ session, content, onAgain }: GameScreenProps) 
   else if (state.phase === "found" || state.phase === "timeUp") footer = <Button label={g.t("games.quickDraw.next")} height={ui.action} onPress={() => dispatch({ type: "next" })} />;
 
   return (
-    <GameShell {...shellProps} currentPlayerId={drawing ? null : drawerId} status={g.t("games.quickDraw.drawerTurn", { name: table.nameOf(drawerId) })} footer={footer} fab={state.phase === "ready" ? "top" : "none"} scroll={!drawing}>
+    <GameShell {...shellProps} currentPlayerId={drawing ? null : drawerId} turn={g.t("shell.draws")} footer={footer} drink={state.phase === "ready"} scroll={!drawing}>
       {state.phase === "ready" ? (
         <>
           <ScalePressable

@@ -77,9 +77,8 @@ export function MinefieldScreen({ session, content, onAgain }: GameScreenProps) 
   const status = state.grids !== null ? g.t("games.minefield.grid", { number: state.gridNumber, total: state.grids }) : undefined;
 
   return (
-    <GameShell {...shellProps} currentPlayerId={player?.id} status={status} footer={footer} fab="top">
+    <GameShell {...shellProps} currentPlayerId={player?.id} turn={g.t("shell.turn")} status={status} footer={footer}>
       <View style={styles.head}>
-        <Text variant="h2">{g.t("games.minefield.turnOf", { name: player?.name ?? "" })}</Text>
         <Text variant="small" accessibilityLiveRegion="polite">
           {risk}
         </Text>

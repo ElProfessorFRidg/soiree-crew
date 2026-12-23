@@ -78,7 +78,7 @@ export function TollRoadScreen({ session, content, onAgain }: GameScreenProps) {
   );
 
   return (
-    <GameShell {...shellProps} currentPlayerId={driver?.id} status={g.t("games.tollRoad.onTheRoad", { name: driver?.name ?? "" })} footer={footer} fab="top">
+    <GameShell {...shellProps} currentPlayerId={driver?.id} turn={g.t("shell.onTheRoad")} footer={footer}>
       <Animated.View style={[styles.booths, checkpointPop]}>
         {Array.from({ length: CHECKPOINTS }, (_, i) => {
           const passed = i < state.checkpoint && !result;

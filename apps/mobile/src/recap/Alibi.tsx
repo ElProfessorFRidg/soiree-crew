@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Share, StyleSheet, View } from "react-native";
 import { contentFor } from "@crew/games";
 import { deckLanguage } from "@/games/i18n";
+import { cardText } from "@/games/cardText";
 import { useT } from "@/i18n";
 import { haptic } from "@/motion/haptics";
 import { Button } from "@/ui/Button";
@@ -18,7 +19,7 @@ export function Alibi({ names }: { names: string[] }) {
   const [index, setIndex] = useState(() => Math.floor(Math.random() * lines.length));
   // Changes with the line, and only once the names from last night have arrived.
   const who = names.length ? (names[index % names.length] ?? "") : "";
-  const line = (lines[index % lines.length] ?? "").replaceAll("{other}", who);
+  const line = cardText(lines[index % lines.length] ?? "", { other: who });
   if (!lines.length) return null;
   return (
     <Panel>

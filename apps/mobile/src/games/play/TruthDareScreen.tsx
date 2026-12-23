@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { duration } from "@crew/design-tokens";
-import { createTruthDare, fillCard, mathRandom, truthDareReducer, type TruthDareCard } from "@crew/games";
+import { createTruthDare, mathRandom, truthDareReducer, type TruthDareCard } from "@crew/games";
 import { haptic } from "@/motion/haptics";
 import { useTheme } from "@/theme";
 import { Button } from "@/ui/Button";
@@ -15,6 +15,7 @@ import { FlipCard } from "../ui/motion";
 import { PenaltyList } from "../ui/PenaltyList";
 import { RoundTimer } from "../ui/RoundTimer";
 import { SwipeCard } from "../ui/SwipeCard";
+import { cardText } from "../cardText";
 import { CardTag, CardText, GameCard, cardColours, ids, useTable, type GameScreenProps } from "./common";
 
 export function TruthDareScreen({ session, content, onAgain }: GameScreenProps) {
@@ -90,7 +91,7 @@ export function TruthDareScreen({ session, content, onAgain }: GameScreenProps) 
     );
 
   return (
-    <GameShell {...shellProps} currentPlayerId={player} status={g.t("games.truthDare.turnOf", { name: table.nameOf(player) })} footer={footer} fab="top">
+    <GameShell {...shellProps} currentPlayerId={player} turn={g.t("shell.turn")} footer={footer}>
       <RoundTimer seconds={session.timerSeconds} roundKey={state.turns} paused={state.phase !== "card"} />
       {/* MOT-06: a drawn card goes right when done, left when refused; the buttons do the same. */}
       <SwipeCard
@@ -112,7 +113,7 @@ export function TruthDareScreen({ session, content, onAgain }: GameScreenProps) 
           card ? (
             <GameCard style={[styles.back, { backgroundColor: card.kind === "truth" ? cardColours.water : cardColours.amber }]}>
               <CardTag label={card.kind === "truth" ? g.t("games.truthDare.truth") : g.t("games.truthDare.dare")} colour={theme.text} />
-              <CardText>{fillCard(card.item.value, { player: table.nameOf(card.playerId), other: table.nameOf(card.otherId) })}</CardText>
+              <CardText>{cardText(card.item.value, { player: table.nameOf(card.playerId), other: table.nameOf(card.otherId) })}</CardText>
               <Text variant="small" color={cardColours.muted}>
                 {table.nameOf(card.playerId)}
               </Text>

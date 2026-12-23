@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { palette, radius, size, space } from "@crew/design-tokens";
 import { GAME_LEVELS, gameById, type GameId } from "@crew/games";
@@ -13,7 +13,7 @@ import { Avatar } from "@/ui/Avatar";
 import { Button, IconButton } from "@/ui/Button";
 import { Chip, Segmented, Switch, Tag } from "@/ui/controls";
 import { Text } from "@/ui/Text";
-import { useGameUi } from "./hooks";
+import { useGameUi, useTonightsTable } from "./hooks";
 import { useGameT } from "./i18n";
 import {
   DEFAULT_SETTINGS,
@@ -43,6 +43,7 @@ export function SetupScreen({ gameId }: { gameId: GameId }) {
   const ui = useGameUi();
   const game = gameById(gameId);
   const table = useGamesStore((s) => s.table);
+  const guests = useGamesStore((s) => s.guests);
   const settings = { ...DEFAULT_SETTINGS, ...useGamesStore((s) => s.settings[gameId]) };
   const crews = useCrewData((s) => s.crews);
   const nameOf = useCrewNames();
@@ -51,11 +52,7 @@ export function SetupScreen({ gameId }: { gameId: GameId }) {
   const members = crews.flatMap((crew) => crew.members).filter((m, i, all) => all.findIndex((x) => x.id === m.id) === i);
   const missingMembers = members.filter((m) => !table.some((p) => p.crewMemberId === m.id));
 
-  useEffect(() => {
-    // First game on this phone: the table starts from the crew, when there is one (O-49).
-    if (table.length === 0 && members.length > 0) for (const m of members) addTablePlayer(nameOf(m.id, m.displayName), m.id);
-    // Only on first open; later edits of the table are the user's.
-  }, []);
+  useTonightsTable();
 
   const lock = useGameLock(game, table.length);
   const add = () => {
@@ -130,6 +127,16 @@ export function SetupScreen({ gameId }: { gameId: GameId }) {
           />
           <Button label="" icon="plus" accessibilityLabel={g.t("setup.addPlayer")} style={styles.square} onPress={add} />
         </View>
+        {guests.length ? (
+          <>
+            <Text variant="label">{g.t("setup.lastGuests")}</Text>
+            <View style={styles.chips}>
+              {guests.map((guest) => (
+                <Chip key={guest} label={guest} icon="plus" onPress={() => addTablePlayer(guest)} />
+              ))}
+            </View>
+          </>
+        ) : null}
         {missingMembers.length > 0 ? (
           <>
             <Text variant="label">{g.t("setup.fromCrew")}</Text>

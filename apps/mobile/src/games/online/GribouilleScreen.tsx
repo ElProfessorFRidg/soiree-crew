@@ -292,7 +292,7 @@ function Room({ initial, me, onLeft }: { initial: GribouilleView; me: string; on
       <GameShell
         {...shell}
         status={g.t("games.quickDraw.online.lobby")}
-        fab="none"
+        drink={false}
         over
         onBack={giveUpSeat}
         footer={
@@ -334,7 +334,7 @@ function Room({ initial, me, onLeft }: { initial: GribouilleView; me: string; on
     const [top, second] = room.ranking;
     const won = top && top.score > 0 && top.score > (second?.score ?? 0);
     return (
-      <GameShell {...shell} status={g.t("games.quickDraw.online.resultsTitle")} fab="top" over onBack={leave} footer={<Button label={g.t("end.otherGames")} height={ui.action} onPress={leave} />}>
+      <GameShell {...shell} status={g.t("games.quickDraw.online.resultsTitle")} over onBack={leave} footer={<Button label={g.t("end.otherGames")} height={ui.action} onPress={leave} />}>
         {top ? (
           <Animated.View entering={FadeIn.duration(duration.enter)} style={styles.block}>
             <Text variant="h2">{won ? g.t("games.quickDraw.online.winner", { name: top.name }) : g.t("end.noWinner")}</Text>
@@ -392,7 +392,7 @@ function Room({ initial, me, onLeft }: { initial: GribouilleView; me: string; on
       <GameShell
         {...shell}
         status={isDrawer ? g.t("games.quickDraw.online.youDraw") : g.t("games.quickDraw.online.drawerLine", { name: drawerName })}
-        fab="none"
+        drink={false}
         scroll={!isDrawer}
         footer={footer}
       >

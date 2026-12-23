@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+import type { TablePlayer } from "./store";
+import { freshPlayer, seatTable, type Seat, type TableNight } from "./table";
+
+const crew = ["ana", "bob", "chloe", "driss"].map((id) => ({ id, name: id }));
+const seat = (id: string, over: Partial<Seat> = {}): Seat => ({ id, name: id, driver: false, home: false, ...over });
+const state = (table: TablePlayer[] = [], night: TableNight | null = null, guests: string[] = []) => ({ table, night, guests });
+const names = (s: { table: TablePlayer[] }) => s.table.map((p) => p.name);
+const FRIDAY = "2026-12-18";
+const TUESDAY = "2026-12-22";
+
+describe("who sits at the table (O-49, QOL-02)", () => {
+  it("starts from the crew the first time, from those who are there during a party", () => {
+    expect(names(seatTable(state(), { key: TUESDAY, there: [], crew }))).toEqual(["ana", "bob", "chloe", "driss"]);
+    expect(names(seatTable(state(), { key: TUESDAY, there: [seat("ana"), seat("bob"), seat("driss")], crew }))).toEqual(["ana", "bob", "driss"]);
+  });
+
+  it("gives the driver a game without alcohol, for that evening only, unless they chose", () => {
+    const tonight = { key: FRIDAY, there: [seat("ana"), seat("driss", { driver: true })], crew };
+    const friday = seatTable(state(), tonight);
+    expect(friday.table.map((p) => p.noAlcohol)).toEqual([false, true]);
+    const chose = { ...friday, night: { key: FRIDAY, touched: true }, table: friday.table.map((p) => ({ ...p, noAlcohol: false, auto: false })) };
+    expect(seatTable(chose, tonight).table.map((p) => p.noAlcohol)).toEqual([false, false]);
+    const tuesday = seatTable(friday, { key: TUESDAY, there: [seat("ana"), seat("driss")], crew });
+    expect(tuesday.table.map((p) => p.noAlcohol)).toEqual([false, false]);
+  });
+
+  it("keeps someone who never drinks without alcohol from one evening to the next", () => {
+    const table = [{ ...freshPlayer("ana", "ana", true), noAlcohol: true, auto: false }, freshPlayer("bob", "bob", true)];
+    expect(seatTable(state(table, { key: FRIDAY, touched: true }), { key: TUESDAY, there: [], crew }).table[0]!.noAlcohol).toBe(true);
+  });
+
+  it("does not bring back last week's guests, but offers them", () => {
+    const table = [freshPlayer("ana", "ana", true), freshPlayer("bob", "bob", true), freshPlayer("x1", "Léo", false)];
+    const next = seatTable(state(table, { key: FRIDAY, touched: true }, ["Inès", "Léo"]), { key: TUESDAY, there: [], crew });
+    expect(names(next)).toEqual(["ana", "bob"]);
+    expect(next.guests).toEqual(["Léo", "Inès"]);
+  });
+
+  it("lets latecomers in until the table is arranged by hand, then leaves it alone", () => {
+    const early = seatTable(state(), { key: TUESDAY, there: [seat("ana"), seat("bob")], crew });
+    const late = { key: TUESDAY, there: [seat("ana"), seat("bob"), seat("chloe")], crew };
+    expect(names(seatTable(early, late))).toEqual(["ana", "bob", "chloe"]);
+    const arranged = { ...early, night: { key: TUESDAY, touched: true } };
+    expect(seatTable(arranged, late)).toBe(arranged);
+  });
+
+  it("frees the place of someone who went home, unless they were added by hand", () => {
+    const table = [freshPlayer("ana", "ana", true), freshPlayer("bob", "bob", true), { ...freshPlayer("driss", "driss", true), added: true }];
+    const there = [seat("ana"), seat("bob", { home: true }), seat("driss", { home: true })];
+    expect(names(seatTable(state(table, { key: TUESDAY, touched: true }), { key: TUESDAY, there, crew }))).toEqual(["ana", "driss"]);
+  });
+
+  it("changes nothing when nothing changed", () => {
+    const tonight = { key: TUESDAY, there: [seat("ana"), seat("bob", { driver: true })], crew };
+    const once = seatTable(state(), tonight);
+    expect(seatTable(once, tonight)).toBe(once);
+  });
+});
