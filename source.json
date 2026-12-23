@@ -2733,6 +2733,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51282038454.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• Open the curve again, and catch the mistake that closed it",
+      "date": "2026-12-23T08:16:37Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51280712852.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Offer the driver nothing with alcohol, and write evening dares in every language",
@@ -2902,18 +2911,17 @@
       "appID": "app.soireecrew.mobile.preview",
       "tintColor": "F4B33D",
       "notify": false
-    },
-    {
-      "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51236454287.1",
-      "title": "Soirée Crew Preview 0.2.89 · OTA",
-      "caption": "• Document the return flow and guard the screen routes\n• Give the server one rule for who is there, home, quiet or gone\n• Settle shared money once and only count who was really there",
-      "date": "2026-12-23T03:26:31Z",
-      "appID": "app.soireecrew.mobile.preview",
-      "tintColor": "F4B33D",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-iphone-51282038454.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T08:16:37Z",
+      "notes": "• Open the curve again, and catch the mistake that closed it"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-iphone-51280712852.1",
       "channel": "preview",
