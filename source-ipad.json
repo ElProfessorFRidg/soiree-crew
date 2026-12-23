@@ -5839,6 +5839,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51257568705.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• Make the light theme readable and close the holes left by empty blocks",
+      "date": "2026-12-23T05:44:39Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51255748568.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Set the games table from tonight, and clear the header of every game\n• Ask the bar what goes together instead of listing 120 bottles",
@@ -6018,20 +6027,17 @@
       "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.82-preview.54%2Bbuild.404/soiree-crew-ipad-unsigned.ipa",
       "appID": "app.soireecrew.mobile.preview",
       "notify": false
-    },
-    {
-      "identifier": "preview-0.2.81-403",
-      "title": "Soirée Crew Preview 0.2.81 (403)",
-      "caption": "• Bump the other-minors group across 1 directory with 3 updates\n• Bump react-native-qrcode-svg (#49)\n• Bump the other-patches group with 4 updates (#47)",
-      "date": "2026-12-08T05:59:21Z",
-      "tintColor": "F4B33D",
-      "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.81-preview.53%2Bbuild.403/ipad/banner.png",
-      "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.81-preview.53%2Bbuild.403/soiree-crew-ipad-unsigned.ipa",
-      "appID": "app.soireecrew.mobile.preview",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-ipad-51257568705.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T05:44:39Z",
+      "notes": "• Make the light theme readable and close the holes left by empty blocks"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-ipad-51255748568.1",
       "channel": "preview",
