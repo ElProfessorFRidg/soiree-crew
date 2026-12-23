@@ -2,7 +2,7 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useT } from "@/i18n";
 import { haptic } from "@/motion/haptics";
-import { useCrewData } from "@/server/crewData";
+import { usePeople } from "@/party/people";
 import { showFailure } from "@/server/errors";
 import { addPoolMembers, type PoolDetail } from "@/server/moneyData";
 import { Button } from "@/ui/Button";
@@ -16,12 +16,12 @@ import { showToast } from "@/ui/Toast";
  */
 export function PoolMembers({ detail, nameOf, onAdded }: { detail: PoolDetail; nameOf: (userId: string, fallback?: string) => string; onAdded: () => void }) {
   const i18n = useT();
-  const crew = useCrewData((state) => state.crews.find((c) => c.id === detail.pool.crewId));
+  const people = usePeople(detail.pool.crewId, detail.pool.partyId);
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const inPool = new Set(detail.members.map((m) => m.userId));
-  const outside = (crew?.members ?? []).filter((m) => !inPool.has(m.id));
+  const outside = people.filter((m) => !inPool.has(m.id));
 
   const add = () => {
     setBusy(true);
@@ -42,7 +42,7 @@ export function PoolMembers({ detail, nameOf, onAdded }: { detail: PoolDetail; n
       <Text variant="small">
         {new Intl.ListFormat(i18n.locale, { type: "conjunction" }).format(detail.members.map((m) => nameOf(m.userId, m.name)))}
       </Text>
-      {crew && outside.length && !open ? <Button label={i18n.t("money.addMembers")} icon="plus" variant="outline" height={40} onPress={() => setOpen(true)} /> : null}
+      {outside.length && !open ? <Button label={i18n.t("money.addMembers")} icon="plus" variant="outline" height={40} onPress={() => setOpen(true)} /> : null}
       {open ? (
         <Panel>
           <Text variant="label">{i18n.t("money.addMembers")}</Text>

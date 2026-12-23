@@ -3,7 +3,7 @@ import { z } from "zod";
 import { DANGER_CAP, estimateBac, ethanolGrams, type BodyProfile } from "@crew/bac";
 import { seasonBounds } from "@crew/territory";
 import { AC_CONFIG, CONFIRMABLE_MS, verifyDrinks } from "../anticheat";
-import { assertCrewMember, HttpError, requireUser, type Context } from "../context";
+import { assertCrewMember, assertSavedCrew, HttpError, requireUser, type Context } from "../context";
 import { intakeOf } from "../nightWatch";
 import { holdsAlcohol } from "../alcohol";
 import { crewTimeZone, currentSeason } from "../territory";
@@ -356,6 +356,7 @@ export function leaderboardRoutes(app: FastifyInstance, ctx: Context): void {
     assertCleanText(input.description);
     assertCleanText(input.city);
     if (input.open) {
+      await assertSavedCrew(ctx, request.params.id, user.id);
       const name = (await ctx.db.query<{ name: string }>("select name from crews where id = $1", [request.params.id]))[0]?.name;
       assertCleanText(name);
     }

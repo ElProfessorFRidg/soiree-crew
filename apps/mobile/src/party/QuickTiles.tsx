@@ -60,7 +60,8 @@ export function MoreChips({ i18n }: { i18n: Translator }) {
           { label: i18n.t("money.open"), icon: "euro" as const, go: () => router.push("/money") },
           { label: i18n.t("items.open"), icon: "check" as const, go: () => router.push({ pathname: "/items", params: { partyId } }) },
           { label: i18n.t("album.open"), icon: "camera" as const, go: () => router.push({ pathname: "/album", params: { partyId } }) },
-          { label: i18n.t("whereTo.open"), icon: "pin" as const, go: () => router.push({ pathname: "/where-to", params: { id: partyId } }) },
+          // It picks among a crew's bars.
+          ...(live?.party.withoutCrew ? [] : [{ label: i18n.t("whereTo.open"), icon: "pin" as const, go: () => router.push({ pathname: "/where-to", params: { id: partyId } }) }]),
         ]
       : []),
   ];

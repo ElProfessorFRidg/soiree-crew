@@ -32,8 +32,7 @@ import { moodIcon } from "@/crew/moods";
 import { LiveDot } from "@/ui/LiveDot";
 import { Numeral, Text } from "@/ui/Text";
 import { AddDrinkButton } from "./AddDrinkButton";
-import { CrewStrip } from "./CrewStrip";
-import { InviteTonight } from "./InviteTonight";
+import { CrewStrip, PartyDoor, useAloneAtParty } from "./CrewStrip";
 import { MoreChips, QuickTiles } from "./QuickTiles";
 import { ReconnectCard } from "@/crew/ReconnectCard";
 import { SosBanner } from "@/crew/SosBanner";
@@ -330,8 +329,8 @@ function NoEstimateParty() {
           <NotificationBell />
         </View>
         <ReconnectCard />
+        <CrewStrip />
         <DetectedSettingsCard />
-        <InviteTonight now={Date.now()} />
         <Animated.View entering={FadeIn.duration(duration.enter).easing(easings.out)} style={styles.level}>
           <NoEstimateCard />
           <EstimatePreview accent={false} sample />
@@ -352,7 +351,6 @@ function NoEstimateParty() {
             />
           ))}
         </View>
-        <CrewStrip />
         <PartyBoard />
       </ScrollView>
     </View>
@@ -590,7 +588,7 @@ function CurrentVenueRow({ i18n }: { i18n: Translator }) {
           onPress={() => router.push({ pathname: "/venue", params: { id: venue.id } })}
         />
       ) : null}
-      {live ? (
+      {live && !live.party.withoutCrew ? (
         <Row
           title={i18n.t("ranking.seeAll")}
           leading={<Icon name="trophy" color={theme.textMuted} />}
@@ -619,6 +617,8 @@ function PartyTitle({ i18n, morning = false }: { i18n: Translator; morning?: boo
 }
 
 function LevelZero(props: LevelProps) {
+  const atParty = useLiveParty() !== null;
+  const alone = useAloneAtParty();
   const layout = useContentLayout();
   const { i18n, now } = props;
   const theme = useTheme();
@@ -637,7 +637,6 @@ function LevelZero(props: LevelProps) {
       <View style={[styles.dashboard, { flexDirection: layout.split ? "row" : "column" }]}>
       <View style={[styles.dashboardColumn, layout.split ? styles.flex : undefined]}>
       <DetectedSettingsCard />
-      <InviteTonight now={now} />
       <BacHero {...props} size={124} />
       <Text>{trendLine(props, hourCycle)}</Text>
       <DrivingPanels {...props} />
@@ -669,14 +668,17 @@ function LevelZero(props: LevelProps) {
           />
         )}
       </View>
+      {/* Before a night, starting or joining one is seen without scrolling, on a small phone too; during it, my drinks are,
+          once somebody else is in. */}
+      {atParty && !alone ? null : <CrewStrip />}
       {props.morning ? null : <MyDrinksRow now={now} exclude={props.againKey} big={false} />}
+      {atParty && !alone ? <CrewStrip /> : null}
       <StatusRow {...props} />
       <EveningFood i18n={i18n} now={now} />
       </View>
       <View style={[styles.dashboardColumn, layout.split ? styles.flex : undefined]}>
       <FirstNightPreview />
       <FirstRunChecklist />
-      <CrewStrip />
       <QuickTiles i18n={i18n} />
       <PartyBoard />
       <View>
@@ -709,7 +711,9 @@ function LevelOne(props: LevelProps) {
         <NotificationBell />
       </View>
       <BacHero {...props} size={140} />
-      <CrewStrip big />
+      <View style={styles.underNumber}>
+        <CrewStrip big />
+      </View>
       <Text style={{ fontSize: 18, lineHeight: 24 }}>
         {rising ? `${unitLabel}. ${i18n.t("party.stillRising")}` : trendLine(props, hourCycle)}
       </Text>
@@ -799,6 +803,7 @@ function LevelTwo(props: LevelProps) {
         />
         <Button label={i18n.t("party.sos")} icon="alert" iconSize={34} fontSize={20} vertical height={140} variant="danger" style={styles.bigCell} onPress={() => router.push("/sos")} />
       </View>
+      <PartyDoor />
       <StatusRow {...props} />
       <LevelPicker {...props} />
     </>
@@ -873,6 +878,8 @@ function PoisoningCard({ live, i18n }: { live: LiveBac; i18n: Translator }) {
 }
 
 const styles = StyleSheet.create({
+  // The comma of the big number hangs below its line.
+  underNumber: { marginTop: 8, gap: 10 },
   moodBand: { position: "absolute", left: 0, right: 0, height: 4, zIndex: 2, opacity: 0.9 },
   screen: { flex: 1 },
   content: {

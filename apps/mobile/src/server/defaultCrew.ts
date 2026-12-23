@@ -18,6 +18,13 @@ export function useDefaultCrew(asked?: string | null): Crew | null {
   return chooseCrew(crews, asked, live, last);
 }
 
+/** The same where a night without a crew, or another crew's as a guest, counts too: money, cheers. */
+export function useDefaultGroup(asked?: string | null): string | null {
+  const party = useLiveParty()?.party;
+  const crew = useDefaultCrew(asked);
+  return asked ?? (party && (party.withoutCrew || party.guest) ? party.crewId : null) ?? crew?.id ?? null;
+}
+
 /** Called by the crew switchers, so the next screen and the next launch open on the same crew. */
 export function rememberCrew(crewId: string): void {
   if (useAppStore.getState().lastCrewId !== crewId) useAppStore.setState({ lastCrewId: crewId });

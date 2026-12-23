@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { AC_CONFIG } from "../anticheat";
-import { assertCrewMember, requireUser, type Context } from "../context";
+import { assertCrewMember, belongingTo, HttpError, requireUser, type Context } from "../context";
 import { RateLimiter } from "../ratelimit";
 import { updateBoss } from "../territory";
 import { OPEN_CHECK_IN_MS } from "../partyLife";
@@ -22,19 +22,24 @@ export function cheersRoutes(app: FastifyInstance, ctx: Context): void {
   app.post("/v1/cheers", async (request) => {
     const user = requireUser(request);
     knocks.check(user.id);
-    const { crewId } = z.object({ crewId: z.string().uuid() }).parse(request.body);
-    await assertCrewMember(ctx, crewId, user.id);
+    const { crewId, partyId } = z.object({ crewId: z.string().uuid(), partyId: z.string().uuid().nullish() }).parse(request.body);
+    // Guests of the party cheers with the people there, without being in the crew.
+    if (!(await belongingTo(ctx, user.id, crewId, partyId, [user.id])).has(user.id)) throw new HttpError(404, "not_found");
     const now = ctx.now();
+    const inCrew = (await ctx.db.query("select 1 from crew_members where crew_id = $1 and user_id = $2", [crewId, user.id])).length > 0;
+    if (!inCrew && !(await ctx.db.query("select 1 from parties where id = $1 and closed_at is null and starts_at <= $2 and ends_at >= $2", [partyId, now])).length) throw new HttpError(409, "party_not_live");
     const outcome = await ctx.db.transaction(async (tx) => {
       const other = (
         await tx.query<{ id: string; user_id: string }>(
-          `select id, user_id from cheer_bumps where crew_id = $1 and user_id <> $2 and not matched and at between $3 and $4
+          // Two people of the crew, or two people of the same party.
+          `select id, user_id from cheer_bumps b where crew_id = $1 and user_id <> $2 and not matched and at between $3 and $4
+             and (party_id = $6 or ($7 and exists (select 1 from crew_members m where m.crew_id = b.crew_id and m.user_id = b.user_id)))
            order by abs(at - $5) limit 1 for update`,
-          [crewId, user.id, now - MATCH_MS, now + MATCH_MS, now],
+          [crewId, user.id, now - MATCH_MS, now + MATCH_MS, now, partyId ?? null, inCrew],
         )
       )[0];
       if (!other) {
-        await tx.query("insert into cheer_bumps (id, user_id, crew_id, at) values ($1, $2, $3, $4)", [randomUUID(), user.id, crewId, now]);
+        await tx.query("insert into cheer_bumps (id, user_id, crew_id, party_id, at) values ($1, $2, $3, $4, $5)", [randomUUID(), user.id, crewId, partyId ?? null, now]);
         return null;
       }
       await tx.query("update cheer_bumps set matched = true where id = $1", [other.id]);

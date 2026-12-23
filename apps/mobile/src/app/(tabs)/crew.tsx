@@ -7,13 +7,16 @@ import { CreateCrewForm, JoinByCode, type CrewDraft } from "@/crew/AddCrew";
 import { CrewArrival } from "@/crew/CrewArrival";
 import { ReconnectCard, useSessionEnded } from "@/crew/ReconnectCard";
 import { CrewPage, DeclinedParty, partyWhen, useUnreadTotal } from "@/crew/CrewPage";
-import { crewErrorMessage, inviteIsOver } from "@/crew/invite";
+import { crewErrorMessage } from "@/crew/invite";
+import { showJoined } from "@/crew/showJoined";
 import { moodIcon } from "@/crew/moods";
 import { splitParties } from "@/crew/nights";
 import { PublicCrewList } from "@/crew/PublicCrewList";
 import { ServerLine } from "@/crew/ServerChoice";
 import { SosBanner } from "@/crew/SosBanner";
-import { bringCrew, decideJoinRequest, refreshInvitations, useInvitations, type JoinRequest } from "@/server/socialData";
+import { decideJoinRequest, refreshInvitations, useInvitations, type JoinRequest } from "@/server/socialData";
+import { InvitationCard } from "@/party/Invitation";
+import { CrewOfferCard } from "@/party/KeepGroup";
 import { NightAlerts } from "@/party/NightAlerts";
 import { useT } from "@/i18n";
 import { haptic } from "@/motion/haptics";
@@ -30,61 +33,9 @@ import { LiveDot } from "@/ui/LiveDot";
 import { Screen } from "@/ui/Screen";
 import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
-import { PartyAnswer } from "@/party/PartyAnswer";
-import { WhoIsGoing } from "@/party/WhoIsGoing";
 import { usePendingInvite } from "@/server/pendingInvite";
 import { refreshRadar } from "@/server/radarData";
 import { showFailure } from "@/server/errors";
-
-function InvitationCard({ party, crewName }: { party: Party; crewName: string }) {
-  const i18n = useT();
-  const theme = useTheme();
-  const hourCycle = useAppStore((state) => state.preferences.hourCycle);
-  const crews = useCrewData((state) => state.crews);
-  const [bringing, setBringing] = useState<string | null>(null);
-  // COM-05: someone met at a bar asked me, maybe with my crew: I pick which crew comes along.
-  const mayBring = party.guest?.mayBringCrew === true && crews.length > 0;
-  return (
-    <Panel>
-      <View style={styles.titleRow}>
-        <Icon name={moodIcon(party.mood)} color={theme.amberText} />
-        <Text variant="h3" style={styles.flex}>
-          {party.name || i18n.t(`newParty.moods.${party.mood}`)}
-        </Text>
-      </View>
-      <Text variant="small">
-        {party.guest ? i18n.t("crew.guestInvite", { name: party.guest.invitedBy ?? "?" }) : crewName}, {partyWhen(party, i18n, hourCycle)}
-      </Text>
-      <WhoIsGoing party={party} />
-      <PartyAnswer party={party} title={party.name} />
-      {mayBring ? (
-        <>
-          <Text variant="small">{i18n.t("crew.bringCrewHint")}</Text>
-          <View style={styles.wrap}>
-            {crews.map((c) => (
-              <Chip
-                key={c.id}
-                label={bringing === c.id ? i18n.t("crew.bringing") : c.name}
-                icon="users"
-                onPress={() => {
-                  if (bringing) return;
-                  setBringing(c.id);
-                  bringCrew(party.id, c.id)
-                    .then((count) => {
-                      haptic.confirmed();
-                      showToast({ message: i18n.plural("crew.broughtCrew", count) });
-                    })
-                    .catch(showFailure(i18n))
-                    .finally(() => setBringing(null));
-                }}
-              />
-            ))}
-          </View>
-        </>
-      ) : null}
-    </Panel>
-  );
-}
 
 /** COM-05: someone asked to join an open party I host; one tap lets them in or not. */
 function JoinRequestCard({ request }: { request: JoinRequest }) {
@@ -145,9 +96,9 @@ function AddCrewPanel({ busy, onCode, onCreate, onDiscover }: { busy: "create" |
   return (
     <Animated.View entering={FadeIn.duration(duration.enter)} style={styles.addBlock}>
       <Text variant="label">{i18n.t("crew.joinCrew")}</Text>
-      <JoinByCode busy={busy === "join"} onSubmit={onCode} />
+      <JoinByCode secondary busy={busy === "join"} onSubmit={onCode} />
       <Text variant="label">{i18n.t("crew.newCrew")}</Text>
-      <CreateCrewForm withKind busy={busy === "create"} onSubmit={onCreate} />
+      <CreateCrewForm withKind secondary busy={busy === "create"} onSubmit={onCreate} />
       <Button label={i18n.t("crewHub.seePublic")} icon="search" variant="outline" height={48} onPress={onDiscover} />
     </Animated.View>
   );
@@ -175,6 +126,7 @@ export default function CrewScreen() {
   const [busy, setBusy] = useState<"create" | "join" | null>(null);
   const pendingInvite = usePendingInvite((state) => state.invite);
   const joinRequests = useInvitations((state) => state.joinRequests);
+  const crewOffers = useInvitations((state) => state.crewOffers);
 
   // O-36: the badge and the requests are fresh whenever the tab shows.
   useFocusEffect(
@@ -193,31 +145,15 @@ export default function CrewScreen() {
     }, [asked, show]),
   );
 
-  // QOL-05: an invite link opened before signing up is accepted as soon as the account exists. It
-  // waits for the next visit when the server could not be reached.
-  const joining = useRef(false);
+  // QOL-05: an invite link opened before signing up is taken up by the code screen. Once per visit of the
+  // app: when the server could not be reached, going back must not open it again.
+  const offered = useRef<string | null>(null);
   useFocusEffect(
     useCallback(() => {
-      if (!session || !pendingInvite || joining.current) return;
-      const done = () => void usePendingInvite.setState({ invite: null });
-      if (session.url !== pendingInvite.server) return done();
-      joining.current = true;
-      void acceptInvite(pendingInvite.code)
-        .then((crewId) => {
-          done();
-          haptic.confirmed();
-          showToast({ message: i18n.t("join.joined") });
-          show(crewId);
-        })
-        .catch((error: unknown) => {
-          if (!inviteIsOver(error)) return showFailure(i18n)(error);
-          done();
-          showToast({ tone: "danger", message: i18n.t("join.failed") });
-        })
-        .finally(() => {
-          joining.current = false;
-        });
-    }, [session, pendingInvite, i18n, show]),
+      if (!session || !pendingInvite || offered.current === pendingInvite.code) return;
+      offered.current = pendingInvite.code;
+      router.push("/join");
+    }, [session, pendingInvite]),
   );
 
   if (!session) {
@@ -237,7 +173,7 @@ export default function CrewScreen() {
   const ofSelected = (p: Party) => p.crewId === selected?.id && !p.guest;
   const elsewhere = going.filter(isElsewhere);
   const declinedElsewhere = declined.filter(isElsewhere);
-  const hostOf = (p: Party) => (p.guest ? i18n.t("crew.guestInvite", { name: p.guest.invitedBy ?? "?" }) : crewNameOf(p.crewId));
+  const hostOf = (p: Party) => (p.guest && !p.withoutCrew ? i18n.t("crew.guestInvite", { name: p.guest.invitedBy ?? "?" }) : crewNameOf(p.crewId));
 
   const onCode = (code: string, server: string | null) => {
     const url = server ? normaliseServerUrl(server) : null;
@@ -248,10 +184,10 @@ export default function CrewScreen() {
     }
     setBusy("join");
     acceptInvite(code)
-      .then((crewId) => {
+      .then((joined) => {
         haptic.confirmed();
-        showToast({ message: i18n.t("join.joined") });
-        show(crewId);
+        showJoined(joined, i18n, router.navigate);
+        if (!joined.partyId) show(joined.crewId);
       })
       .catch((error: unknown) => showToast({ tone: "danger", message: crewErrorMessage(error, i18n) }))
       .finally(() => setBusy(null));
@@ -332,6 +268,14 @@ export default function CrewScreen() {
         </View>
       ) : null}
 
+      {view === "mine" && crewOffers?.length ? (
+        <View key="offers" style={styles.section}>
+          <Text variant="label">{i18n.t("keepGroup.offers")}</Text>
+          {crewOffers.map((offer) => (
+            <CrewOfferCard key={offer.crewId} offer={offer} />
+          ))}
+        </View>
+      ) : null}
       {view === "mine" && invitations.length ? (
         <View key="invitations" style={styles.section}>
           <Text variant="label">{i18n.t("crew.invitations")}</Text>
@@ -350,12 +294,12 @@ export default function CrewScreen() {
       ) : null}
       {view === "mine" && elsewhere.length + declinedElsewhere.length ? (
         <View key="elsewhere">
-          <Text variant="label">{i18n.t("crew.upcoming")}</Text>
+          <Text variant="label">{i18n.t(elsewhere.some((p) => p.live) ? "party.tonight" : "crew.upcoming")}</Text>
           {elsewhere.map((party, index) => (
             <Row
               key={party.id}
               title={party.name || i18n.t(`newParty.moods.${party.mood}`)}
-              subtitle={`${hostOf(party)}, ${partyWhen(party, i18n, hourCycle)}`}
+              subtitle={[hostOf(party), partyWhen(party, i18n, hourCycle)].filter(Boolean).join(", ")}
               leading={party.live ? <LiveDot size={10} /> : <Icon name={moodIcon(party.mood)} color={theme.textMuted} />}
               trailing={<Icon name="chev" color={theme.textMuted} />}
               onPress={() => router.push({ pathname: "/live", params: { id: party.id } })}
@@ -382,10 +326,12 @@ export default function CrewScreen() {
         </ScrollView>
       ) : null}
 
-      {view === "mine" && crews.length === 0 ? (
-        <Text key="none" muted>
-          {i18n.t("crew.noCrew")}
-        </Text>
+      {view === "mine" && crews.length === 0 && !elsewhere.some((p) => p.live) ? (
+        <View key="none" style={styles.section}>
+          <Text muted>{i18n.t("crew.noCrew")}</Text>
+          {/* One main button at a time: an answer someone waits for comes first. */}
+          <Button label={i18n.t("crew.newParty")} icon="plus" variant={crewOffers?.length ? "secondary" : "primary"} height={56} onPress={() => router.push("/new-party")} />
+        </View>
       ) : null}
       {view === "mine" && showAdd && crews.length !== 1 ? addPanel : null}
 
@@ -408,7 +354,6 @@ export default function CrewScreen() {
 }
 
 const styles = StyleSheet.create({
-  wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   headerActions: { flexDirection: "row", gap: 8 },
   flex: { flex: 1 },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 10 },

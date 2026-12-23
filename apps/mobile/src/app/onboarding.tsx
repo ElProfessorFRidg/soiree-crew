@@ -12,6 +12,8 @@ import { BackStep } from "@/onboarding/BackStep";
 import { ConsentPanel } from "@/onboarding/ConsentPanel";
 import { ageFromBirthDate, bodyDraft, freshDraft, nextStep, previousStep, progress, resumeStep, type FlowContext, type OnboardingDraft, type Step } from "@/onboarding/flow";
 import { CrewStep } from "@/onboarding/CrewStep";
+import { skipArrival } from "@/onboarding/skipArrival";
+import { liveRoute } from "@/party/rules";
 import { BacStep, PhotoStep } from "@/onboarding/IdentitySteps";
 import { removeProfilePhoto, uploadProfilePhoto } from "@/onboarding/profilePhoto";
 import { askForReminders, NotificationsStep } from "@/onboarding/NotificationsStep";
@@ -21,6 +23,7 @@ import { ValueCards } from "@/onboarding/ValueCards";
 import { draftFromProfile, saveProfile } from "@/profile/saveProfile";
 import { useCrewData } from "@/server/crewData";
 import { useLastAccount } from "@/server/lastAccount";
+import { usePendingInvite } from "@/server/pendingInvite";
 import { useRestore } from "@/server/restore";
 import { useSession } from "@/server/session";
 import { useAppStore } from "@/state/store";
@@ -129,12 +132,15 @@ export default function Onboarding() {
   const update = (patch: Partial<OnboardingDraft>) =>
     useAppStore.setState((state) => ({ onboarding: { ...draftOf(state.onboarding), ...patch, savedAt: Date.now() } }));
 
+  const pendingInvite = usePendingInvite((state) => state.invite);
   const context: FlowContext = {
     signedIn: session !== null,
     accountVisited: draft.accountVisited,
     existing: draft.existing,
     hasCrew: draft.hasCrew,
     health: draft.health,
+    // Still true on the step itself, where accepting uses the invite up.
+    invited: draft.step === "crew" || (pendingInvite !== null && pendingInvite.server === session?.url),
     notificationsSupported: Platform.OS !== "web",
     notificationsAnswered,
   };
@@ -355,6 +361,13 @@ export default function Onboarding() {
             onDraft={(account) => update({ account, birthDate: account.birthDate })}
             onAccount={({ existing, joined }) => update({ existing, ...(joined ? { hasCrew: true } : {}) })}
             onAuthenticated={leaveAccount}
+            onParty={(partyId) => {
+              // Someone is waiting for them: the party opens now, the rest of the questions can wait.
+              completed.current = true;
+              skipArrival();
+              router.replace("/(tabs)");
+              router.push(liveRoute(partyId));
+            }}
           />
         ) : null}
         {step === "back" ? <BackStep name={name} personId={personId} onOpen={finish} /> : null}

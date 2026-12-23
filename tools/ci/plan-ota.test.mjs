@@ -42,6 +42,11 @@ it("lets CI and server deployment changes ride along with an OTA update", () => 
   expect(() => planUpdate({ ...preview, paths: [".github/workflows/build.yml", "tools/ci/report-route.mjs", "deploy/ota/server.mjs", "apps/mobile/src/i18n/fr.ts"] })).not.toThrow();
 });
 
+it("lets the pictures of a design review ride along, not the tokens and icons the app reads", () => {
+  expect(() => planUpdate({ ...preview, paths: ["design/reviews/2026-12-22-crew-optional/07-qa/host.png", "apps/mobile/src/i18n/fr.ts"] })).not.toThrow();
+  expect(() => planUpdate({ ...preview, paths: ["design/tokens.json"] })).toThrow("require a new IPA");
+});
+
 it("rejects another device, build, channel, update server or server configuration", () => {
   for (const changes of [
     { tag: "v0.2.12+build.310" },

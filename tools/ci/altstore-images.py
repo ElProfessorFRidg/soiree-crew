@@ -11,6 +11,8 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 # Same order as SHOWCASE in altstore-source.mjs: the screens that show the app best come first.
 SHOWCASE = ["party", "add-drink", "curve", "games", "my-stats", "history", "leaderboard", "bars", "me", "limits"]
+# And the same limit as MAX_NEW there.
+MAX_NEW = 3
 INK = (20, 16, 13)
 DEEP = (10, 8, 7)
 AMBER = (244, 179, 61)
@@ -33,9 +35,12 @@ def screen_name(file):
 
 
 def showcase(folder):
-    files = [f for f in os.listdir(folder) if f.endswith(".png") and f != "banner.png"]
+    """The new screens of the version first ("19-new.bars.png"), then the usual ones, as in altstore-source.mjs."""
+    files = sorted(f for f in os.listdir(folder) if f.endswith(".png") and f != "banner.png")
     by_name = {screen_name(f): f for f in files}
-    return [os.path.join(folder, by_name[n]) for n in SHOWCASE if n in by_name]
+    fresh = [n for n in by_name if n.startswith("new.")][:MAX_NEW]
+    usual = [n for n in SHOWCASE if n in by_name and f"new.{n}" not in fresh]
+    return [os.path.join(folder, by_name[n]) for n in fresh + usual]
 
 
 def backdrop(width, height):

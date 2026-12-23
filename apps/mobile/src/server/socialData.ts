@@ -12,16 +12,26 @@ export interface JoinRequest {
   at: number;
 }
 
+/** The group of a night I was at, kept by whoever launched it: waiting for my yes. */
+export interface CrewOffer {
+  crewId: string;
+  name: string;
+  from: string | null;
+  members: number;
+}
+
 export interface Invitations {
   partyInvites: number;
   friendRequests: number;
   joinRequests: JoinRequest[];
   /** N-31: unseen feed mentions per crew id. */
   mentions: Record<string, number>;
+  /** Missing on a server from before parties without a crew. */
+  crewOffers?: CrewOffer[];
   total: number;
 }
 
-const EMPTY: Invitations = { partyInvites: 0, friendRequests: 0, joinRequests: [], mentions: {}, total: 0 };
+const EMPTY: Invitations = { partyInvites: 0, friendRequests: 0, joinRequests: [], mentions: {}, crewOffers: [], total: 0 };
 
 /** O-36: what waits for my answer. Not persisted: a stale badge is worse than none. */
 export const useInvitations = create<Invitations>()(() => EMPTY);
@@ -30,7 +40,13 @@ export async function refreshInvitations(): Promise<void> {
   const requestSession = useSession.getState().session;
   const data = await api<Invitations>("/v1/invitations");
   if (!sessionStillCurrent(requestSession)) return;
-  useInvitations.setState(data);
+  useInvitations.setState({ ...EMPTY, ...data });
+}
+
+export async function answerCrewOffer(crewId: string, accept: boolean): Promise<void> {
+  await api(`/v1/crew-offers/${crewId}`, { method: "POST", body: { accept } });
+  useInvitations.setState((state) => ({ crewOffers: (state.crewOffers ?? []).filter((o) => o.crewId !== crewId) }));
+  await Promise.allSettled([refreshCrews(), refreshParties()]);
 }
 
 export function clearInvitations(): void {

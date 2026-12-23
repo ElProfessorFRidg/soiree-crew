@@ -6,8 +6,10 @@ import { Field } from "@/crew/Field";
 import { useT } from "@/i18n";
 import { useCrewNames } from "@/crew/names";
 import { haptic } from "@/motion/haptics";
+import { usePeople } from "@/party/people";
+import { ApiError } from "@/server/api";
 import { useLiveParty } from "@/server/crewData";
-import { useDefaultCrew } from "@/server/defaultCrew";
+import { useDefaultGroup } from "@/server/defaultCrew";
 import { createPool, fetchFormerPools, fetchPartySpend, fetchPools, fetchRounds, type FormerPool, type PoolSummary, type RoundsState } from "@/server/moneyData";
 import { checkBudget } from "@/money/budgetAlert";
 import { budgetLine, foldPools } from "@/money/pools";
@@ -48,12 +50,21 @@ function useTonightSpent(partyId: string | undefined, currency: string, refresh:
   return spent;
 }
 
+/** An older server refuses a guest whose party has no pot yet: for them there is simply none. */
+const noneYet = (error: unknown): { pools: PoolSummary[]; former: FormerPool[] } => {
+  if (error instanceof ApiError && error.failure.kind === "http" && error.failure.status === 404) return { pools: [], former: [] };
+  throw error;
+};
+
 export default function MoneyScreen() {
   const i18n = useT();
   const theme = useTheme();
   const { crewId } = useLocalSearchParams<{ crewId?: string }>();
   const live = useLiveParty();
-  const crew = useDefaultCrew(crewId);
+  // The pots are the crew's I came from, or the party's: a night without a crew has its own.
+  const party = live?.party;
+  const groupId = useDefaultGroup(crewId);
+  const people = usePeople(groupId, party?.crewId === groupId ? party?.id : null);
   const me = useSession((state) => state.session?.userId);
   const preferences = useAppStore((state) => state.preferences);
   const [pools, setPools] = useState<PoolSummary[]>([]);
@@ -72,7 +83,7 @@ export default function MoneyScreen() {
   const previousContext = useRef("");
 
   // Keyed on ids: useLiveParty builds a new object on every render.
-  const crewKey = crew?.id;
+  const crewKey = groupId;
   const partyKey = live?.party.id;
   const load = useCallback(async () => {
     const request = ++requestGeneration.current;
@@ -85,7 +96,9 @@ export default function MoneyScreen() {
     }
     const [poolResult, roundResult] = await Promise.allSettled([
       // Without a crew only the pools of the ones I left remain; an older server does not know them.
-      crewKey ? fetchPools(crewKey) : fetchFormerPools().then((data) => ({ pools: [] as PoolSummary[], former: data.former })).catch(() => ({ pools: [] as PoolSummary[], former: [] })),
+      crewKey
+        ? fetchPools(crewKey).catch(noneYet)
+        : fetchFormerPools().then((data) => ({ pools: [] as PoolSummary[], former: data.former })).catch(() => ({ pools: [] as PoolSummary[], former: [] as FormerPool[] })),
       partyKey ? fetchRounds(partyKey) : Promise.resolve(null),
     ]);
     if (request !== requestGeneration.current) return;
@@ -106,7 +119,7 @@ export default function MoneyScreen() {
   const money = (amount: number, currency = preferences.currency) => formatMoney(amount, currency, i18n.locale);
   const budget = preferences.partyBudget;
   const ratio = budget && spent !== null ? spent / budget : 0;
-  const crewName = useCrewNames(crew?.id);
+  const crewName = useCrewNames(groupId);
   const nextPayer = rounds?.present.find((p) => p.userId === rounds.nextPayerId);
   const line = budgetLine(!!partyKey, spent);
   const { shown, folded } = foldPools(pools, Date.now());
@@ -223,14 +236,14 @@ export default function MoneyScreen() {
         </>
       ) : null}
 
-      {crew ? (
+      {groupId && people.length ? (
         <Panel>
           <Field label={i18n.t("money.newPool")} placeholder={i18n.t("money.poolName")} value={poolName} onChangeText={setPoolName} maxLength={60} />
-          {crew.members.length > 1 ? (
+          {people.length > 1 ? (
             <>
               <Text variant="label">{i18n.t("money.whoIsIn")}</Text>
               <View style={styles.chips}>
-                {crew.members.map((m) => (
+                {people.map((m) => (
                   <Chip
                     key={m.id}
                     label={m.id === me ? i18n.t("common.you") : crewName(m.id, m.displayName)}
@@ -260,11 +273,12 @@ export default function MoneyScreen() {
             loading={creating}
             onPress={() => {
               setCreating(true);
-              void createPool(crew.id, {
+              void createPool(groupId, {
                 id: poolId,
                 name: poolName.trim(),
                 currency: preferences.currency,
-                memberIds: crew.members.map((m) => m.id).filter((id) => id === me || !leftOut.has(id)),
+                ...(party && party.crewId === groupId && (party.withoutCrew || party.guest) ? { partyId: party.id } : {}),
+                memberIds: people.map((m) => m.id).filter((id) => id === me || !leftOut.has(id)),
               })
                 .then(() => {
                   clearPoolName();

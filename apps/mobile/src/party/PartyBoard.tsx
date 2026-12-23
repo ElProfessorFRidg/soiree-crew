@@ -25,7 +25,8 @@ export function PartyBoard() {
   const me = useSession((state) => state.session?.userId);
   const [rows, setRows] = useState<LeaderboardRow[] | null>(null);
   const refreshMs = useEcoInterval(REFRESH_MS);
-  const crewId = current?.party.crewId;
+  // The board belongs to a crew: a party without one ranks nobody.
+  const crewId = current?.party.withoutCrew ? undefined : current?.party.crewId;
   const partyId = current?.party.id;
   // Any drink in the party changes the live view: the board follows it.
   const drinksTonight = current?.live?.members.reduce((sum, m) => sum + m.drinks, 0) ?? 0;
@@ -41,7 +42,7 @@ export function PartyBoard() {
     return () => clearInterval(timer);
   }, [crewId, partyId, refreshMs, drinksTonight]);
 
-  if (!current || !rows || rows.every((r) => r.value === 0)) return null;
+  if (!current || !crewId || !rows || rows.every((r) => r.value === 0)) return null;
   const top = rows.slice(0, SHOWN);
   const mine = rows.find((r) => r.userId === me);
   const shown = mine && !top.includes(mine) ? [...top, mine] : top;

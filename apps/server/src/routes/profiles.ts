@@ -79,7 +79,7 @@ async function buildSections(ctx: Context, ownerId: string, relation: Relation, 
     // COM-04: outside a crew, its name only shows if the crew agreed to it.
     out.crews = await ctx.db.query<{ name: string; members: number }>(
       `select c.name, (select count(*)::int from crew_members x where x.crew_id = c.id) as members
-       from crew_members m join crews c on c.id = m.crew_id where m.user_id = $1
+       from crew_members m join crews c on c.id = m.crew_id and c.saved where m.user_id = $1
          and ($2 or c.public_name or exists (select 1 from crew_members v where v.crew_id = c.id and v.user_id = $3))
        order by m.joined_at`,
       [ownerId, relation.me, viewerId],
@@ -417,6 +417,17 @@ export function profileRoutes(app: FastifyInstance, ctx: Context): void {
     const [a, b] = pair(user.id, other);
     await ctx.db.query("delete from friendships where user_a = $1 and user_b = $2", [a, b]);
     await ctx.db.query("insert into blocks (blocker, blocked, at) values ($1, $2, $3) on conflict do nothing", [user.id, other, ctx.now()]);
+    await ctx.db.query("delete from crew_offers where (user_id = $1 and offered_by = $2) or (user_id = $2 and offered_by = $1)", [user.id, other]);
+    // My parties, over or not: a guest I block is out of them, and their ways back in are closed (joinPartyByInvite).
+    await ctx.db.query("delete from party_join_requests r using parties p where p.id = r.party_id and p.created_by = $1 and r.user_id = $2 and r.status = 'pending'", [user.id, other]);
+    const out = await ctx.db.query<{ party_id: string }>(
+      "delete from party_members m using parties p where p.id = m.party_id and p.created_by = $1 and m.user_id = $2 and m.guest returning m.party_id",
+      [user.id, other],
+    );
+    for (const { party_id: partyId } of out) {
+      const there = await ctx.db.query<{ user_id: string }>("select user_id from party_members where party_id = $1", [partyId]);
+      ctx.live.notify([other, ...there.map((t) => t.user_id)], { type: "party.changed", partyId });
+    }
     ctx.live.notify([user.id, other], { type: "friends.changed" });
     return { ok: true };
   });

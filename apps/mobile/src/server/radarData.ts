@@ -118,13 +118,15 @@ export async function refreshSos(): Promise<void> {
 }
 
 /** `id` names the alert, not the try: the server creates it once however many times it arrives. */
-export async function sendSos(input: { id: string; partyId?: string; location?: { lat: number; lng: number; accuracy: number } }): Promise<string[]> {
+export async function sendSos(input: { id: string; partyId?: string; location?: { lat: number; lng: number; accuracy: number } }): Promise<{ ids: string[]; reached?: string[] }> {
   const requestSession = useSession.getState().session;
-  const { ids } = await api<{ ids: string[] }>("/v1/sos", { method: "POST", body: input });
-  if (!sessionStillCurrent(requestSession)) return ids;
+  // "reached": the names of the people told. Missing on a server from before SOS named them.
+  const answer = await api<{ ids: string[]; reached?: string[] }>("/v1/sos", { method: "POST", body: input });
+  const { ids } = answer;
+  if (!sessionStillCurrent(requestSession)) return answer;
   const at = Date.now();
   useRadar.setState((state) => ({ mine: [...ids.map((id) => ({ id, at })), ...state.mine.filter((alert) => !ids.includes(alert.id))] }));
-  return ids;
+  return answer;
 }
 
 /** N-28: the sender calls off every alert they sent; the crew's banners go at once. */

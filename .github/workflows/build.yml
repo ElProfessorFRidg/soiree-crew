@@ -60,6 +60,7 @@ jobs:
       ota_base: ${{ steps.route.outputs.release }}
       skip_ipa: ${{ steps.route.outputs.skip_ipa }}
       route: ${{ steps.route.outputs.route }}
+      ios_screens: ${{ steps.screens.outputs.ios_screens }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -137,6 +138,19 @@ jobs:
         env:
           RESERVE_VERSION: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
         run: node tools/ci/next-version.mjs >> "$GITHUB_OUTPUT"
+      - name: Choose the changed screens the iOS job pictures
+        # Chosen here, where the whole history is. Pictures inform: without this list the job takes its usual ones.
+        id: screens
+        if: steps.route.outputs.release == '' && steps.route.outputs.skip_ipa != 'true'
+        continue-on-error: true
+        env:
+          PR_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+          PUBLIC: ${{ github.event_name == 'push' }}
+        run: |
+          BASE="$PR_BASE"
+          # A public version shows what is new since the one before it: OTA updates may have shipped in between.
+          if [[ "$PUBLIC" == true ]]; then BASE=$(git describe --tags --abbrev=0 --match 'v*+build.*' --exclude '*-preview*' HEAD^ || true); fi
+          node tools/ci/plan-screens.mjs --ios "$BASE" | tee -a "$GITHUB_OUTPUT"
       - name: Tell the PR how this change reaches the phones
         if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository || inputs.pr != ''
         env:
@@ -146,6 +160,50 @@ jobs:
           VERSION: ${{ steps.next.outputs.version }}
           PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr }}
         run: node tools/ci/report-route.mjs
+
+  screens:
+    # Pictures of the screens this change touches, then of the usual ones, for every change to the app, OTA or IPA
+    # (docs/ALTSTORE.md). They inform: no other job waits for this one, and it cannot turn the run red.
+    needs: version
+    if: needs.version.outputs.skip_ipa != 'true'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The plan compares with the commit before the change.
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Plan the pictures
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+        run: node tools/ci/plan-screens.mjs "$BASE" > "$RUNNER_TEMP/plan.json"
+      - name: Export the web app
+        working-directory: apps/mobile
+        run: pnpm exec expo export -p web --output-dir "$RUNNER_TEMP/web"
+      - name: Take the pictures
+        # The runner's own Chrome drives them. playwright-core is pinned here and not in package.json: a new
+        # dependency there would make every change need a new IPA.
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --no-save --no-audit --no-fund playwright-core@1.63.0
+          PLAYWRIGHT_CORE="$RUNNER_TEMP/browser/node_modules/playwright-core" timeout 300 node tools/ci/take-screens.mjs "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/web" screens
+          cat screens/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screens
+          path: screens
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
 
   ota:
     needs: [checks, version]
@@ -390,7 +448,7 @@ jobs:
   ios-screens:
     # Runs beside ios-launch and never holds the release back: the IPA is out before its pictures.
     # A failure here still turns build-gate red, so the change cannot merge.
-    needs: ios
+    needs: [version, ios]
     runs-on: macos-26
     # Simulator boot and screenshots can be slow on shared macOS runners.
     timeout-minutes: 60
@@ -475,6 +533,44 @@ jobs:
           SIMCTL_CHILD_TZ=Europe/Paris xcrun simctl launch "$DEVICE" "$BUNDLE" -ciRoute /map-check
           sleep 20
           xcrun simctl io "$DEVICE" screenshot launch/map-check.png || true
+      - name: Changed screens on iOS
+        # What this build brings (tools/ci/plan-screens.mjs), after the usual screens. "new." in a file name lets the
+        # AltStore source show that picture first. An extra picture that fails is only missing.
+        if: needs.version.outputs.ios_screens != ''
+        continue-on-error: true
+        timeout-minutes: 6
+        env:
+          CHANGED: ${{ needs.version.outputs.ios_screens }}
+        run: |
+          set +e
+          BUNDLE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist")
+          DEVICE=$(xcrun simctl list devices booted -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for v in d.values() for x in v))')
+          # 17 and 18 are the diagnostics below.
+          n=19
+          # read, not a bare $CHANGED: the "?" of a route is a wildcard for the shell.
+          read -r -a changed <<< "$CHANGED"
+          for item in "${changed[@]}"; do
+            name=${item%%=*}
+            route=${item#*=}
+            out="launch/screens/$n-$name.png"
+            # A usual screen has its picture already: only the mark is missing.
+            usual=$(ls launch/screens/[01][0-9]-"${name#new.}".png 2>/dev/null | head -1)
+            if [ -n "$usual" ]; then
+              cp "$usual" "$out"
+            else
+              xcrun simctl terminate "$DEVICE" "$BUNDLE"
+              SIMCTL_CHILD_TZ=Europe/Paris xcrun simctl launch "$DEVICE" "$BUNDLE" -ciRoute "$route"
+              sleep 10
+              # A screen that closes the app would leave a picture of the home screen.
+              if xcrun simctl spawn "$DEVICE" launchctl list | grep -q "$BUNDLE"; then
+                xcrun simctl io "$DEVICE" screenshot "$out"
+              else
+                echo "::warning::The app closed on $route: no picture"
+              fi
+            fi
+            n=$((n + 1))
+          done
+          exit 0
       - name: Startup diagnostic without JavaScript, then normal recovery
         run: |
           BUNDLE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist")

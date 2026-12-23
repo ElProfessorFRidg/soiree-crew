@@ -11,6 +11,7 @@ import {
 } from "@crew/games";
 import { useT } from "@/i18n";
 import { haptic } from "@/motion/haptics";
+import { peopleFor } from "@/party/peopleFor";
 import { useCrewData, useLiveParty } from "@/server/crewData";
 import { reportGameResult, reportGameWin } from "@/server/gameData";
 import { useSession } from "@/server/session";
@@ -137,6 +138,7 @@ export function EndScreen({
         liveParty: live
           ? { id: live.party.id, crewId: live.party.crewId }
           : null,
+        people: live?.party.withoutCrew ? peopleFor([], null, live.live) : [],
       });
       if (result) {
         reportGameResult(result, (answer) => {

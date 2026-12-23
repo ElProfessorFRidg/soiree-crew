@@ -1,4 +1,5 @@
 import { AC_CONFIG } from "./anticheat";
+import { SEES_NIGHT } from "./context";
 import type { Db } from "./db";
 import { nightsBetween } from "./stats";
 
@@ -27,13 +28,15 @@ export interface NightTogether {
  * nights together. Saying "going" is not coming: it takes a trace, and any trace the server keeps
  * counts (activity or arrival during the party, a drink, a water, a check-in, home safe, a photo, a
  * round, an expense, a game). On a trip a trace left after the end says who came but not which
- * night, so it stands for the first one. [from, to) keeps the parties that touch it.
+ * night, so it stands for the first one. [from, to) keeps the parties that touch it. With `viewerId`,
+ * only the nights this person may see: for a figure that names them.
  */
-export async function partiesTogether(db: Db, crewId: string, now: number, from = 0, to = Number.MAX_SAFE_INTEGER): Promise<PartyTogether[]> {
+export async function partiesTogether(db: Db, crewId: string, now: number, from = 0, to = Number.MAX_SAFE_INTEGER, viewerId: string | null = null): Promise<PartyTogether[]> {
   const rows = await db.query<{ id: string; name: string; trip: boolean; starts_at: number; ends_at: number; user_id: string; at: number }>(
     `with p as materialized (
-       select id, name, kind = 'trip' as trip, starts_at, coalesce(closed_at, ends_at) as ends_at, starts_at - $5::bigint as opens_at from parties
+       select id, name, kind = 'trip' as trip, starts_at, coalesce(closed_at, ends_at) as ends_at, starts_at - $5::bigint as opens_at from parties v
        where crew_id = $1 and starts_at <= $2 and starts_at < $4 and (starts_at >= $3 or (kind = 'trip' and coalesce(closed_at, ends_at) >= $3))
+         and ($6::uuid is null or ${SEES_NIGHT("v", "$6::uuid")})
      ), traces as (
        select p.id, m.user_id, m.last_activity_at as at from p join party_members m on m.party_id = p.id where m.last_activity_at between p.opens_at and p.ends_at
        union all select p.id, m.user_id, m.arrived_at from p join party_members m on m.party_id = p.id where m.arrived_at between p.opens_at and p.ends_at
@@ -51,7 +54,7 @@ export async function partiesTogether(db: Db, crewId: string, now: number, from 
             case when p.trip and t.at between p.starts_at and p.ends_at then t.at else p.starts_at end as at
      from traces t join p on p.id = t.id join party_members m on m.party_id = t.id and m.user_id = t.user_id and m.response = 'going'
      order by p.starts_at, p.id`,
-    [crewId, now, from, to, AC_CONFIG.drinks.partyPreMinutes * 60_000],
+    [crewId, now, from, to, AC_CONFIG.drinks.partyPreMinutes * 60_000, viewerId],
   );
   const parties = new Map<string, PartyTogether>();
   for (const r of rows) {

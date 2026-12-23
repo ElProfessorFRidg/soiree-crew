@@ -29,3 +29,23 @@ it("gives the store the screenshots of the run once they exist", () => {
   expect(job("ios-screens")).toContain("name: ios-launch${{");
   expect(job("ios-launch")).toContain("name: ios-launch-check${{");
 });
+
+it("takes the pictures of a change without holding anything back", () => {
+  const names = [...workflow.slice(workflow.indexOf("\njobs:\n")).matchAll(/\n {2}([\w-]+):\n/g)].map((match) => match[1]);
+  expect(names).toContain("screens");
+  for (const name of names) expect(needs(name), name).not.toContain("screens");
+  expect(needs("screens")).toEqual(["version"]);
+  expect(job("screens")).toMatch(/\n {4}continue-on-error: true\n/);
+  // OTA or IPA: only a change that leaves the app alone has none.
+  expect(job("screens")).toContain("if: needs.version.outputs.skip_ipa != 'true'");
+});
+
+it("adds the changed screens to the iOS ones, and a missing one fails nothing", () => {
+  expect(needs("ios-screens")).toEqual(["version", "ios"]);
+  const [, step] = /- name: Changed screens on iOS\n([\s\S]+?)\n {6}- /.exec(job("ios-screens"));
+  expect(step).toContain("continue-on-error: true");
+  // Between the usual screens (01 to 16) and the diagnostics (17 and 18), which keep their names.
+  expect(step).toContain("n=19");
+  // A route reaches the script as data, never as part of its code.
+  expect(step.slice(step.indexOf("run: |"))).not.toContain("${{");
+});

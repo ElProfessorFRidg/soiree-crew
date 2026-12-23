@@ -4,6 +4,7 @@ import { assertCrewMember, HttpError, requireUser, type Context } from "../conte
 import { RateLimiter } from "../ratelimit";
 import { placeOf } from "./community";
 import { loadPartyForMember, partyAudience } from "./parties";
+import { crewOffersFor } from "./partyInvites";
 
 const uuid = z.string().uuid();
 
@@ -295,6 +296,8 @@ export function partyGuestRoutes(app: FastifyInstance, ctx: Context): void {
       partyInvites,
       friendRequests,
       joinRequests: joinRequests.map((r) => ({ partyId: r.party_id, partyName: r.party_name, mood: r.mood, userId: r.user_id, name: r.display_name, at: r.at })),
+      // Not in the total: an app from before "Keep this group" would show a badge with nothing behind it.
+      crewOffers: await crewOffersFor(ctx, user.id),
       mentions: Object.fromEntries(mentions.map((m) => [m.crew_id, m.n])),
       total: partyInvites + friendRequests + joinRequests.length,
     };

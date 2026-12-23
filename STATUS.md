@@ -1,14 +1,14 @@
 # Status
 
-Generated from FEATURES.md on 2026-11-12 by `pnpm status`. Edit FEATURES.md, not this file.
+Generated from FEATURES.md on 2026-12-23 by `pnpm status`. Edit FEATURES.md, not this file.
 
 | Status | Count |
 |---|---|
-| Built | 246 |
+| Built | 250 |
 | Partly built | 57 |
 | To do | 2 |
 | Proposed (not in the brief yet) | 4 |
-| Total | 309 |
+| Total | 313 |
 
 ## Partly built
 
@@ -100,7 +100,7 @@ Generated from FEATURES.md on 2026-11-12 by `pnpm status`. Edit FEATURES.md, not
 - Our bars and places: N-08, N-09, N-10, N-11, N-12
 - Drinking and going-out habits: N-13, N-14, N-15, N-16, N-17
 - Rounds and money: N-19, N-20
-- Crew memory: N-22, N-23, N-24, N-37, N-38, N-39, N-40
+- Crew memory: N-22, N-23, N-24, N-37, N-38, N-39, N-41, N-42, N-43, N-44, N-40
 - Crew safety: N-25, N-26, N-27, N-28, N-29, N-36
 - Crew life: N-30, N-31, N-32, N-33, N-34, N-35
 - Everyday polish: QOL-02, QOL-07, QOL-08, QOL-10, QOL-11, QOL-12, QOL-13, QOL-16, QOL-17, QOL-18, QOL-19, QOL-20, QOL-21, QOL-23, QOL-27, QOL-28, QOL-30, QOL-32

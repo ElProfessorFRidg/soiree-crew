@@ -219,6 +219,7 @@ export function Row({
   trailing,
   onPress,
   accessibilityLabel,
+  expanded,
   last,
 }: {
   title: string;
@@ -228,6 +229,8 @@ export function Row({
   trailing?: ReactNode;
   onPress?: () => void;
   accessibilityLabel?: string;
+  /** For a row that opens something under it. */
+  expanded?: boolean;
   last?: boolean;
 }) {
   const theme = useTheme();
@@ -244,7 +247,7 @@ export function Row({
   const rowStyle = [styles.row, { borderBottomColor: theme.line, borderBottomWidth: last ? 0 : 1 }];
   if (!onPress) return <View style={rowStyle}>{content}</View>;
   return (
-    <ScalePressable onPress={onPress} pressedScale={0.99} accessibilityLabel={accessibilityLabel ?? title} style={rowStyle}>
+    <ScalePressable onPress={onPress} pressedScale={0.99} accessibilityLabel={accessibilityLabel ?? title} {...(expanded === undefined ? {} : { accessibilityRole: "button" as const, "aria-expanded": expanded })} style={rowStyle}>
       {content}
     </ScalePressable>
   );

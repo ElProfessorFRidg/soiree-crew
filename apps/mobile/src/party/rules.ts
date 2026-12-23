@@ -66,6 +66,9 @@ export const wasThere = (m: MemberSigns): boolean => (m.arrivedAt ?? m.lastActiv
 
 export const silenceMs = (m: MemberSigns, now: number): number => Math.max(0, now - (m.lastSeenAt ?? m.lastActivityAt ?? now));
 
+/** The host of a party at home is home already: nobody asks, nobody worries. */
+export const hostsAtHome = (party: { place?: { kind: string; hostId?: string | null } | null }, userId: string | undefined): boolean => party.place?.kind === "home" && !!userId && party.place.hostId === userId;
+
 /** O-37: who speeds up and who slows down, the last hour against the one before. One drink is not a pace. */
 export function paceTrend(pace: { lastHour: number; previousHour: number } | null | undefined): "up" | "down" | null {
   if (!pace || Math.max(pace.lastHour, pace.previousHour) < 2 || pace.lastHour === pace.previousHour) return null;
@@ -73,8 +76,12 @@ export function paceTrend(pace: { lastHour: number; previousHour: number } | nul
 }
 
 /** N-25: am I asked whether I am home, and who else is not there yet. */
-export function homeCheckView<M extends MemberSigns & { userId: string; response: string; homeSafeAt: number | null }>(members: readonly M[], me: string | undefined): { asked: boolean; missing: M[] } {
-  const out = members.filter((m) => m.response === "going" && m.homeSafeAt === null && wasThere(m));
+export function homeCheckView<M extends MemberSigns & { userId: string; response: string; homeSafeAt: number | null }>(
+  members: readonly M[],
+  me: string | undefined,
+  party: Parameters<typeof hostsAtHome>[0] = {},
+): { asked: boolean; missing: M[] } {
+  const out = members.filter((m) => m.response === "going" && m.homeSafeAt === null && wasThere(m) && !hostsAtHome(party, m.userId));
   return { asked: out.some((m) => m.userId === me), missing: out.filter((m) => m.userId !== me) };
 }
 
@@ -90,19 +97,20 @@ export function homeStill(homeSafeAt: number | null, kind: string | undefined, n
  * N-25: what becomes of the question the phone asks at the end of the night. `loggedAt` is the last
  * thing logged on this phone: in a basement without network, the server does not know I am there.
  */
-export function homeCheckPlan(party: PartyTimes, me: { homeSafeAt: number | null; loggedAt: number | null }, now: number): "ask" | "drop" | "leave" {
+export function homeCheckPlan(party: PartyTimes, me: { homeSafeAt: number | null; loggedAt: number | null; hosts?: boolean }, now: number): "ask" | "drop" | "leave" {
   if (party.kind === "trip" || !isLiveForMe(party, now)) return "leave";
-  if (me.homeSafeAt !== null) return "drop";
+  if (me.homeSafeAt !== null || me.hosts) return "drop";
   return iWasThere(party) || (me.loggedAt !== null && me.loggedAt >= party.startsAt) ? "ask" : "leave";
 }
 
-/** O-40: what the party's creator and its crew's admins may do with it now. Undoing and moving came with `myArrivedAt`. */
+/** O-40: what the party's creator and its crew's admins may do with it now. Without a crew, only whoever launched it. Undoing and moving came with `myArrivedAt`. */
 export function planActions(
-  party: PartyTimes & { createdBy?: string },
+  party: PartyTimes & { createdBy?: string; withoutCrew?: boolean },
   { me, crewRole }: { me: string | undefined; crewRole: "admin" | "member" | undefined },
   now: number,
 ): { move: boolean; cancel: boolean; close: boolean; undoClose: boolean; reopen: boolean } {
-  const runs = crewRole !== undefined && (crewRole === "admin" || party.createdBy === me);
+  const mine = party.createdBy !== undefined && party.createdBy === me;
+  const runs = party.withoutCrew ? mine : crewRole !== undefined && (crewRole === "admin" || mine);
   const recent = party.myArrivedAt !== undefined;
   const open = runs && party.closedAt === null;
   const planned = open && recent && party.startsAt > now;

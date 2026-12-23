@@ -17,6 +17,8 @@ interface Input {
   crews: readonly CrewLike[];
   /** The party going on now, when the phone's owner is in it. */
   liveParty: { id: string; crewId: string } | null;
+  /** Who is at that party when it has no crew of mine: they count as its crew. */
+  people?: readonly { id: string }[];
 }
 
 /**
@@ -35,7 +37,9 @@ export function winnerOf(ranking: readonly { player: Player; penalties: number }
  */
 export function buildGameResult(input: Input): GameResultPayload | null {
   const linked = input.players.filter((p) => p.crewMemberId);
-  const partyCrew = input.liveParty ? input.crews.find((c) => c.id === input.liveParty!.crewId) : undefined;
+  const partyCrew: CrewLike | undefined = input.liveParty
+    ? (input.crews.find((c) => c.id === input.liveParty!.crewId) ?? (input.people?.length ? { id: input.liveParty.crewId, members: [...input.people] } : undefined))
+    : undefined;
   const crew =
     partyCrew ??
     [...input.crews]

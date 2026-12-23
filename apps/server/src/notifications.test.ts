@@ -304,7 +304,7 @@ describe("push payloads (QOL-27, MSG-04)", () => {
     await db.query("insert into user_preferences (user_id, data, updated_at) values ($1, $2, $3)", [malik.id, JSON.stringify({ language: "fr" }), clock]);
     await app.inject({ method: "POST", url: "/v1/sos", headers: jade.auth, payload: {} });
     await push.idle();
-    expect(ios.sent[0]!.message.body).toContain("crew");
+    expect(ios.sent[0]!.message.body).toContain("Quelqu'un a besoin d'aide");
     expect(ios.sent[0]!.message.body).toContain("Ouvre");
   });
 });

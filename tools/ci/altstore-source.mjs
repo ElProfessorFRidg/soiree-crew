@@ -14,6 +14,8 @@ const RAW = `https://raw.githubusercontent.com/${OWNER_REPO}/altstore`;
 const KEEP_NEWS = 20;
 /** The screens that show the app best, in this order; the others (settings, an empty crew) stay out. */
 export const SHOWCASE = ["party", "add-drink", "curve", "games", "my-stats", "history", "leaderboard", "bars", "me", "limits"];
+/** New screens shown before them, at most: the store still shows what the app is. */
+const MAX_NEW = 3;
 /** Expo SDK 58 builds for iOS 16.4 and later (ExpoModulesCore.podspec). */
 const MIN_IOS = "16.4";
 const TINT = "F4B33D";
@@ -36,10 +38,16 @@ export function privacyFrom(appJson) {
   return Object.fromEntries(Object.entries(privacy).filter(([, v]) => v));
 }
 
-/** A version's screenshot files ("01-party.png"…) in showcase order, the ones not shown left out. */
+/**
+ * A version's screenshot files ("01-party.png"...) in the order they are shown: what is new in it first, marked
+ * "19-new.bars.png" by the iOS job (tools/ci/plan-screens.mjs), then the showcase. The others stay out.
+ */
 export function showcase(files) {
-  const byName = new Map(files.filter((f) => f.endsWith(".png")).map((f) => [f.slice(0, -4).replace(/^\d+-/, ""), f]));
-  return SHOWCASE.filter((name) => byName.has(name)).map((name) => byName.get(name));
+  const byName = new Map(files.filter((f) => f.endsWith(".png")).sort().map((f) => [f.slice(0, -4).replace(/^\d+-/, ""), f]));
+  const fresh = [...byName.keys()].filter((name) => name.startsWith("new.")).slice(0, MAX_NEW);
+  // The same screen is not shown twice.
+  const usual = SHOWCASE.filter((name) => byName.has(name) && !fresh.includes(`new.${name}`));
+  return [...fresh, ...usual].map((name) => byName.get(name));
 }
 
 /** Newest first by version number (0.1.10 after 0.1.9), whatever order the releases came in. */

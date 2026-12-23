@@ -8,7 +8,7 @@ import { Segmented } from "@/ui/controls";
 import { showToast } from "@/ui/Toast";
 
 /** Going or not, in one tap, wherever a night I was asked to is shown. Nothing left to answer once I am there. */
-export function PartyAnswer({ party, title }: { party: Party; title: string }) {
+export function PartyAnswer({ party, title, secondary = false }: { party: Party; title: string; /** On a screen whose main button is something else. */ secondary?: boolean }) {
   const i18n = useT();
   if (party.live && party.myArrivedAt) return null;
   const answer = (response: "going" | "declined", pressed = false) => {
@@ -21,7 +21,7 @@ export function PartyAnswer({ party, title }: { party: Party; title: string }) {
   if (party.myResponse === "invited")
     return (
       <View style={styles.row}>
-        <Button label={i18n.t("crew.going")} height={52} style={styles.fill} onPress={() => answer("going", true)} />
+        <Button label={i18n.t("crew.going")} variant={secondary ? "secondary" : "primary"} height={52} style={styles.fill} onPress={() => answer("going", true)} />
         <Button label={i18n.t("crew.declined")} variant="outline" height={52} style={styles.fill} onPress={() => answer("declined", true)} />
       </View>
     );

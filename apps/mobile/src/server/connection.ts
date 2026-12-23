@@ -3,6 +3,7 @@ import { AppState as RNAppState } from "react-native";
 import type { UserPreferences } from "@crew/units";
 import type { CustomDrink } from "@/drinks/presets";
 import { createTranslator } from "@/i18n";
+import { forgetHome } from "@/location/homePlace";
 import { clearAccountHistory, followPhoneHourCycle, useAppStore } from "@/state/store";
 import { endPushActivity } from "../../modules/crew-activity-tokens";
 import { useCrewCards } from "@/games/crewCards";
@@ -160,6 +161,7 @@ export function wipePreviousAccount(userId: string | null): void {
   useRadar.setState({ byCrew: {}, sos: [], mine: [] });
   closeSosAlert();
   usePendingInvite.setState({ invite: null });
+  void forgetHome();
   usePendingReferral.setState({ referral: null });
   usePendingGames.setState({ queue: [], wins: [] });
   useGamesStore.setState(useGamesStore.getInitialState());
