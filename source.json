@@ -996,6 +996,16 @@
       },
       "versions": [
         {
+          "version": "0.2.96",
+          "buildVersion": "469",
+          "marketingVersion": "0.2.96 Preview (469)",
+          "date": "2026-12-23T16:05:07Z",
+          "localizedDescription": "• Let the launch check have the Macs before the screenshots\n• Fix the CI failures that came back at random",
+          "downloadURL": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.96-preview.62%2Bbuild.469/soiree-crew-unsigned.ipa",
+          "size": 26824737,
+          "minOSVersion": "16.4"
+        },
+        {
           "version": "0.2.95",
           "buildVersion": "468",
           "marketingVersion": "0.2.95 Preview (468)",
@@ -2756,11 +2766,11 @@
           ]
         }
       ],
-      "version": "0.2.95",
-      "versionDate": "2026-12-23T15:42:55Z",
-      "versionDescription": "• Bump the expo-sdk group across 1 directory with 15 updates",
-      "downloadURL": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.95-preview.57%2Bbuild.468/soiree-crew-unsigned.ipa",
-      "size": 26893857,
+      "version": "0.2.96",
+      "versionDate": "2026-12-23T16:05:07Z",
+      "versionDescription": "• Let the launch check have the Macs before the screenshots\n• Fix the CI failures that came back at random",
+      "downloadURL": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.96-preview.62%2Bbuild.469/soiree-crew-unsigned.ipa",
+      "size": 26824737,
       "screenshotURLs": [
         "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.95-preview.57%2Bbuild.468/iphone/01-party.png",
         "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.95-preview.57%2Bbuild.468/iphone/08-add-drink.png",
@@ -2776,6 +2786,17 @@
     }
   ],
   "news": [
+    {
+      "identifier": "preview-0.2.96-469",
+      "title": "Soirée Crew Preview 0.2.96 (469)",
+      "caption": "• Let the launch check have the Macs before the screenshots\n• Fix the CI failures that came back at random",
+      "date": "2026-12-23T16:05:07Z",
+      "tintColor": "F4B33D",
+      "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/header.png",
+      "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.96-preview.62%2Bbuild.469/soiree-crew-unsigned.ipa",
+      "appID": "app.soireecrew.mobile.preview",
+      "notify": false
+    },
     {
       "identifier": "preview-0.2.95-468",
       "title": "Soirée Crew Preview 0.2.95 (468)",
@@ -2947,15 +2968,6 @@
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Fix toasts invisible in the light theme, and big buttons late in the night\n• Redraw La Mèche: a bomb that rolls from hand to hand",
       "date": "2026-12-23T10:39:54Z",
-      "appID": "app.soireecrew.mobile.preview",
-      "tintColor": "F4B33D",
-      "notify": false
-    },
-    {
-      "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51300768432.1",
-      "title": "Soirée Crew Preview 0.2.89 · OTA",
-      "caption": "• Join names without Intl.ListFormat, which the phones do not have",
-      "date": "2026-12-23T09:50:29Z",
       "appID": "app.soireecrew.mobile.preview",
       "tintColor": "F4B33D",
       "notify": false
@@ -3790,6 +3802,13 @@
       "buildVersion": "2",
       "date": "2026-10-27T00:43:05Z",
       "localizedDescription": ""
+    },
+    {
+      "bundleIdentifier": "app.soireecrew.mobile.preview",
+      "version": "0.2.96",
+      "buildVersion": "469",
+      "date": "2026-12-23T16:05:07Z",
+      "localizedDescription": "• Let the launch check have the Macs before the screenshots\n• Fix the CI failures that came back at random"
     },
     {
       "bundleIdentifier": "app.soireecrew.mobile.preview",
