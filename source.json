@@ -996,6 +996,16 @@
       },
       "versions": [
         {
+          "version": "0.2.95",
+          "buildVersion": "468",
+          "marketingVersion": "0.2.95 Preview (468)",
+          "date": "2026-12-23T15:42:55Z",
+          "localizedDescription": "• Bump the expo-sdk group across 1 directory with 15 updates",
+          "downloadURL": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.95-preview.57%2Bbuild.468/soiree-crew-unsigned.ipa",
+          "size": 26893857,
+          "minOSVersion": "16.4"
+        },
+        {
           "version": "0.2.89",
           "buildVersion": "414",
           "marketingVersion": "0.2.89 Preview (414)",
@@ -2734,11 +2744,11 @@
           ]
         }
       ],
-      "version": "0.2.89",
-      "versionDate": "2026-12-22T22:39:52Z",
-      "versionDescription": "• Use Apple's own map on iPhone and iPad\n• Draw the bars map in colour at night\n• Open the bars map on the person's position\n• Publish the IPA before the CI screenshots\n• Keep offline data safe and settings in sync on the phone\n• Make server writes atomic and account deletion complete\n• Fix turn order, online drawing and end screens of the games\n• Bump react-native-qrcode-svg (#49)\n• Bump the other-patches group with 4 updates (#47)",
-      "downloadURL": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.89-preview.60%2Bbuild.414/soiree-crew-unsigned.ipa",
-      "size": 26157665,
+      "version": "0.2.95",
+      "versionDate": "2026-12-23T15:42:55Z",
+      "versionDescription": "• Bump the expo-sdk group across 1 directory with 15 updates",
+      "downloadURL": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.95-preview.57%2Bbuild.468/soiree-crew-unsigned.ipa",
+      "size": 26893857,
       "screenshotURLs": [
         "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.89-preview.60%2Bbuild.414/iphone/01-party.png",
         "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.89-preview.60%2Bbuild.414/iphone/08-add-drink.png",
@@ -2754,6 +2764,17 @@
     }
   ],
   "news": [
+    {
+      "identifier": "preview-0.2.95-468",
+      "title": "Soirée Crew Preview 0.2.95 (468)",
+      "caption": "• Bump the expo-sdk group across 1 directory with 15 updates",
+      "date": "2026-12-23T15:42:55Z",
+      "tintColor": "F4B33D",
+      "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/header.png",
+      "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.95-preview.57%2Bbuild.468/soiree-crew-unsigned.ipa",
+      "appID": "app.soireecrew.mobile.preview",
+      "notify": false
+    },
     {
       "identifier": "release-0.2.92-465",
       "title": "Soirée Crew 0.2.92 (465)",
@@ -2923,15 +2944,6 @@
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Join names without Intl.ListFormat, which the phones do not have",
       "date": "2026-12-23T09:50:29Z",
-      "appID": "app.soireecrew.mobile.preview",
-      "tintColor": "F4B33D",
-      "notify": false
-    },
-    {
-      "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51292802132.1",
-      "title": "Soirée Crew Preview 0.2.89 · OTA",
-      "caption": "• Keep the games redesign prototypes and their critiques",
-      "date": "2026-12-23T09:17:14Z",
       "appID": "app.soireecrew.mobile.preview",
       "tintColor": "F4B33D",
       "notify": false
@@ -3766,6 +3778,13 @@
       "buildVersion": "2",
       "date": "2026-10-27T00:43:05Z",
       "localizedDescription": ""
+    },
+    {
+      "bundleIdentifier": "app.soireecrew.mobile.preview",
+      "version": "0.2.95",
+      "buildVersion": "468",
+      "date": "2026-12-23T15:42:55Z",
+      "localizedDescription": "• Bump the expo-sdk group across 1 directory with 15 updates"
     },
     {
       "bundleIdentifier": "app.soireecrew.mobile.preview",
