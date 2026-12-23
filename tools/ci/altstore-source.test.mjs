@@ -1,3 +1,7 @@
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { addRelease, applyDistributionPolicy, fromReleases, notesOf, privacyFrom, releaseOfTag, scarletOf, showcase } from "./altstore-source.mjs";
 
@@ -132,6 +136,30 @@ describe("public and preview channels", () => {
 describe("what each version shows", () => {
   it("orders the screens by showcase and leaves out settings, the empty crew and the card", () => {
     expect(showcase(["06-settings.png", "09-curve.png", "02-crew.png", "01-party.png", "banner.png", "08-add-drink.png"])).toEqual(["01-party.png", "08-add-drink.png", "09-curve.png"]);
+  });
+
+  it("shows at most three new screens first, once each, then the showcase", () => {
+    const usual = ["01-party.png", "04-bars.png", "09-curve.png"];
+    expect(showcase([...usual, "20-new.recipe.png", "19-new.bars.png", "21-sos.png"])).toEqual(["19-new.bars.png", "20-new.recipe.png", "01-party.png", "09-curve.png"]);
+    // The fourth one keeps its usual place.
+    expect(showcase([...usual, "19-new.bar.png", "20-new.mixer.png", "21-new.recipe.png", "22-new.bars.png"])).toEqual(["19-new.bar.png", "20-new.mixer.png", "21-new.recipe.png", "01-party.png", "09-curve.png", "04-bars.png"]);
+    // A screen whose own name starts with "new" is not marked.
+    expect(showcase(["01-party.png", "19-new-party.png"])).toEqual(["01-party.png"]);
+  });
+
+  it("draws the card from the same screens as the source", () => {
+    const folder = mkdtempSync(join(tmpdir(), "crew-showcase-"));
+    const files = ["01-party.png", "04-bars.png", "06-settings.png", "08-add-drink.png", "09-curve.png", "19-new.bars.png", "20-new.bar.png", "21-new.mixer.png", "22-new.curve.png", "23-new-party.png", "banner.png"];
+    try {
+      for (const name of files) writeFileSync(join(folder, name), "");
+      // Pillow draws the pictures; choosing them needs none of it.
+      const script = "import runpy, sys, types\npil = types.ModuleType('PIL')\nfor name in ['Image', 'ImageDraw', 'ImageFilter', 'ImageFont']: setattr(pil, name, None)\nsys.modules['PIL'] = pil\nprint('\\n'.join(runpy.run_path('tools/ci/altstore-images.py')['showcase'](sys.argv[1])))";
+      const result = spawnSync("python3", ["-c", script, folder], { encoding: "utf8" });
+      expect(result.stderr).toBe("");
+      expect(result.stdout.trim().split("\n").map((path) => basename(path))).toEqual(showcase(files.filter((name) => name !== "banner.png")));
+    } finally {
+      rmSync(folder, { recursive: true });
+    }
   });
 
   it("prefers the written notes and cleans the commit list otherwise", () => {
