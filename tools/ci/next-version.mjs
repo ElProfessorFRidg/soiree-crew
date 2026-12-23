@@ -35,15 +35,20 @@ function versionForRun(version, run, reserve) {
 
     const tag = `${prefix}${next.version}`;
     if (reservations.some((entry) => entry.tag === tag)) continue;
+    // A reservation is only a counter. It goes on the tip of main, the one commit GitHub always lets a
+    // workflow tag: it refuses the merge commit of a PR that changes a workflow (see github-release.mjs).
+    git(["fetch", "--no-tags", "origin", "refs/heads/main"], { stdio: ["ignore", "pipe", "inherit"] });
     git(["-c", "user.name=github-actions[bot]", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
-      "tag", "--annotate", tag, "--message", `build-${run}`]);
+      "tag", "--annotate", tag, "--message", `build-${run}`, "FETCH_HEAD"]);
     try {
       git(["push", "origin", `refs/tags/${tag}:refs/tags/${tag}`]);
       return next.version;
     } catch (error) {
       git(["tag", "--delete", tag]);
       // A competing run may have claimed this number. Re-read its reservation before retrying.
-      if (!git(["ls-remote", "--tags", "--refs", "origin", `refs/tags/${tag}`])) throw error;
+      // Main may also have moved since it was read. Any other refusal is final.
+      const moved = git(["ls-remote", "origin", "refs/heads/main"]).split("\t")[0] !== git(["rev-parse", "FETCH_HEAD"]);
+      if (!moved && !git(["ls-remote", "--tags", "--refs", "origin", `refs/tags/${tag}`])) throw error;
     }
   }
   throw new Error("Could not reserve a unique IPA version");

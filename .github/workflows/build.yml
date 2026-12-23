@@ -238,23 +238,33 @@ jobs:
         run: |
           WORKSPACE=$(ls -d *.xcworkspace | head -n 1)
           SCHEME="${WORKSPACE%.xcworkspace}"
-          xcodebuild \
-            -workspace "$WORKSPACE" \
-            -scheme "$SCHEME" \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination "generic/platform=iOS" \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            COMPILER_INDEX_STORE_ENABLE=NO \
-            > xcodebuild.log 2>&1 || {
-              # The real error is usually far above the summary: every error line first, then the end.
-              grep -nE "error:|error \(|Error:|fatal|Command PhaseScriptExecution failed" xcodebuild.log | head -n 120
-              tail -n 120 xcodebuild.log
-              exit 1
-            }
+          build() {
+            xcodebuild \
+              -workspace "$WORKSPACE" \
+              -scheme "$SCHEME" \
+              -configuration Release \
+              -sdk iphoneos \
+              -destination "generic/platform=iOS" \
+              -derivedDataPath build \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              COMPILER_INDEX_STORE_ENABLE=NO \
+              > xcodebuild.log 2>&1
+          }
+          # Expo scans the Swift sources for its modules and gives itself five seconds, which a busy runner
+          # can miss. Its own message asks for a second build: that one starts from what is already compiled.
+          again() {
+            grep -q "Scanning for @ExpoModule classes didn't complete" xcodebuild.log || return 1
+            echo "::notice::Expo's module scan ran out of time. Building once more."
+            build
+          }
+          build || again || {
+            # The real error is usually far above the summary: every error line first, then the end.
+            grep -nE "error:|error \(|Error:|fatal|Command PhaseScriptExecution failed" xcodebuild.log | head -n 120
+            tail -n 120 xcodebuild.log
+            exit 1
+          }
           tail -n 20 xcodebuild.log
           ccache --show-stats || true
       - uses: actions/upload-artifact@v7
@@ -577,11 +587,11 @@ jobs:
 
   # The check the main ruleset requires (with `checks`). The ios jobs only report when an IPA is
   # built, so an OTA or checks-only change could never merge if they were required. This gate is
-  # green only when the change shipped the way the route decided: a new IPA built and launched,
+  # green only when the change shipped the way the route decided: a new IPA built, launched and published,
   # an OTA update published, or checks only. Dependency updates always take the IPA route.
   build-gate:
     if: always()
-    needs: [checks, version, ota, ios, ios-launch, ios-screens]
+    needs: [checks, version, ota, ios, ios-launch, ios-screens, release, altstore]
     runs-on: ubuntu-latest
     steps:
       - name: Check the route was carried out
@@ -593,12 +603,18 @@ jobs:
           IOS: ${{ needs.ios.result }}
           LAUNCH: ${{ needs.ios-launch.result }}
           SCREENS: ${{ needs.ios-screens.result }}
+          # Skipped on a fork, which may not publish.
+          RELEASE: ${{ needs.release.result }}
+          STORE: ${{ needs.altstore.result }}
         run: |
-          echo "route=$ROUTE checks=$CHECKS version=$VERSION ota=$OTA ios=$IOS ios-launch=$LAUNCH ios-screens=$SCREENS"
+          echo "route=$ROUTE checks=$CHECKS version=$VERSION ota=$OTA ios=$IOS ios-launch=$LAUNCH ios-screens=$SCREENS release=$RELEASE altstore=$STORE"
           fail() { echo "::error::$1"; exit 1; }
           [[ "$CHECKS" == success && "$VERSION" == success ]] || fail "checks=$CHECKS, version=$VERSION"
           case "$ROUTE" in
-            ipa) [[ "$IOS" == success && "$LAUNCH" == success && "$SCREENS" == success ]] || fail "New IPA route: ios=$IOS, ios-launch=$LAUNCH, ios-screens=$SCREENS" ;;
+            ipa)
+              [[ "$IOS" == success && "$LAUNCH" == success && "$SCREENS" == success ]] || fail "New IPA route: ios=$IOS, ios-launch=$LAUNCH, ios-screens=$SCREENS"
+              [[ "$RELEASE" =~ ^(success|skipped)$ && "$STORE" =~ ^(success|skipped)$ ]] || fail "The IPA was built but not published: release=$RELEASE, altstore=$STORE"
+              ;;
             ota) [[ "$OTA" == success ]] || fail "OTA route: ota=$OTA" ;;
             checks) ;;
             *) fail "Unknown route $ROUTE" ;;

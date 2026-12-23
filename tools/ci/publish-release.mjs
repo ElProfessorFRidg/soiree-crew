@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { releaseOfTag } from "./altstore-source.mjs";
+import { publish } from "./github-release.mjs";
 
 export function releasePlan({ version, build, channel, pr, sha }) {
   if (!/^\d+\.\d+\.\d+$/.test(version) || !/^[1-9]\d*$/.test(String(build)) || !/^[a-f0-9]{40}$/.test(sha)) throw new Error("Invalid release identity");
@@ -24,6 +25,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   const files = ["soiree-crew-unsigned.ipa", "soiree-crew-ipad-unsigned.ipa", "ios-build-info-iphone.json", "ios-build-info-ipad.json"].map((name) => `dist/${name}`);
   for (const file of files) if (!existsSync(file)) throw new Error(`Missing release payload: ${file}`);
   if (existsSync("dist/soiree-crew.apk")) files.push("dist/soiree-crew.apk");
-  execFileSync("gh", ["release", "create", plan.tag, ...files, "--title", plan.title, "--notes-file", "release-notes.md", "--target", env.GITHUB_SHA, ...plan.flags], { stdio: "inherit" });
+  publish(plan.tag, ["--title", plan.title, "--notes-file", "release-notes.md", ...plan.flags], files);
   appendFileSync(env.GITHUB_OUTPUT, `tag=${plan.tag}\n`);
 }
