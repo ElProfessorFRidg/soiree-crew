@@ -5839,6 +5839,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51268194939.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• Say where a party is, and remind each person once",
+      "date": "2026-12-23T06:48:35Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51265287622.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Say when a page could not load, and make a recipe a glass or a shopping list",
@@ -6010,20 +6019,17 @@
       "appID": "app.soireecrew.mobile.preview",
       "tintColor": "F4B33D",
       "notify": false
-    },
-    {
-      "identifier": "preview-0.2.88-410",
-      "title": "Soirée Crew Preview 0.2.88 (410)",
-      "caption": "• Keep offline data safe and settings in sync on the phone\n• Make server writes atomic and account deletion complete\n• Fix turn order, online drawing and end screens of the games\n• Bump react-native-qrcode-svg (#49)\n• Bump the other-patches group with 4 updates (#47)",
-      "date": "2026-12-22T19:51:44Z",
-      "tintColor": "F4B33D",
-      "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.88-preview.60%2Bbuild.410/ipad/banner.png",
-      "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.88-preview.60%2Bbuild.410/soiree-crew-ipad-unsigned.ipa",
-      "appID": "app.soireecrew.mobile.preview",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-ipad-51268194939.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T06:48:35Z",
+      "notes": "• Say where a party is, and remind each person once"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-ipad-51265287622.1",
       "channel": "preview",

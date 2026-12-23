@@ -2733,6 +2733,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51268194939.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• Say where a party is, and remind each person once",
+      "date": "2026-12-23T06:48:07Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51265287622.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Say when a page could not load, and make a recipe a glass or a shopping list",
@@ -2904,18 +2913,17 @@
       "appID": "app.soireecrew.mobile.preview",
       "tintColor": "F4B33D",
       "notify": false
-    },
-    {
-      "identifier": "ota-v0.2.88-preview.60+build.410-iphone-51154574509.1",
-      "title": "Soirée Crew Preview 0.2.88 · OTA",
-      "caption": "• Publish the IPA before the CI screenshots",
-      "date": "2026-12-22T20:02:23Z",
-      "appID": "app.soireecrew.mobile.preview",
-      "tintColor": "F4B33D",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-iphone-51268194939.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T06:48:07Z",
+      "notes": "• Say where a party is, and remind each person once"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-iphone-51265287622.1",
       "channel": "preview",
