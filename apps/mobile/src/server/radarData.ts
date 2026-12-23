@@ -8,7 +8,7 @@ export interface Radar {
   tonight: string;
   nights: string[];
   members: { userId: string; name: string }[];
-  statuses: { userId: string; night: string; status: NightStatus; fromMinute: number | null; toMinute: number | null; place: string }[];
+  statuses: { userId: string; night: string; status: NightStatus; fromMinute: number | null; toMinute: number | null; place: string; /** The party a yes comes from, when nothing was set by hand. */ partyId?: string }[];
   calls: { id: string; userId: string; note: string; partyId: string | null; at: number; replies: { userId: string; reply: "in" | "maybe" | "no" }[] }[];
 }
 
@@ -48,6 +48,9 @@ export interface StatusDetails {
 
 const NO_DETAILS: StatusDetails = { fromMinute: null, toMinute: null, place: "" };
 
+/** Staying in takes my call back with it, unless it already became a party; the server does the same. */
+const withoutMyCalls = (radar: Radar, night: string, me: string): Radar["calls"] => (night === radar.tonight ? radar.calls.filter((c) => c.userId !== me || c.partyId) : radar.calls);
+
 /** Optimistic status change, for tonight or another night of the week: the tile flips at once and comes back if the server refuses. */
 export async function setNightStatus(crewId: string, night: string, status: NightStatus, me: string, details: StatusDetails = NO_DETAILS): Promise<void> {
   const requestSession = useSession.getState().session;
@@ -58,7 +61,13 @@ export async function setNightStatus(crewId: string, night: string, status: Nigh
   const byCrew = Object.fromEntries(
     Object.entries(before).map(([id, radar]) => [
       id,
-      radar.nights.includes(night) ? { ...radar, statuses: [...radar.statuses.filter((s) => !(s.userId === me && s.night === night)), { userId: me, night, status, ...kept }] } : radar,
+      radar.nights.includes(night)
+        ? {
+            ...radar,
+            statuses: [...radar.statuses.filter((s) => !(s.userId === me && s.night === night)), { userId: me, night, status, ...kept }],
+            calls: out ? radar.calls : withoutMyCalls(radar, night, me),
+          }
+        : radar,
     ]),
   );
   useRadar.setState({ byCrew });
@@ -76,7 +85,7 @@ export async function clearNightStatus(crewId: string, night: string, me: string
   const requestSession = useSession.getState().session;
   const before = useRadar.getState().byCrew;
   useRadar.setState({
-    byCrew: Object.fromEntries(Object.entries(before).map(([id, radar]) => [id, { ...radar, statuses: radar.statuses.filter((s) => !(s.userId === me && s.night === night)) }])),
+    byCrew: Object.fromEntries(Object.entries(before).map(([id, radar]) => [id, { ...radar, statuses: radar.statuses.filter((s) => !(s.userId === me && s.night === night)), calls: withoutMyCalls(radar, night, me) }])),
   });
   try {
     await api(`/v1/status/${night}`, { method: "DELETE" });
@@ -86,15 +95,15 @@ export async function clearNightStatus(crewId: string, night: string, me: string
   }
 }
 
-export async function callCrew(crewId: string, note: string): Promise<string> {
-  const { id } = await api<{ id: string }>(`/v1/crews/${crewId}/out-calls`, { method: "POST", body: { note } });
-  await refreshRadar(crewId);
-  return id;
+/** `id` names the call, not the try: sent again after a lost answer, it is still one call. */
+export async function callCrew(crewId: string, input: { id: string; note: string }): Promise<void> {
+  await api(`/v1/crews/${crewId}/out-calls`, { method: "POST", body: input });
+  await refreshRadar(crewId).catch(() => undefined);
 }
 
 export async function replyToCall(crewId: string, callId: string, reply: "in" | "maybe" | "no"): Promise<void> {
   await api(`/v1/out-calls/${callId}/reply`, { method: "POST", body: { reply } });
-  await refreshRadar(crewId);
+  await refreshRadar(crewId).catch(() => undefined);
 }
 
 export function linkCallToParty(callId: string, partyId: string): Promise<unknown> {
@@ -108,12 +117,13 @@ export async function refreshSos(): Promise<void> {
   useRadar.setState({ sos: alerts, mine: mine ?? [] });
 }
 
-export async function sendSos(input: { partyId?: string; location?: { lat: number; lng: number; accuracy: number } }): Promise<string[]> {
+/** `id` names the alert, not the try: the server creates it once however many times it arrives. */
+export async function sendSos(input: { id: string; partyId?: string; location?: { lat: number; lng: number; accuracy: number } }): Promise<string[]> {
   const requestSession = useSession.getState().session;
   const { ids } = await api<{ ids: string[] }>("/v1/sos", { method: "POST", body: input });
   if (!sessionStillCurrent(requestSession)) return ids;
   const at = Date.now();
-  useRadar.setState((state) => ({ mine: [...ids.map((id) => ({ id, at })), ...state.mine] }));
+  useRadar.setState((state) => ({ mine: [...ids.map((id) => ({ id, at })), ...state.mine.filter((alert) => !ids.includes(alert.id))] }));
   return ids;
 }
 
@@ -128,6 +138,9 @@ export async function cancelMySos(): Promise<void> {
 }
 
 export async function resolveSos(id: string): Promise<void> {
+  const requestSession = useSession.getState().session;
   await api(`/v1/sos/${id}/resolve`, { method: "POST" });
-  await refreshSos();
+  if (!sessionStillCurrent(requestSession)) return;
+  useRadar.setState((state) => ({ sos: state.sos.filter((alert) => alert.id !== id) }));
+  await refreshSos().catch(() => undefined);
 }

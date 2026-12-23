@@ -1,5 +1,6 @@
 import { api, ApiError } from "./api";
 import { useSession } from "./session";
+import { rememberFaces } from "./faces";
 
 export const PROFILE_SECTIONS = ["identity", "crews", "titles", "venues", "reviews", "drinks", "records", "nights", "games", "birthday", "badges", "find", "presence"] as const;
 /** PROF-03: single figures that can be hidden one by one (server: STATS in profileRules.ts). */
@@ -41,8 +42,10 @@ export interface ProfileView {
   storyOptOut?: boolean;
   /** PROF-03: owner only. */
   hiddenStats?: ProfileStat[];
+  /** Mine only: the account has a date of birth the crew birthday can come from. */
+  birthdayOnFile?: boolean;
   sections: {
-    identity?: { displayName: string; username: string; bio: string; country: string };
+    identity?: { displayName: string; username: string; bio: string; country: string; photoUrl?: string; /** Mine only: my crews and friends see it. */ photoShown?: boolean };
     crews?: { name: string; members: number }[];
     titles?: { kind: "mayor" | "conqueror" | "explorer" | "nomad"; venueName?: string }[];
     venues?: { venueId: string; name: string; visits: number; nights?: number; ruled: boolean; lastAt?: number; hidden?: boolean }[];
@@ -72,6 +75,7 @@ export async function fetchProfile(userId: string, as?: "stranger" | "friend" | 
     || (target === session.userId && !as && (!data.relation.me || !record(data.sections.identity)))) {
     throw new ApiError({ kind: "http", status: 502, code: "api_response_incompatible" });
   }
+  if (target !== session.userId) rememberFaces([{ id: target, photoUrl: data.sections.identity?.photoUrl }]);
   return data;
 }
 
@@ -88,9 +92,9 @@ export function saveProfile(input: {
   openToMeet?: boolean;
   requestsFrom?: "nobody" | "friendsOfFriends" | "everyone";
   storyOptOut?: boolean;
-  /** QOL-21: null removes it. */
-  birthday?: { month: number; day: number; year?: number } | null;
-}): Promise<{ audiences: Record<ProfileSection, Audience> }> {
+  /** QOL-21: null removes it, "account" takes the day and month of the date of birth given at sign-up. */
+  birthday?: { month: number; day: number; year?: number } | "account" | null;
+}): Promise<{ audiences: Record<ProfileSection, Audience>; birthday?: { month: number; day: number; year?: number } | null }> {
   return api("/v1/me/profile", { method: "PUT", body: input });
 }
 
@@ -135,14 +139,16 @@ export function unblock(userId: string): Promise<unknown> {
 
 export interface FriendsList {
   muted: { userId: string; name: string }[];
-  friends: { userId: string; name: string }[];
+  friends: { userId: string; name: string; photoUrl?: string }[];
   incoming: { userId: string; name: string }[];
   outgoing: { userId: string; name: string }[];
   blocked: { userId: string; name: string }[];
 }
 
-export function fetchFriends(): Promise<FriendsList> {
-  return api("/v1/friends");
+export async function fetchFriends(): Promise<FriendsList> {
+  const list = await api<FriendsList>("/v1/friends");
+  rememberFaces(list.friends.map((f) => ({ id: f.userId, photoUrl: f.photoUrl })));
+  return list;
 }
 
 export function mute(userId: string): Promise<unknown> {
@@ -303,9 +309,4 @@ export function fetchCrewWorkplaceRequests(crewId: string): Promise<{ requests: 
 
 export function fetchPlaceWorkplaceRequests(venueId: string): Promise<{ requests: WorkplaceRequest[] }> {
   return api(`/v1/places/${venueId}/workplace-requests`);
-}
-
-/** PROF-02 games: the winner of a finished game, when the winner has an account at the table. */
-export function postGameWin(input: { id: string; gameId: string; winnerId: string; accountIds: string[]; players: number }): Promise<unknown> {
-  return api("/v1/games/wins", { method: "POST", body: input });
 }

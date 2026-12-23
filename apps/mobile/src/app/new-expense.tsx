@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
-import { Image, StyleSheet, TextInput, View } from "react-native";
+import { Image, Platform, StyleSheet, TextInput, View } from "react-native";
 import { radius } from "@crew/design-tokens";
 import { convertAmount, formatMoney, parseAmount, parseRate, type Split } from "@crew/money";
 import { Field } from "@/crew/Field";
@@ -21,8 +21,10 @@ import { Screen } from "@/ui/Screen";
 import { Sheet } from "@/ui/Sheet";
 import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
-import { BIG_EXPENSE, guarded } from "@/vault/vault";
+import { isBigExpense } from "@/vault/threshold";
+import { guarded } from "@/vault/vault";
 import { useDraft } from "@/state/drafts";
+import { useFormId } from "@/state/formId";
 import { showFailure, failureMessage } from "@/server/errors";
 import { inputText } from "@/ui/inputText";
 
@@ -46,6 +48,7 @@ export default function NewExpenseScreen() {
   const [included, setIncluded] = useState<Set<string>>(new Set());
   const [values, setValues] = useState<Record<string, string>>({});
   const [sending, setSending] = useState(false);
+  const [expenseId] = useFormId();
   // N-19: the receipt's currency, the rate the person typed, what the expense is tied to, the photo.
   const [currencyText, setCurrencyText] = useState<string | null>(null);
   const [rateText, setRateText] = useState("");
@@ -59,7 +62,8 @@ export default function NewExpenseScreen() {
     void fetchPool(poolId)
       .then((data) => {
         setDetail(data);
-        setIncluded(new Set(data.members.map((m) => m.userId)));
+        // Someone who left the crew was not there: they can still be ticked for an older expense.
+        setIncluded(new Set(data.members.filter((m) => !m.left).map((m) => m.userId)));
       })
       .catch(showFailure(i18n));
   }, [poolId, i18n]);
@@ -97,6 +101,7 @@ export default function NewExpenseScreen() {
   const split = useMemo((): { split: Split | null; left: string | null } => {
     if (!detail) return { split: null, left: null };
     const ids = detail.members.map((m) => m.userId);
+    const gone = new Set(detail.members.filter((m) => m.left).map((m) => m.userId));
     if (mode === "equal") {
       const members = ids.filter((id) => included.has(id));
       return { split: members.length ? { kind: "equal", members } : null, left: null };
@@ -104,7 +109,7 @@ export default function NewExpenseScreen() {
     const parsed: Record<string, number> = {};
     for (const id of ids) {
       // An empty share field reads as its placeholder: one share each by default.
-      const raw = values[id]?.trim() || (mode === "shares" ? "1" : "");
+      const raw = values[id]?.trim() || (mode === "shares" && !gone.has(id) ? "1" : "");
       if (!raw) continue;
       const value = mode === "amounts" ? parseAmount(raw) : Number(raw.replace(",", "."));
       if (value === null || !Number.isFinite(value) || value < 0) return { split: null, left: null };
@@ -147,7 +152,8 @@ export default function NewExpenseScreen() {
       ...(chosenVenue ? { venueId: chosenVenue } : {}),
     };
     // QOL-19: a big expense is big for what it weighs in the pool, whatever the receipt's currency.
-    if ((converted ?? amount) >= BIG_EXPENSE && !guarded({ kind: "bigExpense", poolId, expense }, () => undefined)) {
+    const held = receipt ? { receipt: { uri: receipt.uri, ...(Platform.OS === "web" ? { data: receipt.data } : {}) } } : {};
+    if (isBigExpense(converted ?? amount, poolCurrency) && !guarded({ kind: "bigExpense", poolId, expense, ...held }, () => undefined)) {
       showToast({ message: i18n.t("vault.queued") });
       clearDescription();
       clearAmount();
@@ -155,8 +161,8 @@ export default function NewExpenseScreen() {
       return;
     }
     setSending(true);
-    void addExpense(poolId, expense)
-      .then(async (expenseId) => {
+    void addExpense(poolId, expenseId, expense)
+      .then(async () => {
         // The expense is saved either way: a receipt that does not go through says so, nothing more.
         if (receipt) await uploadReceipt(poolId, expenseId, receipt.data).catch(() => showToast({ tone: "danger", message: i18n.t("money.receiptFailed") }));
         haptic.confirmed();
@@ -232,7 +238,6 @@ export default function NewExpenseScreen() {
         <>
           <Field
             label={i18n.t("money.rate", { from: currency, to: poolCurrency })}
-            hint={i18n.t("money.rateHint", { to: poolCurrency })}
             value={rateText}
             onChangeText={setRateText}
             keyboardType="decimal-pad"
@@ -343,14 +348,14 @@ export default function NewExpenseScreen() {
                 value={values[m.userId] ?? ""}
                 onChangeText={(text) => setValues((current) => ({ ...current, [m.userId]: text }))}
                 keyboardType="decimal-pad"
-                placeholder={mode === "shares" ? "1" : "0"}
+                placeholder={mode === "shares" && !m.left ? "1" : "0"}
                 placeholderTextColor={theme.textMuted}
                 style={[styles.input, inputText(), { color: theme.text, backgroundColor: theme.inputBg, borderColor: theme.inputBorder }]}
               />
             </View>
           ))}
           {split.left ? (
-            <Text variant="small" color={theme.danger}>
+            <Text variant="small" color={theme.dangerText}>
               {i18n.t("money.splitMismatch", { left: split.left })}
             </Text>
           ) : null}

@@ -6,6 +6,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { bearer, HttpError, requireUser, type Context } from "../context";
 import { notifyChatMessage } from "../notifications/producers";
+import { seenAlive } from "../partyLife";
 import { RateLimiter } from "../ratelimit";
 import { hashToken } from "../crypto";
 import type { Db } from "../db";
@@ -22,6 +23,13 @@ const APPLICATION_TTL_MS = 30 * DAY_MS;
 const COMMIT_TTL_MS = 90 * DAY_MS;
 /** Application messages may arrive from a recent epoch; ts-mls keeps the keys of the last four. */
 const EPOCH_SLACK = 3;
+/** A phone of the group not seen for this long is not coming back to let anyone in. */
+const PHONE_ASLEEP_MS = 14 * DAY_MS;
+/** A phone still in use hears about the person's new one and shows up within this time. */
+const PHONE_REPLACED_MS = 2 * 60_000;
+/** Past this wait, any phone of the group lets a newcomer in, not only the one whose job it is. */
+const NEWCOMER_OVERDUE_MS = 60_000;
+const DEVICE_SEEN_GRANULARITY_MS = 20_000;
 /** Party chats close a day after the party ends, once the recap is out. */
 const PARTY_OPEN_AFTER_END_MS = DAY_MS;
 const MAX_BLOB = 6 * 1024 * 1024;
@@ -50,12 +58,8 @@ function chatDir(ctx: Context, sub: string): string {
   return dir;
 }
 const blobPath = (ctx: Context, id: string) => join(chatDir(ctx, "chat"), `${id}.bin`);
-const backupPath = (ctx: Context, userId: string) => join(chatDir(ctx, "chat-backups"), `${userId}.bin`);
-
 /** O-07: the sealed chat backup goes with the account. */
-export async function deleteChatBackup(ctx: Context, userId: string): Promise<void> {
-  await unlink(backupPath(ctx, userId)).catch(() => undefined);
-}
+export const backupPath = (ctx: Context, userId: string) => join(chatDir(ctx, "chat-backups"), `${userId}.bin`);
 
 /** The MLS client of the device making the request, found by its session. */
 async function deviceOf(ctx: Context, request: FastifyRequest): Promise<{ id: string; userId: string } | null> {
@@ -71,10 +75,30 @@ async function requireDevice(ctx: Context, request: FastifyRequest) {
   return device;
 }
 
+/**
+ * The phones of a group that can still answer: signed in, seen in the last two weeks, and not left
+ * behind by a newer phone of the same person (a reinstall keeps the old session until it expires).
+ */
+async function awakeDevices(db: Db, conversationId: string, now: number): Promise<string[]> {
+  const rows = await db.query<{ id: string }>(
+    `with seen as (
+       select d.id, d.user_id, d.created_at, greatest(coalesce(d.seen_at, 0), s.last_seen_at) as at
+       from chat_devices d join sessions s on s.token_hash = d.session_hash
+       where d.user_id in (select x.user_id from conversation_devices c join chat_devices x on x.id = c.device_id where c.conversation_id = $1)
+     )
+     select g.id from conversation_devices c join seen g on g.id = c.device_id
+     where c.conversation_id = $1 and g.at > $2
+       and not exists (select 1 from seen n where n.user_id = g.user_id and n.id <> g.id and n.created_at >= g.at and n.created_at < $3)
+     order by g.id`,
+    [conversationId, now - PHONE_ASLEEP_MS, now - PHONE_REPLACED_MS],
+  );
+  return rows.map((r) => r.id);
+}
+
 async function partyClosed(db: Db, partyId: string, now: number): Promise<boolean> {
   const rows = await db.query<{ closed_at: number | null; ends_at: number }>("select closed_at, ends_at from parties where id = $1", [partyId]);
   const party = rows[0];
-  return !party || party.closed_at !== null || party.ends_at + PARTY_OPEN_AFTER_END_MS < now;
+  return !party || (party.closed_at ?? party.ends_at) + PARTY_OPEN_AFTER_END_MS < now;
 }
 
 /** Who belongs to a conversation right now: always derived from crews, parties and friendships. */
@@ -120,8 +144,8 @@ async function readOnly(ctx: Context, conversation: ConversationRow): Promise<bo
 
 /** The devices that should be leaves of the group: every active device of every member. */
 async function expectedDevices(db: Db, members: string[]) {
-  return db.query<{ id: string; user_id: string; signature_key: string; packages: number }>(
-    `select d.id, d.user_id, d.signature_key, (select count(*)::int from chat_key_packages k where k.device_id = d.id) as packages
+  return db.query<{ id: string; user_id: string; signature_key: string; packages: number; created_at: number }>(
+    `select d.id, d.user_id, d.signature_key, d.created_at, (select count(*)::int from chat_key_packages k where k.device_id = d.id) as packages
      from chat_devices d where d.user_id = any($1::uuid[]) and d.session_hash is not null order by d.created_at`,
     [members],
   );
@@ -264,14 +288,15 @@ export function chatRoutes(app: FastifyInstance, ctx: Context): void {
     await ensureConversations(ctx, user.id);
     await purge(ctx);
     const rows = await ctx.db.query<
-      ConversationRow & { crew_name: string | null; party_name: string | null; party_crew: string | null; starts_at: number | null; other_name: string | null; last_seq: number | null; last_at: number | null; in_group: boolean }
+      ConversationRow & { crew_name: string | null; party_name: string | null; party_crew: string | null; starts_at: number | null; other_name: string | null; last_seq: number | null; last_at: number | null; in_group: boolean; muted: boolean }
     >(
       `select c.id, c.kind, c.crew_id, c.party_id, c.user_a, c.user_b, c.epoch, c.init_device, c.init_at, c.disappear_seconds, c.created_at,
               cr.name as crew_name, p.name as party_name, p.crew_id as party_crew, p.starts_at,
               u.display_name as other_name,
               (select max(seq)::int from chat_messages x where x.conversation_id = c.id and x.kind = 'application') as last_seq,
               (select max(created_at) from chat_messages x where x.conversation_id = c.id and x.kind = 'application') as last_at,
-              exists (select 1 from conversation_devices d where d.conversation_id = c.id and d.device_id = $2) as in_group
+              exists (select 1 from conversation_devices d where d.conversation_id = c.id and d.device_id = $2) as in_group,
+              exists (select 1 from conversation_mutes q where q.conversation_id = c.id and q.user_id = $1) as muted
        from conversations c
        left join crews cr on cr.id = c.crew_id
        left join parties p on p.id = c.party_id
@@ -297,6 +322,7 @@ export function chatRoutes(app: FastifyInstance, ctx: Context): void {
         inGroup: r.in_group,
         lastSeq: r.last_seq ?? 0,
         lastAt: r.last_at,
+        muted: r.muted,
         members: await conversationMembers(ctx.db, r),
       });
     }
@@ -326,14 +352,24 @@ export function chatRoutes(app: FastifyInstance, ctx: Context): void {
   app.get<{ Params: { id: string } }>("/v1/conversations/:id/roster", async (request) => {
     const user = requireUser(request);
     const { conversation, members } = await conversationFor(ctx, request.params.id, user.id);
+    const now = ctx.now();
+    const device = await deviceOf(ctx, request);
+    if (device) await ctx.db.query("update chat_devices set seen_at = $2 where id = $1 and coalesce(seen_at, 0) < $3", [device.id, now, now - DEVICE_SEEN_GRANULARITY_MS]);
     const expected = await expectedDevices(ctx.db, members);
     const inGroup = await ctx.db.query<{ device_id: string; joined_seq: number }>(
       "select device_id, joined_seq::int as joined_seq from conversation_devices where conversation_id = $1",
       [conversation.id],
     );
+    const joined = new Set(inGroup.map((d) => d.device_id));
+    const awake = await awakeDevices(ctx.db, conversation.id, now);
     return {
       epoch: conversation.epoch,
       initDevice: conversation.init_device,
+      /** Nobody left to let this phone in: it may start the group again. */
+      restart: !awake.length,
+      /** The one phone that lets newcomers in; the others help once someone has waited too long. */
+      leader: awake[0] ?? null,
+      overdue: expected.some((d) => !joined.has(d.id) && d.packages > 0 && d.created_at < now - NEWCOMER_OVERDUE_MS),
       members,
       expected: expected.map((d) => ({ deviceId: d.id, userId: d.user_id, signatureKey: d.signature_key, keyPackages: d.packages })),
       inGroup: inGroup.map((d) => d.device_id),
@@ -342,21 +378,17 @@ export function chatRoutes(app: FastifyInstance, ctx: Context): void {
 
   /**
    * The first device to open a conversation creates its group; the others wait for a welcome. A group
-   * starts over only when no active device is left in it (everyone signed out or lost their state).
+   * starts over only when no phone is left in it to let anyone in (signed out, replaced, long asleep).
    */
   app.post<{ Params: { id: string } }>("/v1/conversations/:id/init", async (request) => {
     const user = requireUser(request);
     const { conversation } = await conversationFor(ctx, request.params.id, user.id);
     const device = await requireDevice(ctx, request);
     const now = ctx.now();
-    const orphan = `not exists (select 1 from conversation_devices cd join chat_devices d on d.id = cd.device_id where cd.conversation_id = conversations.id and d.session_hash is not null)`;
     await ctx.db.transaction(async (tx) => {
-      const updated = await tx.query(`update conversations set epoch = 0, init_device = $2, init_at = $3 where id = $1 and (epoch is null or ${orphan}) returning id`, [
-        conversation.id,
-        device.id,
-        now,
-      ]);
-      if (!updated.length) throw new HttpError(409, "initialised");
+      const locked = (await tx.query<{ epoch: number | null }>("select epoch::int as epoch from conversations where id = $1 for update", [conversation.id]))[0];
+      if (locked?.epoch != null && (await awakeDevices(tx, conversation.id, now)).length) throw new HttpError(409, "initialised");
+      await tx.query("update conversations set epoch = 0, init_device = $2, init_at = $3 where id = $1", [conversation.id, device.id, now]);
       await tx.query("delete from conversation_devices where conversation_id = $1", [conversation.id]);
       const last = (await tx.query<{ n: number }>("select coalesce(max(seq), 0)::int as n from chat_messages where conversation_id = $1", [conversation.id]))[0]!.n;
       await tx.query("insert into conversation_devices (conversation_id, device_id, joined_seq) values ($1, $2, $3)", [conversation.id, device.id, last]);
@@ -401,6 +433,8 @@ export function chatRoutes(app: FastifyInstance, ctx: Context): void {
         adds: z.array(z.object({ deviceId: uuid, keyPackageRef: z.string().max(100) })).max(200).default([]),
         removes: z.array(uuid).max(200).default([]),
         welcome: b64(2_000_000).optional(),
+        /** The phone says it holds no new message (a read receipt, a reaction, an edit): it notifies nobody. */
+        silent: z.boolean().optional(),
       })
       .parse(request.body);
     const inGroup = await ctx.db.query("select 1 from conversation_devices where conversation_id = $1 and device_id = $2", [conversation.id, device.id]);
@@ -444,7 +478,11 @@ export function chatRoutes(app: FastifyInstance, ctx: Context): void {
       return row.seq;
     });
     notify(ctx, members, { type: input.kind === "commit" ? "chat.roster" : "chat.message", conversationId: conversation.id });
-    if (input.kind === "application") await notifyChatMessage(ctx, conversation, members, user.id);
+    // N-29: `silent` messages are the app's own; anything else, someone typed.
+    if (input.kind === "application" && !input.silent) {
+      await seenAlive(ctx, user.id);
+      await notifyChatMessage(ctx, conversation, members, user.id);
+    }
     return reply.status(201).send({ seq });
   });
 
@@ -518,6 +556,16 @@ export function chatRoutes(app: FastifyInstance, ctx: Context): void {
     await ctx.db.query("update conversations set disappear_seconds = $2 where id = $1", [conversation.id, input.disappearSeconds]);
     notify(ctx, members, { type: "chat.roster", conversationId: conversation.id });
     return { disappearSeconds: input.disappearSeconds };
+  });
+
+  /** MSG-12: this person hears nothing more from the conversation, on any of their phones. */
+  app.put<{ Params: { id: string } }>("/v1/conversations/:id/mute", async (request) => {
+    const user = requireUser(request);
+    const { conversation } = await conversationFor(ctx, request.params.id, user.id);
+    const { muted } = z.object({ muted: z.boolean() }).parse(request.body);
+    if (muted) await ctx.db.query("insert into conversation_mutes (user_id, conversation_id) values ($1, $2) on conflict do nothing", [user.id, conversation.id]);
+    else await ctx.db.query("delete from conversation_mutes where user_id = $1 and conversation_id = $2", [user.id, conversation.id]);
+    return { muted };
   });
 
   /** MSG-10: only "someone is typing", never what; each person can switch it off. */

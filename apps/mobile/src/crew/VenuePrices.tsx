@@ -5,6 +5,7 @@ import { Field } from "@/crew/Field";
 import { drinkLabel } from "@/drinks/display";
 import { presetsFor, type DrinkKind } from "@/drinks/presets";
 import { useT } from "@/i18n";
+import { formatDate } from "@/i18n/format";
 import { haptic } from "@/motion/haptics";
 import { api } from "@/server/api";
 import { useAppStore } from "@/state/store";
@@ -80,7 +81,7 @@ export function VenuePrices({ venueId }: { venueId: string }) {
               ? p.history?.map((h, i) => (
                   <View key={`${h.at}-${i}`} style={styles.history}>
                     <Text variant="small" style={styles.flex}>
-                      {new Intl.DateTimeFormat(i18n.locale, { day: "numeric", month: "short", year: "numeric" }).format(new Date(h.at))}
+                      {formatDate(h.at, i18n, { day: "numeric", month: "short", year: "numeric" })}
                     </Text>
                     <Text variant="small">{money(h.amount)}</Text>
                   </View>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { StyleProp, TextStyle } from "react-native";
 import { useT, type Translator } from "@/i18n";
-import { formatClock } from "@/i18n/format";
+import { formatClock, formatDate } from "@/i18n/format";
 import { haptic } from "@/motion/haptics";
 import { useAppStore } from "@/state/store";
 import { Text } from "./Text";
@@ -12,6 +12,9 @@ const DAY_MS = 24 * HOUR_MS;
 
 type RelativeUnit = "minute" | "hour" | "day";
 
+/** Days on the calendar: thirty hours ago is the day before yesterday when read at 2 am. */
+const daysBetween = (at: number, now: number) => Math.max(1, Math.round((new Date(now).setHours(12, 0, 0, 0) - new Date(at).setHours(12, 0, 0, 0)) / DAY_MS));
+
 /**
  * QOL-12: "5 min ago" in the app's language. Intl.RelativeTimeFormat when the runtime has it
  * (it says "yesterday" rather than "1 day ago"); the catalogue's plurals otherwise.
@@ -19,9 +22,9 @@ type RelativeUnit = "minute" | "hour" | "day";
 export function relativeLabel(at: number, now: number, i18n: Translator): string | null {
   const elapsed = Math.max(0, now - at);
   if (elapsed < MINUTE_MS) return i18n.t("common.justNow");
-  if (elapsed >= 7 * DAY_MS) return null;
+  if (elapsed >= DAY_MS && daysBetween(at, now) > 6) return null;
   const [value, unit]: [number, RelativeUnit] =
-    elapsed < HOUR_MS ? [Math.floor(elapsed / MINUTE_MS), "minute"] : elapsed < DAY_MS ? [Math.floor(elapsed / HOUR_MS), "hour"] : [Math.floor(elapsed / DAY_MS), "day"];
+    elapsed < HOUR_MS ? [Math.floor(elapsed / MINUTE_MS), "minute"] : elapsed < DAY_MS ? [Math.floor(elapsed / HOUR_MS), "hour"] : [daysBetween(at, now), "day"];
   const Rtf = (Intl as { RelativeTimeFormat?: typeof Intl.RelativeTimeFormat }).RelativeTimeFormat;
   if (Rtf) {
     try {
@@ -39,7 +42,7 @@ export function exactLabel(at: number, now: number, i18n: Translator, hourCycle:
   const date = new Date(at);
   if (date.toDateString() === new Date(now).toDateString()) return time;
   const sameYear = date.getFullYear() === new Date(now).getFullYear();
-  const day = new Intl.DateTimeFormat(i18n.locale, { weekday: "short", day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) }).format(date);
+  const day = formatDate(date, i18n, { weekday: "short", day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
   return `${day}, ${time}`;
 }
 

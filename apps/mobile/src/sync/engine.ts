@@ -1,5 +1,4 @@
 import { applyMutation, newId, revertMutation, setSyncState, useAppStore } from "@/state/store";
-import { LocalTransport } from "./localTransport";
 import { makeEnvelope } from "./envelope";
 import type { Mutation, PendingMutation, RejectionReason, Transport } from "./types";
 
@@ -15,7 +14,8 @@ export type SyncEvent =
 type Listener = (event: SyncEvent) => void;
 
 const listeners = new Set<Listener>();
-let transport: Transport = new LocalTransport();
+/** Null until the app knows where writes go: the queue waits (sync/route.ts). */
+let transport: Transport | null = null;
 let flushing = false;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -33,7 +33,7 @@ function emit(event: SyncEvent): void {
   for (const listener of listeners) listener(event);
 }
 
-export function setTransport(next: Transport): void {
+export function setTransport(next: Transport | null): void {
   transport = next;
 }
 
@@ -68,7 +68,7 @@ export async function flush(): Promise<void> {
   try {
     for (;;) {
       const next = useAppStore.getState().outbox[0];
-      if (!next) return;
+      if (!next || !transport) return;
       const result = await transport.send(next);
 
       if (result.status === "accepted") {
@@ -81,7 +81,7 @@ export async function flush(): Promise<void> {
         // Definitive: roll back at once, never retried silently.
         dequeue(next.id);
         revertMutation(next.mutation);
-        emit({ type: "rejected", mutation: next.mutation, reason: result.reason });
+        if (result.reason !== "erased") emit({ type: "rejected", mutation: next.mutation, reason: result.reason });
         continue;
       }
 

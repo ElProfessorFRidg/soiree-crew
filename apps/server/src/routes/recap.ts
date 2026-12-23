@@ -1,7 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { BacSimulation, distributionVolume, type BodyProfile, type DrinkIntake } from "@crew/bac";
+import { BacSimulation, distributionVolume, type BodyProfile } from "@crew/bac";
 import { HttpError, requireUser, type Context } from "../context";
+import { intakeOf } from "../nightWatch";
 import { assertPublishable } from "../posting";
 import { RateLimiter } from "../ratelimit";
 import { signedPhotoUrl } from "./photos";
@@ -163,10 +164,7 @@ export function recapRoutes(app: FastifyInstance, ctx: Context): void {
     const attended = present.some((m) => m.user_id === user.id);
     const participants = present.map((m) => {
       const mine = drinkRows.filter((d) => d.user_id === m.user_id);
-      const intakes: DrinkIntake[] = mine.map((d) => {
-        const body = ctx.sealer.open<{ volumeMl: number; abv: number; withFood: boolean }>(d.sealed);
-        return { id: d.id, volumeMl: body.volumeMl, abv: body.abv, consumedAt: d.consumed_at, withFood: body.withFood };
-      });
+      const intakes = mine.map((d) => intakeOf(ctx, d));
       const profile = m.sealed ? ctx.sealer.open<BodyProfile>(m.sealed) : null;
       let curve: [number, number][] = [];
       let peak: number | null = null;
@@ -181,7 +179,8 @@ export function recapRoutes(app: FastifyInstance, ctx: Context): void {
       return {
         userId: m.user_id,
         name: m.display_name,
-        drinks: mine.filter((d) => d.party_id === party.id).length,
+        // A designated driver's colas are not drinks.
+        drinks: mine.filter((d, i) => d.party_id === party.id && intakes[i]!.abv > 0).length,
         water: waterRows.filter((w) => w.user_id === m.user_id).length,
         peak,
         curve,
@@ -205,7 +204,9 @@ export function recapRoutes(app: FastifyInstance, ctx: Context): void {
     for (const p of participants) if (p.designatedDriver && p.drinks === 0) badges.push({ kind: "goldenDriver", userId: p.userId });
     for (const t of takeovers) badges.push({ kind: "newBoss", userId: t.user_id, venueName: t.venue_name });
     if (checkIns[0]) badges.push({ kind: "firstIn", userId: checkIns[0].user_id, venueName: checkIns[0].venue_name });
-    const lastHome = participants.filter((p) => p.homeSafeAt !== null).sort((a, b) => b.homeSafeAt! - a.homeSafeAt!)[0];
+    // The last one home that night, not whoever remembered to say so the next day.
+    const nightOver = (party.closed_at ?? party.ends_at) + 3 * 3_600_000;
+    const lastHome = participants.filter((p) => p.homeSafeAt !== null && p.homeSafeAt <= nightOver).sort((a, b) => b.homeSafeAt! - a.homeSafeAt!)[0];
     if (lastHome && participants.length > 1) badges.push({ kind: "nightOwl", userId: lastHome.userId });
 
     const timeline: TimelineEvent[] = [{ at: party.starts_at, kind: "start" }];

@@ -1,37 +1,39 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { AppState, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, useReducedMotion } from "react-native-reanimated";
-import { avatarColor, duration, palette } from "@crew/design-tokens";
+import { duration } from "@crew/design-tokens";
 import { useT } from "@/i18n";
 import { haptic } from "@/motion/haptics";
 import { takeoversBetween, type BossSnapshot } from "@/motion/math/takeover";
-import { CrownDrop, LivePulse, TakeoverWash } from "@/map/VenueMotion";
-import { fitRegion, TileMap, type LatLng } from "@/map/TileMap";
+import { CrewMap } from "@/map/CrewMap";
+import { fitRegion, regionAround, type LatLng } from "@/motion/math/map";
 import { VenuePreview } from "@/map/VenuePreview";
+import { othersHere } from "@/map/whereTo";
 import { useLevelNow } from "@/state/levelNow";
 import { useCrewData, useLiveParty } from "@/server/crewData";
+import { rememberCrew, useDefaultCrew } from "@/server/defaultCrew";
 import { useSession } from "@/server/session";
 import {
   currentFix,
   refreshVenues,
   useVenueData,
-  type VenueSummary,
 } from "@/server/venueData";
 import { useTheme } from "@/theme";
 import { Button, IconButton } from "@/ui/Button";
 import { Chip, Panel, Row, Tag } from "@/ui/controls";
 import { Icon } from "@/ui/Icon";
-import { ScalePressable } from "@/ui/Pressable";
 import { EmptyState } from "@/ui/EmptyState";
 import { Screen } from "@/ui/Screen";
+import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
 import {
   fetchFriendLocations,
   type FriendLocation,
 } from "@/location/liveShare";
-import { useEcoInterval } from "@/power/eco";
+import { followMyPosition, isRecent, setMyPosition, useMyPosition } from "@/location/myPosition";
+import { useEco, useEcoInterval } from "@/power/eco";
 import { Avatar } from "@/ui/Avatar";
 import { OpenTags } from "@/venues/HoursPanel";
 import { latestRequest } from "@/ui/pure/latestRequest";
@@ -40,118 +42,20 @@ import { useContentLayout } from "@/ui/layout";
 type Filter = "all" | "friends" | "fog" | "open" | "happy";
 const MAP_HEIGHT_RATIO = 0.46;
 
-function VenuePin({
-  venue,
-  selected,
-  onPress,
-  takeoverAt,
-  still,
-}: {
-  venue: VenueSummary;
-  selected: boolean;
-  onPress: () => void;
-  takeoverAt: number;
-  still: boolean;
-}) {
-  const theme = useTheme();
-  const color = venue.bossId ? avatarColor(venue.bossId) : theme.surfaceRaised;
-  const size = selected ? 40 : 30;
-  return (
-    <ScalePressable
-      accessibilityRole="button"
-      accessibilityLabel={
-        venue.bossName ? `${venue.name}, ${venue.bossName}` : venue.name
-      }
-      onPress={onPress}
-      style={{ alignItems: "center" }}
-    >
-      {venue.bossId ? (
-        <CrownDrop takeoverAt={takeoverAt} still={still}>
-          <Icon name="crown" size={16} color={theme.amber} />
-        </CrownDrop>
-      ) : null}
-      <View>
-        {venue.bossId ? (
-          <TakeoverWash
-            takeoverAt={takeoverAt}
-            color={color}
-            size={size}
-            still={still}
-          />
-        ) : null}
-        <LivePulse
-          live={venue.hereNow > 0}
-          color={theme.ok}
-          size={size}
-          still={still}
-        />
-        {venue.bossId && venue.bossName ? (
-          // TER-01: the boss's own avatar, in their colour across the app.
-          <View style={{ opacity: venue.explored ? 1 : 0.45 }}>
-            <Avatar
-              personId={venue.bossId}
-              name={venue.bossName}
-              size={size}
-              ring={selected ? theme.text : theme.bg}
-            />
-          </View>
-        ) : (
-          <View
-            style={{
-              width: size,
-              height: size,
-              borderRadius: size / 2,
-              backgroundColor: color,
-              borderWidth: selected ? 3 : 2,
-              borderColor: selected ? theme.text : theme.bg,
-              // TER-08 fog of war: never-visited venues are faded.
-              opacity: venue.explored ? 1 : 0.45,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Icon
-              name={
-                venue.kind === "club"
-                  ? "star"
-                  : venue.kind === "home"
-                    ? "home"
-                    : "glass"
-              }
-              size={selected ? 20 : 15}
-              color={palette.accent.onAccent}
-            />
-          </View>
-        )}
-        {venue.happyNow ? (
-          <View style={[styles.happyBadge, { backgroundColor: theme.amber }]}>
-            <Icon name="glass" size={11} color={palette.accent.onAccent} />
-          </View>
-        ) : null}
-      </View>
-      {venue.hereNow > 0 ? (
-        <View style={[styles.hereBadge, { backgroundColor: theme.ok }]}>
-          <Text variant="tab" color={palette.accent.onAccent}>
-            {venue.hereNow}
-          </Text>
-        </View>
-      ) : null}
-    </ScalePressable>
-  );
-}
-
 export default function BarsScreen() {
   const i18n = useT();
   const layout = useContentLayout();
   const { height } = layout;
   const session = useSession((state) => state.session);
   const crews = useCrewData((state) => state.crews);
-  const [crewId, setCrewId] = useState<string | null>(crews[0]?.id ?? null);
+  const [picked, setPicked] = useState<string | null>(null);
+  const crewId = useDefaultCrew(picked)?.id ?? null;
   const data = useVenueData((state) =>
     crewId ? state.byCrew[crewId] : undefined,
   );
   const [filter, setFilter] = useState<Filter>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Where the map was moved to. Null: it follows me, or shows the crew's venues without my position.
   const [region, setRegion] = useState<{ center: LatLng; zoom: number } | null>(
     null,
   );
@@ -160,8 +64,10 @@ export default function BarsScreen() {
   const livePartyId =
     live && live.party.crewId === crewId ? live.party.id : null;
   const [friends, setFriends] = useState<FriendLocation[]>([]);
-  // My own position on the map, once asked for: nothing is read until the button is pressed.
-  const [mine, setMine] = useState<LatLng | null>(null);
+  // My own position, read while this map is on screen and only if it is already allowed.
+  const mine = useMyPosition((state) => state.here);
+  const positionSettled = useMyPosition((state) => state.settled);
+  const eco = useEco((state) => state.eco);
   const [locating, setLocating] = useState(false);
   const theme = useTheme();
   const me = session?.userId;
@@ -186,22 +92,39 @@ export default function BarsScreen() {
     };
   }, [livePartyId, session, me, pollMs]);
 
+  const showsMap = Boolean(session && crewId);
+  useFocusEffect(
+    useCallback(() => {
+      if (!showsMap) return;
+      let stop = followMyPosition({ slow: eco });
+      // Back from the settings, where the permission may have changed, or from the background.
+      const subscription = AppState.addEventListener("change", (next) => {
+        stop();
+        if (next === "active") stop = followMyPosition({ slow: eco });
+      });
+      return () => {
+        subscription.remove();
+        stop();
+      };
+    }, [showsMap, eco]),
+  );
+
   const locate = async () => {
+    if (mine) {
+      haptic.select();
+      setRegion(null);
+      if (isRecent()) return;
+    }
     setLocating(true);
     const result = await currentFix("nearby").finally(() => setLocating(false));
     if (!result.ok) {
-      if (!result.declined) showToast({ message: i18n.t("journey.locDenied"), durationMs: 8_000 });
+      if (!result.declined) showToast({ message: i18n.t(result.failure === "denied" ? "journey.locDenied" : "addVenue.locationUnavailable"), durationMs: 8_000 });
       return;
     }
     haptic.confirmed();
-    const here = { lat: result.fix.lat, lng: result.fix.lng };
-    setMine(here);
-    setRegion({ center: here, zoom: 15 });
+    setMyPosition({ lat: result.fix.lat, lng: result.fix.lng });
+    setRegion(null);
   };
-
-  useEffect(() => {
-    if (!crews.some((crew) => crew.id === crewId)) setCrewId(crews[0]?.id ?? null);
-  }, [crews, crewId]);
 
   // Each crew has its own map extent and selection. Reusing the previous crew's viewport can
   // make the new crew's venues look missing until the map is manually moved a long way back.
@@ -248,7 +171,7 @@ export default function BarsScreen() {
 
   const venues = useMemo(() => {
     const all = data?.venues ?? [];
-    if (filter === "friends") return all.filter((v) => v.hereNow > 0);
+    if (filter === "friends") return all.filter((v) => othersHere(v) > 0);
     if (filter === "fog")
       return all.filter((v) => !v.explored && v.kind !== "home");
     // TER-01: known to be open now, or in happy hour now, from the owner's or the crew's hours.
@@ -256,11 +179,12 @@ export default function BarsScreen() {
     if (filter === "happy") return all.filter((v) => v.happyNow === true);
     return all;
   }, [data, filter]);
+  const openCheckIn = useVenueData((state) => state.openCheckIn);
   const filterCounts = useMemo(() => {
     const all = data?.venues ?? [];
     return {
       all: all.length,
-      friends: all.filter((venue) => venue.hereNow > 0).length,
+      friends: all.filter((venue) => othersHere(venue) > 0).length,
       fog: all.filter((venue) => !venue.explored && venue.kind !== "home").length,
       open: all.filter((venue) => venue.openNow === true).length,
       happy: all.filter((venue) => venue.happyNow === true).length,
@@ -273,10 +197,11 @@ export default function BarsScreen() {
     if (selectedId && !venues.some((venue) => venue.id === selectedId)) setSelectedId(null);
   }, [selectedId, venues]);
 
-  useEffect(() => {
-    if (!region && data?.venues.length)
-      setRegion(fitRegion(data.venues, layout.mapWidth, mapHeight));
-  }, [data, region, layout.mapWidth, mapHeight]);
+  const known = data?.venues;
+  const opening = useMemo(
+    () => (mine ? regionAround(mine, known ?? [], layout.mapWidth, mapHeight) : fitRegion(known ?? [], layout.mapWidth, mapHeight)),
+    [mine, known, layout.mapWidth, mapHeight],
+  );
 
   if (!session || !crews.length || !crewId) {
     return (
@@ -293,15 +218,9 @@ export default function BarsScreen() {
   }
 
   const selected = venues.find((v) => v.id === selectedId) ?? null;
-  const view = region ?? fitRegion([], layout.mapWidth, mapHeight);
-  const fitVisible = () => {
-    const points: LatLng[] = [
-      ...venues,
-      ...friends,
-      ...(mine ? [mine] : []),
-    ];
-    setRegion(fitRegion(points, layout.mapWidth, mapHeight));
-  };
+  const view = region ?? opening;
+  const places: LatLng[] = [...venues, ...friends];
+  const fitVisible = () => setRegion(fitRegion(mine ? [...places, mine] : places, layout.mapWidth, mapHeight));
 
   return (
     <Screen
@@ -333,7 +252,10 @@ export default function BarsScreen() {
               key={crew.id}
               label={crew.name}
               selected={crew.id === crewId}
-              onPress={() => setCrewId(crew.id)}
+              onPress={() => {
+                setPicked(crew.id);
+                rememberCrew(crew.id);
+              }}
             />
           ))}
         </View>
@@ -341,66 +263,27 @@ export default function BarsScreen() {
 
       <View style={[styles.workspace, { flexDirection: layout.split ? "row" : "column" }]}>
       <View style={[styles.mapColumn, layout.split ? { width: layout.mapWidth } : undefined]}>
-      <TileMap
+      {!region && !positionSettled ? <Skeleton height={mapHeight} /> : (
+      <CrewMap
         center={view.center}
         zoom={view.zoom}
         height={mapHeight}
         onRegionChange={(center, zoom) => setRegion({ center, zoom })}
         accessibilityLabel={i18n.t("bars.mapA11y")}
-        markers={[
-          ...venues.map((venue) => ({
-            id: venue.id,
-            lat: venue.lat,
-            lng: venue.lng,
-            render: () => (
-              <VenuePin
-                venue={venue}
-                selected={venue.id === selectedId}
-                onPress={() => {
-                  setSelectedId(venue.id);
-                  // Bring the chosen pin away from the edge and close enough to read its context.
-                  setRegion({ center: venue, zoom: Math.max(view.zoom, 15) });
-                }}
-                takeoverAt={takeovers[venue.id] ?? 0}
-                still={still}
-              />
-            ),
-          })),
-          ...(mine
-            ? [
-                {
-                  id: "me",
-                  lat: mine.lat,
-                  lng: mine.lng,
-                  render: () => (
-                    <View accessible accessibilityLabel={i18n.t("bars.myPosition")} style={styles.meHalo}>
-                      <View style={[styles.meDot, { backgroundColor: theme.water, borderColor: theme.text }]} />
-                    </View>
-                  ),
-                },
-              ]
-            : []),
-          ...friends.map((f) => ({
-            id: `friend-${f.userId}`,
-            lat: f.lat,
-            lng: f.lng,
-            render: () => (
-              <ScalePressable
-                accessibilityRole="button"
-                accessibilityLabel={f.name}
-                onPress={() => router.push({ pathname: "/profile", params: { id: f.userId } })}
-              >
-                <Avatar
-                  personId={f.userId}
-                  name={f.name}
-                  size={34}
-                  ring={palette.accent.amber}
-                />
-              </ScalePressable>
-            ),
-          })),
-        ]}
+        venues={venues}
+        friends={friends}
+        mine={mine}
+        selectedId={selectedId}
+        onSelect={(venue) => {
+          setSelectedId(venue?.id ?? null);
+          // Bring the chosen pin away from the edge and close enough to read its context.
+          if (venue) setRegion({ center: venue, zoom: Math.max(view.zoom, 15) });
+        }}
+        onFriend={(id) => router.push({ pathname: "/profile", params: { id } })}
+        takeovers={takeovers}
+        still={still}
       />
+      )}
 
       <View style={styles.mapActions}>
         <Button
@@ -412,14 +295,16 @@ export default function BarsScreen() {
           style={styles.flex}
           onPress={() => void locate()}
         />
-        <Button
-          label={i18n.t("bars.fitMap")}
-          icon="filter"
-          variant="secondary"
-          height={48}
-          style={styles.flex}
-          onPress={fitVisible}
-        />
+        {places.length ? (
+          <Button
+            label={i18n.t("bars.fitMap")}
+            icon="filter"
+            variant="secondary"
+            height={48}
+            style={styles.flex}
+            onPress={fitVisible}
+          />
+        ) : null}
       </View>
 
       <View style={styles.chips}>
@@ -431,7 +316,7 @@ export default function BarsScreen() {
             ["friends", "bars.friendsHere"],
             ["fog", "bars.toConquer"],
           ] as const
-        ).map(([value, key]) => (
+        ).filter(([value]) => value === "all" || value === filter || filterCounts[value] > 0).map(([value, key]) => (
           <Chip
             key={value}
             label={`${i18n.t(key)} · ${filterCounts[value]}`}
@@ -462,9 +347,9 @@ export default function BarsScreen() {
                 <Tag label={i18n.t("bars.noBoss")} />
               )}
               {!selected.explored ? <Tag label={i18n.t("bars.fog")} /> : null}
-              {selected.hereNow > 0 ? (
+              {othersHere(selected) > 0 ? (
                 <Tag
-                  label={i18n.plural("bars.hereNow", selected.hereNow)}
+                  label={i18n.plural("bars.hereNow", othersHere(selected))}
                   tone="ok"
                 />
               ) : null}
@@ -473,14 +358,16 @@ export default function BarsScreen() {
                 happyNow={selected.happyNow ?? false}
               />
             </View>
-            <Text variant="small">
-              {i18n.plural("bars.myPoints", selected.myPoints)}
-            </Text>
+            {selected.myPoints > 0 ? (
+              <Text variant="small">
+                {i18n.plural("bars.myPoints", selected.myPoints)}
+              </Text>
+            ) : null}
             <VenuePreview venueId={selected.id} />
             <View style={styles.actions}>
               <Button
-                label={i18n.t("bars.checkIn")}
-                icon="pin"
+                label={i18n.t(openCheckIn?.venueId === selected.id ? "bars.imHere" : "bars.checkIn")}
+                icon={openCheckIn?.venueId === selected.id ? "check" : "pin"}
                 height={52}
                 style={styles.flex}
                 onPress={() =>
@@ -518,8 +405,8 @@ export default function BarsScreen() {
       {!selected && venues.length > 0 ? (
         <Panel>
           <Text variant="h2">{i18n.t("bars.title")}</Text>
-          {venues.map((venue, index) => <Row key={venue.id} title={venue.name} subtitle={venue.address || i18n.plural("bars.myPoints", venue.myPoints)} last={index === venues.length - 1}
-            leading={<Icon name="pin" color={theme.amber} />} trailing={<Icon name="chev" color={theme.textMuted} />}
+          {venues.map((venue, index) => <Row key={venue.id} title={venue.name} subtitle={venue.address || (venue.myPoints > 0 ? i18n.plural("bars.myPoints", venue.myPoints) : undefined)} last={index === venues.length - 1}
+            leading={<Icon name="pin" color={theme.amberText} />} trailing={<Icon name="chev" color={theme.textMuted} />}
             onPress={() => { setSelectedId(venue.id); setRegion({ center: venue, zoom: Math.max(view.zoom, 15) }); }} />)}
         </Panel>
       ) : null}
@@ -563,27 +450,4 @@ const styles = StyleSheet.create({
   actions: { flexDirection: "row", gap: 10 },
   mapActions: { flexDirection: "row", gap: 10 },
   flex: { flex: 1 },
-  meHalo: { width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(80,150,255,0.25)", alignItems: "center", justifyContent: "center" },
-  meDot: { width: 18, height: 18, borderRadius: 9, borderWidth: 3 },
-  happyBadge: {
-    position: "absolute",
-    left: -6,
-    top: 8,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  hereBadge: {
-    position: "absolute",
-    right: -8,
-    top: 8,
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 4,
-  },
 });

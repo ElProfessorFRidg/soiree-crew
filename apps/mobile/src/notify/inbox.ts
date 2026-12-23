@@ -1,6 +1,7 @@
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 import { create } from "zustand";
+import { useChat } from "@/chat/store";
 import { api } from "@/server/api";
 import { sessionStillCurrent, useSession } from "@/server/session";
 
@@ -9,6 +10,11 @@ export const NOTIFICATION_KINDS = [
   "crewNearby",
   "gathering",
   "partyStarted",
+  "pollOpened",
+  "partyPlanned",
+  "partySoon",
+  "partyMoved",
+  "partyCancelled",
   "closingSoon",
   "outCall",
   "round",
@@ -67,7 +73,11 @@ export async function refreshInbox(): Promise<InboxItem[]> {
   if (!sessionStillCurrent(requestSession)) return [];
   useInbox.setState({ items: data.items, unread: data.unread, loaded: true });
   syncBadge(data.unread);
-  return data.items;
+  // MSG-12: a server without the mute route still sends rows for a conversation muted on this phone.
+  const { quiet } = useChat.getState().meta;
+  const muted = data.items.filter((i) => i.kind === "chatMessage" && i.readAt === null && i.refId !== null && quiet.includes(i.refId)).map((i) => i.id);
+  if (muted.length) void markRead(muted).catch(() => undefined);
+  return useInbox.getState().items;
 }
 
 /** Optimistic: the dot goes at once; the server count wins when it answers. */
@@ -91,16 +101,17 @@ export function clearInbox(): void {
 }
 
 /** Where an item leads once opened: the id resolves to a screen (O-38, QOL-03 "deep-links to the exact item"). */
-export function itemRoute(item: Pick<InboxItem, "kind" | "partyId" | "refId">): string {
+export function itemRoute(item: Pick<InboxItem, "kind" | "partyId" | "refId"> & { crewId?: string | null }): string {
   const party = item.partyId ? encodeURIComponent(item.partyId) : null;
+  const crew = item.crewId ? encodeURIComponent(item.crewId) : null;
   const ref = item.refId ? encodeURIComponent(item.refId) : null;
   switch (item.kind) {
     case "recapReady":
       return party ? `/recap?id=${party}` : "/recaps";
     case "confirmDrink":
-      return "/leaderboard";
+      return crew ? `/leaderboard?crewId=${crew}` : "/leaderboard";
     case "round":
-      return party ? `/round?partyId=${party}` : "/(tabs)";
+      return party ? `/round?partyId=${party}${ref ? `&roundId=${ref}` : ""}` : "/(tabs)";
     case "takeover":
     case "cheatAttempt":
       return ref ? `/venue?id=${ref}` : "/(tabs)/bars";
@@ -114,10 +125,16 @@ export function itemRoute(item: Pick<InboxItem, "kind" | "partyId" | "refId">): 
       return ref ? `/chat/${ref}` : "/messages";
     case "newDevice":
       return "/settings?section=security";
+    case "pollOpened":
+      return crew ? `/polls?crewId=${crew}` : "/(tabs)/crew";
     case "outCall":
     case "gathering":
-      return "/(tabs)/crew";
+    case "partyCancelled":
+      return crew ? `/(tabs)/crew?crewId=${crew}` : "/(tabs)/crew";
     case "partyStarted":
+    case "partyPlanned":
+    case "partySoon":
+    case "partyMoved":
       return party ? `/live?id=${party}` : "/(tabs)";
     default:
       return "/(tabs)";

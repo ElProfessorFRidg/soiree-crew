@@ -48,11 +48,11 @@ export async function setNickname(crewId: string, userId: string, nickname: stri
   try {
     const result = await api<{ nickname: string | null }>(`/v1/crews/${crewId}/members/${userId}/nickname`, { method: "PUT", body: { nickname } });
     patch(result.nickname);
-    await refreshCrews();
   } catch (error) {
     patch(before);
     throw error;
   }
+  await refreshCrews().catch(() => undefined);
 }
 
 /** COM-05: invite someone (and, if they want, their crew) to one of my crew's parties. */
@@ -63,14 +63,14 @@ export async function inviteGuest(partyId: string, userId: string, withCrew: boo
 /** COM-05: a guest brings one of their crews; returns how many people were invited. */
 export async function bringCrew(partyId: string, crewId: string): Promise<number> {
   const { invited } = await api<{ invited: number }>(`/v1/parties/${partyId}/bring-crew`, { method: "POST", body: { crewId } });
-  await refreshParties();
+  await refreshParties().catch(() => undefined);
   return invited;
 }
 
 /** COM-05: the hosts open the party at one of the crew's venues, or close it (null). */
 export async function setPartyOpen(partyId: string, venueId: string | null): Promise<void> {
   await api(`/v1/parties/${partyId}/open`, { method: "PUT", body: { venueId } });
-  await refreshParties();
+  await refreshParties().catch(() => undefined);
 }
 
 export interface OpenParty {
@@ -130,15 +130,15 @@ export interface FeedSocial {
 }
 
 export type FeedLine =
-  | { kind: "checkins"; at: number; venueName: string; userIds: string[] }
+  | { kind: "checkins"; at: number; venueId?: string; venueName: string; userIds: string[] }
   | { kind: "photos"; at: number; partyName: string; partyId: string; userIds: string[]; count: number }
   | { kind: "party"; at: number; partyId: string; name: string; by: string }
   | { kind: "poll"; at: number; title: string; by: string }
-  | { kind: "takeover"; at: number; venueName: string; userId: string }
+  | { kind: "takeover"; at: number; venueId?: string; venueName: string; userId: string }
   /** AC-09: a refused check-in nobody overturned. */
-  | { kind: "cheat"; at: number; venueName: string; userId: string }
+  | { kind: "cheat"; at: number; venueId?: string; venueName: string; userId: string }
   | { kind: "joined"; at: number; userIds: string[] }
-  | { kind: "quote"; at: number; partyName: string; text: string; saidBy: string | null }
+  | { kind: "quote"; at: number; partyId?: string; partyName: string; text: string; saidBy: string | null }
   | { kind: "reactions"; at: number; partyName: string; partyId: string; count: number };
 
 export type FeedEntry = (FeedLine & FeedSocial) | ({ kind: "digest"; at: number; of: FeedLine["kind"]; count: number; userIds: string[]; items: (FeedLine & FeedSocial)[] } & FeedSocial);
@@ -150,7 +150,7 @@ export function pulseFeed(crewId: string): void {
   useFeedPulse.setState((state) => ({ [crewId]: (state[crewId] ?? 0) + 1 }));
 }
 
-export const fetchFeed =(crewId: string) => api<{ items: FeedEntry[]; unseenMentions: number }>(`/v1/crews/${crewId}/feed`);
+export const fetchFeed =(crewId: string) => api<{ items: FeedEntry[]; names?: Record<string, string>; unseenMentions: number }>(`/v1/crews/${crewId}/feed`);
 
 export async function reactToFeed(crewId: string, key: string, reaction: FeedReaction, on: boolean): Promise<void> {
   await api(`/v1/crews/${crewId}/feed/reactions`, { method: "PUT", body: { key, reaction, on } });

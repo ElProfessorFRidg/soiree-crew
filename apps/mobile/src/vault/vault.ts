@@ -1,6 +1,6 @@
 import { BacSimulation, distributionVolume, estimateBac, isVaultLocked, UI_LEVEL_ENTRY } from "@crew/bac";
-import type { Split } from "@crew/money";
 import { nightKey } from "@crew/units";
+import type { NewExpense } from "@/server/moneyData";
 import { newId, useAppStore } from "@/state/store";
 
 /**
@@ -24,13 +24,12 @@ export type VaultItem =
       night: string;
       kind: "bigExpense";
       poolId: string;
-      expense: { payerId: string; amount: number; currency: string; description: string; split: Split };
+      expense: NewExpense;
+      /** The receipt photo waits with it. On the web `data` is the photo itself: there is no file to read back. */
+      receipt?: { uri: string; data?: string };
     };
 
 type NewItem = VaultItem extends infer T ? (T extends VaultItem ? Omit<T, "id" | "at" | "night"> : never) : never;
-
-/** An expense this big (minor units) waits for the morning when the vault is closed. */
-export const BIG_EXPENSE = 5_000;
 
 function night(at: number): string {
   const { dayBoundaryHour } = useAppStore.getState().preferences;
@@ -51,7 +50,13 @@ export function vaultClosed(now = Date.now()): boolean {
   return isVaultLocked(bac, peak);
 }
 
-/** Runs `action` now, or puts it in the vault and returns false. */
+/** The same decision tapped again. Two expenses or two album posts are never the same one. */
+function sameAction(a: NewItem, b: NewItem): boolean {
+  if (a.kind === "leaveCrew" || a.kind === "deleteCrew") return a.kind === b.kind && a.crewId === b.crewId;
+  return a.kind === b.kind && (a.kind === "deleteAccount" || a.kind === "deleteHistory");
+}
+
+/** Runs `action` now, or puts it in the vault and returns false. Tapped three times, it is asked once. */
 export function guarded(item: NewItem, action: () => void): boolean {
   const now = Date.now();
   if (!vaultClosed(now)) {
@@ -59,7 +64,7 @@ export function guarded(item: NewItem, action: () => void): boolean {
     return true;
   }
   const entry = { ...item, id: newId(), at: now, night: night(now) } as VaultItem;
-  useAppStore.setState((state) => ({ vault: [...state.vault, entry] }));
+  useAppStore.setState((state) => ({ vault: [...state.vault.filter((other) => !sameAction(other, item)), entry] }));
   return false;
 }
 

@@ -1,12 +1,13 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, Share, StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { duration, space } from "@crew/design-tokens";
 import { useT } from "@/i18n";
 import { useCrewNames } from "@/crew/names";
 import { haptic } from "@/motion/haptics";
 import { refreshBirthdays, useBirthdays, type Birthday } from "@/server/calendarData";
+import { createInvite, useCrewData } from "@/server/crewData";
 import { callCrew, clearNightStatus, refreshRadar, replyToCall, setNightStatus, useRadar, type NightStatus } from "@/server/radarData";
 import { useSession } from "@/server/session";
 import { refreshVenues, useVenueData } from "@/server/venueData";
@@ -20,9 +21,11 @@ import { RelativeTime } from "@/ui/RelativeTime";
 import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
 import { Field } from "./Field";
+import { birthdayParty, whoIsOutText } from "./nights";
 import { StatusDetails } from "./StatusDetails";
 import { nightDay, nightLabel, statusLook, WeekBoard } from "./WeekBoard";
 import { useDraft } from "@/state/drafts";
+import { useFormId } from "@/state/formId";
 import { showFailure } from "@/server/errors";
 
 const STATUSES: readonly NightStatus[] = ["going_out", "maybe", "home", "unavailable"];
@@ -54,9 +57,32 @@ function GatheringCard({ crewId }: { crewId: string }) {
   );
 }
 
-/** QOL-21: "Jade's birthday on Thursday", and a party already filled in one tap away. */
+/** Alone in the crew, there is nobody to call yet: the link that brings someone in. */
+function InviteFirst({ crewId }: { crewId: string }) {
+  const i18n = useT();
+  const crewName = useCrewData((state) => state.crews.find((c) => c.id === crewId)?.name ?? "");
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button
+      label={i18n.t("crew.invite")}
+      icon="share"
+      height={52}
+      loading={busy}
+      onPress={() => {
+        setBusy(true);
+        createInvite(crewId)
+          .then(({ url }) => void Share.share({ message: i18n.t("crew.inviteShare", { crew: crewName, url }) }).catch(() => undefined))
+          .catch(showFailure(i18n))
+          .finally(() => setBusy(false));
+      }}
+    />
+  );
+}
+
+/** QOL-21: "Jade's birthday on Thursday", and its party one tap away: the one planned, or one already filled in. */
 function BirthdayCard({ birthday, crewId }: { birthday: Birthday; crewId: string }) {
   const i18n = useT();
+  const party = useCrewData((state) => birthdayParty(state.parties, crewId, birthday));
   const weekday = new Intl.DateTimeFormat(i18n.locale, { weekday: "long" }).format(nightDay(birthday.date));
   const title =
     birthday.inDays === 0
@@ -69,19 +95,23 @@ function BirthdayCard({ birthday, crewId }: { birthday: Birthday; crewId: string
       <Icon name="cal" />
       <View style={styles.flex}>
         <Text variant="h3">{title}</Text>
-        <Text variant="small">{i18n.t("radar.birthdayPlanQuestion")}</Text>
+        <Text variant="small">{party ? party.name || i18n.t("newParty.moods.birthday") : i18n.t("radar.birthdayPlanQuestion")}</Text>
       </View>
-      <Button
-        label={i18n.t("radar.birthdayPlan")}
-        variant="secondary"
-        height={40}
-        onPress={() =>
-          router.push({
-            pathname: "/new-party",
-            params: { crewId, mood: "birthday", date: birthday.date, name: i18n.t("radar.birthdayPartyName", { name: birthday.name }) },
-          })
-        }
-      />
+      {party ? (
+        <Button label={i18n.t("crewHub.openParty")} variant="outline" height={40} onPress={() => router.push({ pathname: "/live", params: { id: party.id } })} />
+      ) : (
+        <Button
+          label={i18n.t("radar.birthdayPlan")}
+          variant="secondary"
+          height={40}
+          onPress={() =>
+            router.push({
+              pathname: "/new-party",
+              params: { crewId, mood: "birthday", date: birthday.date, name: i18n.t("radar.birthdayPartyName", { name: birthday.name }) },
+            })
+          }
+        />
+      )}
     </Panel>
   );
 }
@@ -95,6 +125,7 @@ export function RadarSection({ crewId }: { crewId: string }) {
   const crewName = useCrewNames(crewId);
   const birthdays = useBirthdays((state) => state.byCrew[crewId]);
   const [note, setNote, clearNote] = useDraft(`radar:note:${crewId}`);
+  const [callId, renewCallId] = useFormId();
   const [calling, setCalling] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
 
@@ -110,13 +141,14 @@ export function RadarSection({ crewId }: { crewId: string }) {
   const mineEntry = radar.statuses.find((s) => s.userId === me && s.night === night);
   const mine = mineEntry?.status ?? null;
   const out = radar.statuses.filter((s) => s.night === tonight && (s.status === "going_out" || s.status === "maybe"));
+  const nobody = whoIsOutText(radar.statuses, tonight);
   const nameOf = (id: string) => crewName(id, radar.members.find((m) => m.userId === id)?.name ?? "");
   const openCalls = radar.calls.filter((c) => !c.partyId);
   const soon = (birthdays ?? []).filter((b) => b.inDays <= BIRTHDAY_CARD_DAYS);
 
   return (
     <>
-      <Text variant="label">{nightLabel(night, radar, i18n)}</Text>
+      <Text variant="label">{i18n.t("radar.myStatus")}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.nightRow} contentContainerStyle={styles.nightChips} accessibilityLabel={i18n.t("radar.pickNight")}>
         {radar.nights.map((n) => (
           <Chip key={n} label={nightLabel(n, radar, i18n)} selected={n === night} onPress={() => setPicked(n)} />
@@ -134,6 +166,8 @@ export function RadarSection({ crewId }: { crewId: string }) {
               accessibilityLabel={i18n.t(`radar.${status}`)}
               onPress={() => {
                 haptic.select();
+                // A yes to a party is answered on the party itself.
+                if (on && mineEntry?.partyId) return router.push({ pathname: "/live", params: { id: mineEntry.partyId } });
                 // A second tap on the chosen tile takes the status back.
                 if (on) clearNightStatus(crewId, night, me).catch(showFailure(i18n));
                 else setNightStatus(crewId, night, status, me, mineEntry ?? undefined).catch(showFailure(i18n));
@@ -148,7 +182,7 @@ export function RadarSection({ crewId }: { crewId: string }) {
           );
         })}
       </View>
-      {mineEntry && (mine === "going_out" || mine === "maybe") ? (
+      {mineEntry && !mineEntry.partyId && (mine === "going_out" || mine === "maybe") ? (
         <Animated.View entering={FadeIn.duration(duration.enter)} style={styles.details}>
           <StatusDetails crewId={crewId} night={night} me={me} status={mineEntry.status} details={mineEntry} />
         </Animated.View>
@@ -198,7 +232,7 @@ export function RadarSection({ crewId }: { crewId: string }) {
 
       <View>
         <Text variant="label">{i18n.t("radar.whoIsOut")}</Text>
-        {out.length === 0 ? <Text variant="small">{i18n.t("radar.nobody")}</Text> : null}
+        {nobody ? <Text variant="small">{i18n.t(nobody)}</Text> : null}
         <View style={styles.outRow}>
           {out.map((s) => (
             <View key={s.userId} style={styles.outCell}>
@@ -211,7 +245,9 @@ export function RadarSection({ crewId }: { crewId: string }) {
         </View>
       </View>
 
-      {!openCalls.some((c) => c.userId === me) ? (
+      {radar.members.length === 1 ? (
+        <InviteFirst crewId={crewId} />
+      ) : !openCalls.some((c) => c.userId === me) && !radar.statuses.some((s) => s.userId === me && s.night === tonight && s.partyId) ? (
         <Panel>
           <Field label={i18n.t("radar.callNote")} value={note} onChangeText={setNote} maxLength={80} />
           <Button
@@ -221,10 +257,11 @@ export function RadarSection({ crewId }: { crewId: string }) {
             loading={calling}
             onPress={() => {
               setCalling(true);
-              callCrew(crewId, note.trim())
+              callCrew(crewId, { id: callId, note: note.trim() })
                 .then(() => {
                   haptic.confirmed();
                   clearNote();
+                  renewCallId();
                   showToast({ message: i18n.t("radar.sent") });
                 })
                 .catch(showFailure(i18n))
@@ -234,7 +271,7 @@ export function RadarSection({ crewId }: { crewId: string }) {
         </Panel>
       ) : null}
 
-      <WeekBoard radar={radar} me={me} selected={night} onPick={setPicked} />
+      <WeekBoard radar={radar} crewId={crewId} me={me} selected={night} onPick={setPicked} />
     </>
   );
 }

@@ -11,6 +11,8 @@ export interface OpenRoom {
   level: GameLevel;
   host: string;
   players: number;
+  /** I already have a seat in it: the app was closed during the game. */
+  mine?: boolean;
 }
 
 export interface GuessAnswer {

@@ -86,7 +86,7 @@ export function SuggestionCard({ suggestion, unit, onQuantity, onAdd }: Props) {
       onPress={() => step(delta)}
       style={[styles.round, { width: target, height: target, backgroundColor: theme.surfaceRaised }]}
     >
-      <Icon name={icon} size={big ? 26 : 22} color={theme.amber} />
+      <Icon name={icon} size={big ? 26 : 22} color={theme.amberText} />
     </ScalePressable>
   );
 
@@ -99,11 +99,11 @@ export function SuggestionCard({ suggestion, unit, onQuantity, onAdd }: Props) {
     >
       <View style={styles.head}>
         <View style={[styles.glass, { backgroundColor: theme.surfaceRaised }]}>
-          <DrinkThumb drinkId={customIdOf(preset.id)} icon={preset.icon} size={24} photoSize={44} color={theme.amber} />
+          <DrinkThumb drinkId={customIdOf(preset.id)} icon={preset.icon} size={24} photoSize={44} color={theme.amberText} />
         </View>
         <View style={styles.flex}>
           {suggestion.guess ? (
-            <Text variant="small" color={theme.amber}>
+            <Text variant="small" color={theme.amberText}>
               {i18n.t("drinkCatalogue.didYouMean")}
             </Text>
           ) : null}

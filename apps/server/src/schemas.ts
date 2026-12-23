@@ -148,6 +148,9 @@ export const crewSchema = z.object({
   city: z.string().max(CITY_MAX * 2).transform(oneLine).pipe(z.string().max(CITY_MAX)).optional(),
 });
 
+/** Where a party is, in free words: a bar, someone's place. */
+export const partyPlace = z.string().trim().max(80);
+
 export const partySchema = z.object({
   id: uuid,
   crewId: uuid,
@@ -156,6 +159,8 @@ export const partySchema = z.object({
   kind: z.enum(["party", "trip"]),
   startsAt: ms,
   endsAt: ms,
+  /** Absent from older apps. */
+  place: partyPlace.default(""),
 });
 
 export const responseSchema = z.object({ response: z.enum(["going", "declined"]) });

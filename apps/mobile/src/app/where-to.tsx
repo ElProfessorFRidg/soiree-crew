@@ -5,21 +5,24 @@ import { useReducedMotion } from "react-native-reanimated";
 import { scaled } from "@crew/design-tokens";
 import { formatMoney } from "@crew/money";
 import { useT, type Translator } from "@/i18n";
+import { budgetSteps, isCurrent, nextPlaces, reasonsOf } from "@/map/whereTo";
 import { haptic } from "@/motion/haptics";
 import { api } from "@/server/api";
 import { useCrewData } from "@/server/crewData";
 import { permissionStatus } from "@/system/askPermission";
 import { showPermissionDenied } from "@/system/permissions";
-import { currentFix, fetchWhereTo, type WhereToOption, type WhereToReason, type WhereToResult } from "@/server/venueData";
+import { currentFix, fetchWhereTo, useVenueData, type WhereToOption, type WhereToReason, type WhereToResult } from "@/server/venueData";
 import { useAppStore } from "@/state/store";
 import { useTheme } from "@/theme";
 import { Button } from "@/ui/Button";
 import { Chip, Panel, Tag } from "@/ui/controls";
 import { ScalePressable } from "@/ui/Pressable";
 import { Screen } from "@/ui/Screen";
-import { SkeletonRows } from "@/ui/Skeleton";
+import { Loading, useLoading } from "@/ui/Loading";
 import { Text } from "@/ui/Text";
+import { distanceText } from "@/map/distance";
 import { showFailure } from "@/server/errors";
+import { useDefaultCrew } from "@/server/defaultCrew";
 import { DirectionsButton } from "@/venues/DirectionsButton";
 import { OpenTags } from "@/venues/HoursPanel";
 
@@ -29,16 +32,9 @@ interface Vote {
   mine: boolean;
 }
 
-/** Budget chips, in minor units of the user's currency (a pint, or the average drink when no pint is known). */
-const BUDGETS = [500, 600, 700] as const;
-
-function distanceText(m: number, imperial: boolean, i18n: Translator): string {
-  if (imperial) return i18n.t("whereTo.miles", { n: i18n.number(m / 1609.344, 1) });
-  return m < 1000 ? i18n.t("whereTo.meters", { n: i18n.number(Math.round(m / 10) * 10) }) : i18n.t("whereTo.kilometers", { n: i18n.number(m / 1000, 1) });
-}
-
-/** The pick's reason line: its two strongest reasons, said plainly. */
-function reasonLine(option: WhereToOption, i18n: Translator, imperial: boolean): string {
+/** The pick's reason line: its two strongest reasons, said plainly. Null when there is none to give. */
+function reasonLine(option: WhereToOption, reasons: readonly WhereToReason[], i18n: Translator, imperial: boolean): string | null {
+  if (!reasons.length) return null;
   const say = (reason: WhereToReason): string => {
     switch (reason) {
       case "close":
@@ -53,7 +49,7 @@ function reasonLine(option: WhereToOption, i18n: Translator, imperial: boolean):
         return i18n.t(`whereTo.reasons.${reason}`);
     }
   };
-  return i18n.t("whereTo.why", { reasons: option.reasons.slice(0, 2).map(say).join(", ") });
+  return i18n.t("whereTo.why", { reasons: reasons.slice(0, 2).map(say).join(", ") });
 }
 
 /**
@@ -67,7 +63,7 @@ export default function WhereToScreen() {
   const theme = useTheme();
   const reduceMotion = useReducedMotion();
   const party = useCrewData((state) => (params.id ? state.parties.find((p) => p.id === params.id) : undefined));
-  const firstCrew = useCrewData((state) => state.crews[0]?.id);
+  const firstCrew = useDefaultCrew(params.crewId)?.id;
   const crewId = party?.crewId ?? params.crewId ?? firstCrew;
   const partyId = party?.id ?? null;
   const currency = useAppStore((state) => state.preferences.currency);
@@ -76,6 +72,9 @@ export default function WhereToScreen() {
   const [happyNow, setHappyNow] = useState(false);
   const [budget, setBudget] = useState<number | null>(null);
   const [result, setResult] = useState<WhereToResult | null>(null);
+  // Every place, before any filter: what a price is compared with.
+  const [known, setKnown] = useState<WhereToOption[]>([]);
+  const openVenueId = useVenueData((state) => state.openCheckIn?.venueId ?? null);
   const [votes, setVotes] = useState<Vote[]>([]);
   const [here, setHere] = useState<{ lat: number; lng: number } | null>(null);
   const [spinning, setSpinning] = useState<string | null>(null);
@@ -90,12 +89,17 @@ export default function WhereToScreen() {
       .catch(() => undefined);
   }, [partyId]);
 
+  const { problem, follow } = useLoading();
   const load = useCallback(async () => {
     if (!crewId) return;
-    const data = await fetchWhereTo(crewId, { here, openNow, happyNow, ...(budget ? { maxPrice: budget } : {}), currency }).catch(() => null);
-    if (data) setResult(data);
+    await follow(
+      fetchWhereTo(crewId, { here, openNow, happyNow, ...(budget ? { maxPrice: budget } : {}), currency }).then((data) => {
+        setResult(data);
+        if (!openNow && !happyNow && !budget) setKnown(data.options);
+      }),
+    );
     loadVotes();
-  }, [crewId, here, openNow, happyNow, budget, currency, loadVotes]);
+  }, [crewId, here, openNow, happyNow, budget, currency, loadVotes, follow]);
 
   useEffect(() => {
     void load();
@@ -118,8 +122,8 @@ export default function WhereToScreen() {
   const options = result?.options ?? [];
   const countOf = (venueId: string) => votes.find((v) => v.venueId === venueId)?.count ?? 0;
   const mine = votes.find((v) => v.mine)?.venueId;
-  const suggestion = options.find((o) => o.venueId === result?.suggestion) ?? null;
-  const conquest = options.find((o) => o.venueId === result?.conquest && o.venueId !== result?.suggestion) ?? null;
+  const { suggestion, conquest, wheel } = nextPlaces(result, openVenueId);
+  const why = suggestion ? reasonLine(suggestion, reasonsOf(suggestion, known), i18n, imperial) : null;
 
   const vote = (venueId: string) => {
     if (!partyId) return;
@@ -130,10 +134,9 @@ export default function WhereToScreen() {
   };
 
   const spin = () => {
-    // Never a place known to be closed; among the voted ones when there are votes.
-    const pool0 = options.filter((o) => o.openNow !== false);
-    const voted = pool0.filter((o) => countOf(o.venueId) > 0);
-    const pool = voted.length > 1 ? voted : pool0;
+    // Among the voted ones when there are votes.
+    const voted = wheel.filter((o) => countOf(o.venueId) > 0);
+    const pool = voted.length > 1 ? voted : wheel;
     if (!pool.length) return;
     const winner = pool[Math.floor(Math.random() * pool.length)]!;
     setPicked(null);
@@ -174,7 +177,8 @@ export default function WhereToScreen() {
           <ScalePressable style={styles.flex} accessibilityRole="button" accessibilityHint={i18n.t("whereTo.openHint")} onPress={() => openOption(o)}>
             <Text variant="h3">{o.name}</Text>
             <View style={styles.tags}>
-              {o.distanceM !== null ? <Text variant="small">{distanceText(o.distanceM, imperial, i18n)}</Text> : null}
+              {isCurrent(o, openVenueId) ? <Tag label={i18n.t("whereTo.youAreHere")} icon="pin" /> : null}
+              {o.distanceM !== null && !isCurrent(o, openVenueId) ? <Text variant="small">{distanceText(o.distanceM, imperial, i18n)}</Text> : null}
               <OpenTags openNow={o.openNow} happyNow={o.happyNow} />
               {price !== null && o.currency ? (
                 <Text variant="small">{i18n.t(o.pint !== null ? "whereTo.pint" : "whereTo.average", { price: formatMoney(price, o.currency, i18n.locale) })}</Text>
@@ -206,7 +210,7 @@ export default function WhereToScreen() {
         <Chip label={i18n.t("permissions.nearMe")} icon="pin" selected={here !== null} onPress={() => (here ? setHere(null) : void locate(true))} />
         <Chip label={i18n.t("whereTo.openNow")} selected={openNow} onPress={() => setOpenNow(!openNow)} />
         <Chip label={i18n.t("whereTo.happyNow")} selected={happyNow} onPress={() => setHappyNow(!happyNow)} />
-        {BUDGETS.map((cap) => (
+        {budgetSteps(known, currency).map((cap) => (
           <Chip
             key={cap}
             label={i18n.t("whereTo.under", { price: formatMoney(cap, currency, i18n.locale) })}
@@ -216,7 +220,7 @@ export default function WhereToScreen() {
         ))}
       </View>
       {!crewId ? <Text>{i18n.t("bars.needCrew")}</Text> : null}
-      {crewId && !result ? <SkeletonRows /> : null}
+      {crewId && !result ? <Loading problem={problem} onRetry={load} /> : null}
       {result && result.total === 0 ? <Text>{i18n.t("whereTo.noVenue")}</Text> : null}
       {result && result.total > 0 && options.length === 0 ? (
         <Text>{filtered ? i18n.t("whereTo.noneFiltered") : i18n.t("whereTo.noVenue")}</Text>
@@ -228,7 +232,7 @@ export default function WhereToScreen() {
           <Text variant="h2" accessibilityLiveRegion="polite">
             {suggestion.name}
           </Text>
-          <Text>{reasonLine(suggestion, i18n, imperial)}</Text>
+          {why ? <Text>{why}</Text> : null}
           <View style={styles.actions}>
             <Button label={i18n.t("whereTo.see")} variant="secondary" height={48} style={styles.flex} onPress={() => openOption(suggestion)} />
             {partyId && suggestion.crewVenue ? (
@@ -253,13 +257,13 @@ export default function WhereToScreen() {
         </Panel>
       ) : null}
 
-      {options.length > 1 ? (
+      {wheel.length > 1 ? (
         <Panel>
           <Text variant="h3">{i18n.t("whereTo.roulette")}</Text>
           <Text variant="small">{i18n.t("whereTo.rouletteHint")}</Text>
           <Button label={i18n.t("whereTo.spin")} icon="dice" height={52} disabled={spinning !== null} onPress={spin} />
           {winner ? (
-            <Text variant="h2" color={theme.amber} accessibilityLiveRegion="polite">
+            <Text variant="h2" color={theme.amberText} accessibilityLiveRegion="polite">
               {i18n.t("whereTo.result", { venue: winner.name })}
             </Text>
           ) : null}

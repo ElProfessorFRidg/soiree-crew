@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -166,6 +166,48 @@ describe("messaging delivery service (MSG-01, MSG-02)", () => {
     expect((await app.inject({ method: "POST", url: `/v1/conversations/${conv.id}/init`, headers: malik.auth })).statusCode).toBe(200);
   });
 
+  it("starts a group again when every phone in it was replaced by a newer one, never while one still answers", async () => {
+    const { users } = await crew("jade", "malik");
+    const [jade, malik] = users as [User, User];
+    await phone(jade);
+    const conv = (await conversations(jade)).conversations[0]!;
+    const init = (u: User) => app.inject({ method: "POST", url: `/v1/conversations/${conv.id}/init`, headers: u.auth });
+    const roster = async (u: User) => (await app.inject({ method: "GET", url: `/v1/conversations/${conv.id}/roster`, headers: u.auth })).json() as { restart: boolean; leader: string | null; overdue: boolean };
+    await init(jade);
+    // The app reinstalled: the old session was never signed out, its phone is gone for good.
+    await app.inject({ method: "PUT", url: "/v1/me/credentials", headers: jade.auth, payload: { email: null, password: "motdepasse10" } });
+    clock += 60 * 60_000;
+    const again = (await app.inject({ method: "POST", url: "/v1/sessions/password", payload: { login: "jade", password: "motdepasse10" } })).json() as { token: string };
+    const jadeAgain: User = { id: jade.id, auth: { authorization: `Bearer ${again.token}` } };
+    await phone(jadeAgain);
+    await phone(malik);
+    // Too early to tell: an old phone still in use would show up in a moment.
+    expect((await roster(malik)).restart).toBe(false);
+    expect((await init(malik)).statusCode).toBe(409);
+    clock += 3 * 60_000;
+    expect(await roster(malik)).toMatchObject({ restart: true, leader: null });
+    expect((await init(malik)).statusCode).toBe(200);
+    const after = await roster(jadeAgain);
+    expect(after.restart).toBe(false);
+    expect(after.overdue).toBe(true);
+    expect((await init(jadeAgain)).statusCode).toBe(409);
+  });
+
+  it("does not wait for a phone nobody has opened for two weeks", async () => {
+    const { users } = await crew("jade", "malik");
+    const [jade, malik] = users as [User, User];
+    await phone(jade);
+    const conv = (await conversations(jade)).conversations[0]!;
+    const init = (u: User) => app.inject({ method: "POST", url: `/v1/conversations/${conv.id}/init`, headers: u.auth });
+    await init(jade);
+    clock += 13 * 86_400_000;
+    await phone(malik);
+    expect((await init(malik)).statusCode).toBe(409);
+    clock += 2 * 86_400_000;
+    expect((await init(malik)).statusCode).toBe(200);
+    expect((await app.inject({ method: "GET", url: `/v1/conversations/${conv.id}/messages`, headers: jade.auth })).json()).toMatchObject({ error: "not_in_group" });
+  });
+
   it("drops a signed-out device from the roster and lets disappearing messages go", async () => {
     const { users } = await crew("jade", "malik");
     const [jade, malik] = users as [User, User];
@@ -215,6 +257,68 @@ describe("messaging delivery service (MSG-01, MSG-02)", () => {
     expect(seen.reports[0]!.messages![0]!.body).toBe("message signalé");
     const sealed = await db.query<{ evidence: string }>("select evidence from reports");
     expect(sealed[0]!.evidence).not.toContain("signalé");
+  });
+
+  it("keeps a party's chat open for a day after the party is closed", async () => {
+    const { users, crewId } = await crew("jade", "malik");
+    const [jade, malik] = users as [User, User];
+    const partyId = randomUUID();
+    await app.inject({ method: "POST", url: "/v1/parties", headers: jade.auth, payload: { id: partyId, crewId, name: "Samedi", mood: "party", kind: "party", startsAt: clock - 3_600_000, endsAt: clock + 3_600_000 } });
+    await app.inject({ method: "POST", url: `/v1/parties/${partyId}/response`, headers: malik.auth, payload: { response: "going" } });
+    await app.inject({ method: "POST", url: `/v1/parties/${partyId}/close`, headers: jade.auth });
+    const chat = async () => (await conversations(malik)).conversations.find((c) => c.kind === "party")!;
+    const post = async () => app.inject({ method: "POST", url: `/v1/conversations/${(await chat()).id}/blobs`, headers: malik.auth, payload: { data: toBase64(randomBytes(200)) } });
+
+    clock += 23 * 3_600_000;
+    expect((await chat()).readOnly).toBe(false);
+    expect((await post()).statusCode).toBe(201);
+    clock += 2 * 3_600_000;
+    expect((await chat()).readOnly).toBe(true);
+    expect((await post()).statusCode).toBe(403);
+  });
+
+  describe("who hears about a message (MSG-04)", () => {
+    async function openCrewChat() {
+      const { users } = await crew("jade", "malik");
+      const [jade, malik] = users as [User, User];
+      await phone(jade);
+      await phone(malik);
+      const conv = (await conversations(jade)).conversations[0]!;
+      await app.inject({ method: "POST", url: `/v1/conversations/${conv.id}/init`, headers: jade.auth });
+      const post = async (extra: object = {}) => {
+        const res = await app.inject({ method: "POST", url: `/v1/conversations/${conv.id}/messages`, headers: jade.auth, payload: { kind: "application", epoch: 0, data: toBase64(enc("x")), ...extra } });
+        expect(res.statusCode).toBe(201);
+      };
+      const chatRows = async (user: User) =>
+        ((await app.inject({ method: "GET", url: "/v1/notifications", headers: user.auth })).json() as { items: { kind: string; count: number }[] }).items.filter((i) => i.kind === "chatMessage");
+      return { jade, malik, conv, post, chatRows };
+    }
+
+    it("notifies for a message, not for a silent one (read receipt, reaction, edit)", async () => {
+      const { malik, post, chatRows } = await openCrewChat();
+      await post({ silent: true });
+      expect(await chatRows(malik)).toEqual([]);
+      // Phones that do not send the flag yet keep today's behaviour.
+      await post();
+      await post({ silent: true });
+      expect(await chatRows(malik)).toMatchObject([{ count: 1 }]);
+    });
+
+    it("leaves out whoever muted the conversation, until they unmute it", async () => {
+      const { jade, malik, conv, post, chatRows } = await openCrewChat();
+      const mute = (user: User, muted: boolean) => app.inject({ method: "PUT", url: `/v1/conversations/${conv.id}/mute`, headers: user.auth, payload: { muted } });
+      const muted = async (user: User) => ((await conversations(user)).conversations[0] as unknown as { muted: boolean }).muted;
+      expect((await mute(malik, true)).statusCode).toBe(200);
+      expect((await mute(malik, true)).statusCode).toBe(200);
+      expect([await muted(malik), await muted(jade)]).toEqual([true, false]);
+      await post();
+      expect(await chatRows(malik)).toEqual([]);
+      await mute(malik, false);
+      expect(await muted(malik)).toBe(false);
+      await post();
+      expect(await chatRows(malik)).toHaveLength(1);
+      expect((await mute(await account("eve"), true)).statusCode).toBe(404);
+    });
   });
 
   it("opens a direct chat only between friends", async () => {

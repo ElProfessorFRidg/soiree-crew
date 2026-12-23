@@ -1,18 +1,19 @@
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, KeyboardAvoidingView, Platform, StyleSheet, TextInput, View } from "react-native";
+import { AppState, FlatList, KeyboardAvoidingView, Platform, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { radius, space } from "@crew/design-tokens";
 import { Bubble } from "@/chat/Bubble";
 import { Composer } from "@/chat/Composer";
-import { canChange, deleteForEveryone, editMessage, markRead, purgeExpired, react, reportMessage, startChat, syncConversation } from "@/chat/engine";
+import { canChange, deleteForEveryone, editMessage, knock, markRead, purgeExpired, react, reportMessage, startChat, syncConversation } from "@/chat/engine";
 import { timerLabel } from "@/chat/format";
 import { releaseChatMedia } from "@/chat/media";
-import { useNames } from "@/chat/names";
+import { conversationTitle, useNames } from "@/chat/names";
 import { useChat, type ChatMessage } from "@/chat/store";
 import { Sheet } from "@/games/ui/Sheet";
 import { useT } from "@/i18n";
 import { haptic } from "@/motion/haptics";
+import { useInbox } from "@/notify/inbox";
 import { useSession } from "@/server/session";
 import { useAppStore } from "@/state/store";
 import { useTheme } from "@/theme";
@@ -37,9 +38,9 @@ export default function ConversationScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardShown();
-  const name = useNames();
   const me = useSession((s) => s.session?.userId ?? "");
   const conversation = useChat((s) => s.conversations.find((c) => c.id === id));
+  const name = useNames(conversation?.crewId);
   const messages = useChat((s) => s.messages[id] ?? NO_MESSAGES);
   const waiting = useChat((s) => Boolean(s.waiting[id]));
   const typing = useChat((s) => s.typing[id]);
@@ -65,14 +66,24 @@ export default function ConversationScreen() {
         if (expired.length) releaseChatMedia(expired);
         purgeExpired(now);
         tick((n) => n + 1);
-        void syncConversation(id).catch(() => undefined);
+        void (useChat.getState().waiting[id] ? knock(id) : syncConversation(id)).catch(() => undefined);
       }, 20_000);
       return () => clearInterval(timer);
     }, [id]),
   );
-  useEffect(() => {
-    markRead(id);
-  }, [id, messages.length]);
+  // The notice of a message can come after the message itself: it runs again for each.
+  const noticed = useInbox((s) => s.items.some((i) => i.kind === "chatMessage" && i.refId === id && i.readAt === null));
+  useFocusEffect(
+    useCallback(() => {
+      // Read means seen: a locked phone, or a screen left open under another one, reads nothing.
+      const read = () => {
+        if (AppState.currentState === "active") markRead(id);
+      };
+      read();
+      const subscription = AppState.addEventListener("change", read);
+      return () => subscription.remove();
+    }, [id, messages.length, noticed]),
+  );
   // Leaving the conversation deletes the decrypted voice notes and videos written for the player.
   useEffect(
     () => () => releaseChatMedia((useChat.getState().messages[id] ?? []).flatMap((m) => (m.media ? [m.media.blob] : []))),
@@ -109,6 +120,7 @@ export default function ConversationScreen() {
     );
   }
 
+  const title = conversationTitle(conversation, name);
   const subtitle = conversation.disappearSeconds ? i18n.t("chat.encryptedTimer", { timer: timerLabel(conversation.disappearSeconds, i18n) }) : i18n.t("chat.encrypted");
 
   return (
@@ -117,7 +129,7 @@ export default function ConversationScreen() {
         <IconButton icon="back" accessibilityLabel={i18n.t("common.back")} onPress={() => (router.canGoBack() ? router.back() : router.replace("/messages"))} />
         <View style={styles.flex}>
           <Text variant="h3" accessibilityRole="header">
-            {conversation.title}
+            {title}
           </Text>
           <View style={styles.lockRow}>
             <Icon name="lock" size={12} color={theme.textMuted} />
@@ -154,7 +166,7 @@ export default function ConversationScreen() {
       {keyChanged && conversation.otherUserId ? (
         <ScalePressable onPress={() => router.push({ pathname: "/chat/safety", params: { userId: conversation.otherUserId!, conversationId: id } })} style={styles.notice}>
           <Panel tint="amber">
-            <Text variant="small">{i18n.t("chat.keyChanged", { name: conversation.title })}</Text>
+            <Text variant="small">{i18n.t("chat.keyChanged", { name: title })}</Text>
           </Panel>
         </ScalePressable>
       ) : null}
@@ -181,7 +193,7 @@ export default function ConversationScreen() {
         }
         ListEmptyComponent={
           <Text variant="small" align="center" style={styles.empty}>
-            {query ? i18n.t("chat.noResults") : i18n.t("chat.emptyConversation")}
+            {query ? i18n.t("chat.noResults") : waiting ? "" : i18n.t("chat.emptyConversation")}
           </Text>
         }
         renderItem={({ item, index }) => {

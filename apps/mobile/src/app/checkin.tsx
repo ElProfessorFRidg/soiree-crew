@@ -2,8 +2,9 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, { FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming, ZoomIn } from "react-native-reanimated";
-import { duration, palette, scaled } from "@crew/design-tokens";
+import { duration, scaled } from "@crew/design-tokens";
 import { useT } from "@/i18n";
+import { showFailure } from "@/server/errors";
 import { easings } from "@/motion/easing";
 import { haptic } from "@/motion/haptics";
 import { refreshCrews } from "@/server/crewData";
@@ -40,7 +41,7 @@ function Takeover({ venue }: { venue: string }) {
     <View style={styles.takeover}>
       <Animated.View pointerEvents="none" style={[styles.wash, { width, height: width, borderRadius: width / 2, backgroundColor: theme.amber }, washStyle]} />
       <Animated.View entering={ZoomIn.duration(duration.crownDrop).easing(easings.overshoot)}>
-        <Icon name="crown" size={72} color={theme.amber} strokeWidth={2.4} />
+        <Icon name="crown" size={72} color={theme.amberText} strokeWidth={2.4} />
       </Animated.View>
       <Text variant="h1" align="center" accessibilityLiveRegion="assertive">
         {i18n.t("checkin.takeover", { venue })}
@@ -63,7 +64,7 @@ export default function CheckInScreen() {
   const [message, setMessage] = useState<string | null>(null);
   const [blocked, setBlocked] = useState(false);
   const venueName = venue?.name ?? "";
-  const alreadyHere = open?.venueId === venueId;
+  const alreadyHere = !!venueId && open?.venueId === venueId;
 
   const run = async () => {
     if (!venueId) return;
@@ -129,7 +130,7 @@ export default function CheckInScreen() {
         <Panel>
           {(["checkin.stepLocation", "checkin.stepCrew", "checkin.stepServer"] as const).slice(0, steps).map((key) => (
             <Animated.View key={key} entering={FadeIn.duration(duration.enter)} style={styles.step}>
-              <Icon name={phase === "done" ? "check" : "clock"} size={18} color={phase === "done" ? theme.ok : theme.textMuted} />
+              <Icon name={phase === "done" ? "check" : "clock"} size={18} color={phase === "done" ? theme.okText : theme.textMuted} />
               <Text>{i18n.t(key)}</Text>
             </Animated.View>
           ))}
@@ -138,13 +139,13 @@ export default function CheckInScreen() {
 
       {verdictText && !tookIt ? (
         <Panel tint={result?.verdict === "accepted" ? "ok" : result?.verdict === "rejected" ? "danger" : "amber"}>
-          <Text variant="h3" color={result?.verdict === "rejected" ? palette.tint.dangerTextStrong : undefined}>
+          <Text variant="h3" color={result?.verdict === "rejected" ? theme.tint.dangerTextStrong : undefined}>
             {verdictText}
           </Text>
         </Panel>
       ) : null}
 
-      {message ? <Text color={theme.danger}>{message}</Text> : null}
+      {message ? <Text color={theme.dangerText}>{message}</Text> : null}
       {message && blocked ? <OpenSettingsButton /> : null}
 
       {phase === "idle" && !alreadyHere ? (
@@ -174,7 +175,7 @@ export default function CheckInScreen() {
                 if (fix.ok && (await stillHere(fix.fix).catch(() => false))) {
                   haptic.confirmed();
                   showToast({ message: i18n.t("checkin.stillHereDone") });
-                }
+                } else showToast({ tone: "danger", message: fix.ok ? i18n.t("checkin.notHere", { venue: venueName }) : i18n.t("addVenue.locationUnavailable") });
               })
             }
           />
@@ -183,7 +184,7 @@ export default function CheckInScreen() {
             variant="outline"
             height={52}
             style={styles.flex}
-            onPress={() => void leaveVenue().then(() => router.back()).catch(() => undefined)}
+            onPress={() => void leaveVenue().then(() => router.back()).catch(showFailure(i18n))}
           />
         </View>
       ) : null}

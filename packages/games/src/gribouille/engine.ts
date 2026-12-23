@@ -17,6 +17,8 @@ export const GRIBOUILLE_REVEAL_MS = 7_000;
 /** A phone silent for longer than this is shown as gone, and a gone drawer loses the turn. */
 export const GRIBOUILLE_PRESENCE_MS = 20_000;
 export const GRIBOUILLE_MAX_EVENTS = 4_000;
+/** Points in one extension of a stroke. */
+export const GRIBOUILLE_MAX_POINTS = 300;
 export const GRIBOUILLE_FEED = 40;
 const GUESS_POINTS = 100;
 const SPEED_POINTS = 200;
@@ -145,6 +147,9 @@ export function isConnected(player: GribouillePlayer, now: number): boolean {
   return !player.left && now - player.lastSeen <= GRIBOUILLE_PRESENCE_MS;
 }
 
+/** A seat whose phone was away at the start and has not been back: it is kept, but it does not keep a game going. */
+const NOT_SEEN_YET = 0;
+
 const active = (room: GribouilleRoom) => room.players.filter((p) => !p.left);
 
 function playerOf(room: GribouilleRoom, userId: string): GribouillePlayer {
@@ -244,12 +249,17 @@ function startTurn(room: GribouilleRoom, index: number, drawerId: string, now: n
 }
 
 export function startGribouille(room: GribouilleRoom, userId: string, now: number, rng: Random): void {
-  if (room.hostId !== userId) throw new GribouilleError("not_host");
+  const host = room.players.find((p) => p.id === room.hostId);
+  // Anyone may start when the host's phone is gone, or the table waits forever.
+  if (room.hostId !== userId && host && isConnected(host, now)) throw new GribouilleError("not_host");
   if (room.phase !== "lobby") throw new GribouilleError("bad_phase");
+  playerOf(room, userId).lastSeen = now;
   const present = active(room).filter((p) => isConnected(p, now));
   if (present.length < GRIBOUILLE_MIN_PLAYERS) throw new GribouilleError("not_enough_players");
+  room.hostId = userId;
+  // A phone away right now keeps its seat and may come back to guess; only those present get a turn to draw.
+  for (const p of active(room)) if (!present.includes(p)) p.lastSeen = NOT_SEEN_YET;
   const lap = shuffle(rng, present.map((p) => p.id));
-  room.players = room.players.filter((p) => present.some((q) => q.id === p.id));
   room.order = Array.from({ length: room.rounds }, () => lap).flat();
   room.deck = [];
   startTurn(room, 0, room.order[0] as string, now, rng);
@@ -273,7 +283,7 @@ export function advanceGribouille(room: GribouilleRoom, now: number, rng: Random
   for (let guard = 0; guard < 40; guard++) {
     if (room.phase === "lobby" || room.phase === "end") return changed;
     const turn = room.turn as GribouilleTurn;
-    if (active(room).length < 2) {
+    if (active(room).filter((p) => p.lastSeen !== NOT_SEEN_YET).length < 2) {
       room.phase = "end";
       room.endReason = "notEnoughPlayers";
       if (turn.endedAt === null) {
@@ -360,12 +370,15 @@ export function swapGribouilleWord(room: GribouilleRoom, userId: string, now: nu
   turn.hintOrder = shuffle(rng, letterPositions(turn.word));
 }
 
-/** Merges runs of extensions of one stroke into one event: fewer, bigger messages from the phone. */
+/**
+ * Merges runs of extensions of one stroke into one event: fewer, bigger messages from the phone, each short
+ * enough for the server to accept.
+ */
 export function coalesceDrawingEvents(events: readonly DrawingEvent[]): DrawingEvent[] {
   const out: DrawingEvent[] = [];
   for (const event of events) {
     const last = out[out.length - 1];
-    if (event.type === "stroke.extend" && last && last.type === "stroke.extend" && last.id === event.id) {
+    if (event.type === "stroke.extend" && last?.type === "stroke.extend" && last.id === event.id && last.points.length + event.points.length <= GRIBOUILLE_MAX_POINTS) {
       out[out.length - 1] = { type: "stroke.extend", id: last.id, points: [...last.points, ...event.points] };
     } else out.push(event);
   }
@@ -396,6 +409,7 @@ export interface GribouilleView {
     word: string | null;
     swapsLeft: number;
     endReason: GribouilleTurnEnd | null;
+    /** Points of the turn: only this player's own until it is over. */
     gained: Record<string, number>;
     eventCount: number;
     eventsFrom: number;
@@ -428,7 +442,7 @@ export function viewGribouille(room: GribouilleRoom, userId: string, now: number
       word: knows ? turn.word : null,
       swapsLeft: turn.drawerId === userId ? turn.swapsLeft : 0,
       endReason: turn.endReason,
-      gained: over ? turn.gained : {},
+      gained: over ? turn.gained : Object.fromEntries(Object.entries(turn.gained).filter(([id]) => id === userId)),
       eventCount: turn.events.length,
       eventsFrom: from,
       events: turn.events.slice(from),

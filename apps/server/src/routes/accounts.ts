@@ -1,12 +1,13 @@
+import { unlink } from "node:fs/promises";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { bearer, requireUser, HttpError, type Context } from "../context";
+import { bearer, offersApple, requireUser, HttpError, type Context } from "../context";
 import { DUMMY_PASSWORD_HASH, hashPassword, needsRehash, hashToken, newCode, newId, newToken, verifyPassword } from "../crypto";
 import { notifyNewDevice } from "../notifications/producers";
 import { RateLimiter, TokenBucket } from "../ratelimit";
-import { deleteChatBackup } from "./chat";
-import { deletePhotoFiles, signedPhotoUrl } from "./photos";
-import { deleteReceiptFiles } from "./money";
+import { backupPath } from "./chat";
+import { photoPath, signedPhotoUrl } from "./photos";
+import { receiptPath } from "./money";
 import { ageOn, assertOldEnough, birthDateSchema } from "../age";
 import { accountSchema, passwordSchema } from "../schemas";
 import { exportToCsv } from "../csv";
@@ -25,6 +26,24 @@ async function createSession(ctx: Context, userId: string, deviceLabel: string):
     [hashToken(token), userId, deviceLabel, now],
   );
   return token;
+}
+
+/**
+ * SEC-07: ends sessions from another phone. Their tokens are remembered as revoked (see refusalCode)
+ * and their live channels close at once.
+ */
+async function revokeSessions(ctx: Context, userId: string, which: "left(token_hash, 16) = $3" | "token_hash <> $3", value: string): Promise<void> {
+  const ended = await ctx.db.query<{ token_hash: string }>(
+    `with ended as (delete from sessions where user_id = $1 and ${which} returning token_hash)
+     insert into revoked_sessions (token_hash, revoked_at) select token_hash, $2 from ended returning token_hash`,
+    [userId, ctx.now(), value],
+  );
+  ctx.live.revoke(userId, new Set(ended.map((s) => s.token_hash)));
+}
+
+/** Files cannot be rolled back: they go only once the rows that name them are gone for good. */
+async function removeFiles(paths: readonly string[]): Promise<void> {
+  for (const path of paths) await unlink(path).catch(() => undefined);
 }
 
 export function accountRoutes(app: FastifyInstance, ctx: Context): void {
@@ -78,7 +97,7 @@ export function accountRoutes(app: FastifyInstance, ctx: Context): void {
   });
 
   const appleIdentity = async (body: unknown) => {
-    if (!ctx.apple) throw new HttpError(404, "apple_off");
+    if (!ctx.apple || !offersApple(ctx)) throw new HttpError(404, "apple_off");
     const input = z.object({ identityToken: z.string().min(20).max(4000), nonce: z.string().min(8).max(200) }).parse(body);
     return verifyAppleToken(ctx.apple, input.identityToken, input.nonce, ctx.now());
   };
@@ -144,11 +163,13 @@ export function accountRoutes(app: FastifyInstance, ctx: Context): void {
     return reply.status(201).send({ user: { id: user.id, username: user.username, displayName: user.display_name }, token });
   });
 
-  app.get("/v1/me/credentials", async (request) => {
-    const user = requireUser(request);
-    const row = (await ctx.db.query<{ email_sealed: string | null }>("select email_sealed from credentials where user_id = $1", [user.id]))[0];
-    return { hasPassword: Boolean(row), email: row?.email_sealed ? ctx.sealer.open<string>(row.email_sealed) : null };
-  });
+  /** The ways back into this account. An Apple identity is one only while this server takes them. */
+  const credentialsOf = async (userId: string) => {
+    const row = (await ctx.db.query<{ email_sealed: string | null }>("select email_sealed from credentials where user_id = $1", [userId]))[0];
+    const apple = await ctx.db.query("select 1 from apple_identities where user_id = $1", [userId]);
+    return { hasPassword: Boolean(row), email: row?.email_sealed ? ctx.sealer.open<string>(row.email_sealed) : null, apple: offersApple(ctx) && apple.length > 0 };
+  };
+  app.get("/v1/me/credentials", async (request) => credentialsOf(requireUser(request).id));
 
   /** O-01: add or change the email and password. Changing them needs the current password. */
   app.put("/v1/me/credentials", async (request) => {
@@ -165,16 +186,16 @@ export function accountRoutes(app: FastifyInstance, ctx: Context): void {
     if (existing && !(await verifyPassword(input.currentPassword ?? "", existing.password_hash))) throw new HttpError(403, "credentials_invalid");
     await saveCredentials(user.id, input.email, input.password);
     // A new password signs every other device out: whoever knew the old one loses access.
-    if (existing) await ctx.db.query("delete from sessions where user_id = $1 and token_hash <> $2", [user.id, hashToken(bearer(request) ?? "")]);
-    return { hasPassword: true, email: input.email };
+    if (existing) await revokeSessions(ctx, user.id, "token_hash <> $3", hashToken(bearer(request) ?? ""));
+    return credentialsOf(user.id);
   });
 
   /** O-04: the age, never the date: the date stays on the server. */
   app.get("/v1/me", async (request) => {
     const user = requireUser(request);
     const row = (await ctx.db.query<{ birth_date: string | null }>("select birth_date from users where id = $1", [user.id]))[0];
-    const photo = (await ctx.db.query<{ id: string }>("select id from profile_photos where user_id = $1", [user.id]))[0];
-    return { user, age: row?.birth_date ? ageOn(row.birth_date, ctx.now()) : null, photoUrl: photo ? signedPhotoUrl(ctx, photo.id) : null, capabilities: { serverDiagnostics: canInspectServer(ctx, user) } };
+    const photo = (await ctx.db.query<{ id: string; shown: boolean }>("select id, shown from profile_photos where user_id = $1", [user.id]))[0];
+    return { user, age: row?.birth_date ? ageOn(row.birth_date, ctx.now()) : null, photoUrl: photo ? signedPhotoUrl(ctx, photo.id) : null, photoShown: photo?.shown ?? false, capabilities: { serverDiagnostics: canInspectServer(ctx, user) } };
   });
 
   /** O-02: the date of birth, set once. Under the minimum age is refused here too; the date is stored, only the age comes back. */
@@ -274,8 +295,8 @@ export function accountRoutes(app: FastifyInstance, ctx: Context): void {
     const all = <T>(sql: string) => ctx.db.query<T>(sql, [user.id]);
     const open = <T>(sealed: string | null | undefined): T | null => (sealed ? ctx.sealer.open<T>(sealed) : null);
 
-    const account = await one<{ id: string; username: string; display_name: string; created_at: number }>(
-      "select id, username, display_name, created_at from users where id = $1",
+    const account = await one<{ id: string; username: string; display_name: string; created_at: number; health_withdrawn_at: number | null }>(
+      "select id, username, display_name, created_at, health_withdrawn_at from users where id = $1",
     );
     const preferences = await one<{ data: string }>("select data from user_preferences where user_id = $1");
     const profile = await one<{ sealed: string }>("select sealed from body_profiles where user_id = $1");
@@ -313,6 +334,7 @@ export function accountRoutes(app: FastifyInstance, ctx: Context): void {
 
     const reviews = await all("select r.id, v.name as venue, r.ratings, r.text, r.audience, r.visited_at, r.created_at, r.updated_at from place_reviews r join venues v on v.id = r.venue_id where r.user_id = $1 order by r.created_at");
     const photos = await all("select id, party_id, width, height, bytes, created_at from photos where user_id = $1 order by created_at");
+    const profilePhoto = (await all("select id, bytes, updated_at, shown from profile_photos where user_id = $1"))[0] ?? null;
 
     const data = {
       exportedAt: ctx.now(),
@@ -341,6 +363,7 @@ export function accountRoutes(app: FastifyInstance, ctx: Context): void {
       games,
       reviews,
       photos,
+      profilePhoto,
     };
     // N-17: the same records as one CSV file, a `category` column first (see csv.ts).
     return format === "csv" ? { csv: exportToCsv(data) } : data;
@@ -355,22 +378,21 @@ export function accountRoutes(app: FastifyInstance, ctx: Context): void {
     const user = requireUser(request);
     const category = z.enum(DATA_CATEGORIES).parse(request.params.category);
     const now = ctx.now();
-    if (category === "photos") await deletePhotoFiles(ctx, user.id);
-    if (category === "receipts") await deleteReceiptFiles(ctx, user.id);
+    const files: string[] = [];
     await ctx.db.transaction(async (tx) => {
       switch (category) {
         case "drinks":
           await tx.query("delete from drink_confirmations where drink_id in (select id from drinks where user_id = $1)", [user.id]);
           await tx.query(
-            "update drinks set kind = 'erased', preset_id = 'erased', sealed = '', consumed_at = 0, logged_at = 0, verified = false, deleted_at = $2, updated_at = $2 where user_id = $1",
+            "update drinks set kind = 'erased', preset_id = 'erased', sealed = '', consumed_at = 0, logged_at = 0, verified = false, deleted_at = $2, deleted_by = null, updated_at = $2 where user_id = $1",
             [user.id, now],
           );
           break;
         case "water":
-          await tx.query("update water set at = 0, deleted_at = $2, updated_at = $2 where user_id = $1", [user.id, now]);
+          await tx.query("update water set at = 0, deleted_at = $2, deleted_by = null, updated_at = $2 where user_id = $1", [user.id, now]);
           break;
         case "customDrinks":
-          await tx.query("update custom_drinks set data = '{}', deleted_at = $2, updated_at = $2 where user_id = $1", [user.id, now]);
+          await tx.query("update custom_drinks set data = '{}', deleted_at = $2, deleted_by = null, updated_at = $2 where user_id = $1", [user.id, now]);
           break;
         case "checkIns":
           await tx.query("delete from check_ins where user_id = $1", [user.id]);
@@ -379,12 +401,16 @@ export function accountRoutes(app: FastifyInstance, ctx: Context): void {
           await tx.query("delete from night_statuses where user_id = $1", [user.id]);
           break;
         case "reviews":
+          for (const p of await tx.query<{ id: string }>("select id from review_photos where user_id = $1", [user.id])) files.push(photoPath(ctx, p.id));
           await tx.query("delete from place_reviews where user_id = $1", [user.id]);
           break;
         case "photos":
-          await tx.query("delete from photos where user_id = $1", [user.id]);
+          for (const p of await tx.query<{ id: string }>("delete from photos where user_id = $1 returning id", [user.id])) files.push(photoPath(ctx, p.id));
           break;
         case "receipts":
+          for (const e of await tx.query<{ receipt_id: string }>("select receipt_id from expenses where created_by = $1 and receipt_id is not null", [user.id])) {
+            files.push(receiptPath(ctx, e.receipt_id));
+          }
           await tx.query("update expenses set receipt_id = null where created_by = $1", [user.id]);
           break;
         case "recapReactions":
@@ -392,42 +418,55 @@ export function accountRoutes(app: FastifyInstance, ctx: Context): void {
           break;
       }
     });
+    await removeFiles(files);
     if (category === "drinks" || category === "water" || category === "customDrinks") ctx.live.notify([user.id], { type: "sync", reason: "own_write" });
     return reply.status(204).send();
   });
 
   app.delete<{ Params: { id: string } }>("/v1/sessions/:id", async (request, reply) => {
     const user = requireUser(request);
-    await ctx.db.query("delete from sessions where user_id = $1 and token_hash like $2", [user.id, `${request.params.id}%`]);
+    await revokeSessions(ctx, user.id, "left(token_hash, 16) = $3", request.params.id);
     return reply.status(204).send();
   });
 
   /**
    * SEC-08: withdrawing the health-data consent. The body profile goes; drinks and water stay only
-   * as empty tombstones (no content, no times) so the other phones drop them on their next sync.
+   * as empty tombstones (no content, no times) so the other phones drop them on their next sync. The
+   * time of the withdrawal stays: nothing older is taken back from a phone that was away.
    */
   app.delete("/v1/me/health", async (request, reply) => {
     const user = requireUser(request);
     const now = ctx.now();
     await ctx.db.transaction(async (tx) => {
+      // First: a write under way on this account ends before what it wrote is erased.
+      await tx.query("update users set health_withdrawn_at = $2 where id = $1", [user.id, now]);
       await tx.query("delete from body_profiles where user_id = $1", [user.id]);
       await tx.query("delete from drink_confirmations where drink_id in (select id from drinks where user_id = $1)", [user.id]);
       await tx.query(
-        "update drinks set kind = 'erased', preset_id = 'erased', sealed = '', consumed_at = 0, logged_at = 0, verified = false, deleted_at = $2, updated_at = $2 where user_id = $1",
+        "update drinks set kind = 'erased', preset_id = 'erased', sealed = '', consumed_at = 0, logged_at = 0, verified = false, deleted_at = $2, deleted_by = null, updated_at = $2 where user_id = $1",
         [user.id, now],
       );
-      await tx.query("update water set at = 0, deleted_at = $2, updated_at = $2 where user_id = $1", [user.id, now]);
+      await tx.query("update water set at = 0, deleted_at = $2, deleted_by = null, updated_at = $2 where user_id = $1", [user.id, now]);
     });
+    ctx.live.notify([user.id], { type: "sync", reason: "own_write" });
     return reply.status(204).send();
   });
 
-  /** O-07: erases everything about the account. Crews it created stay for the others. */
+  /**
+   * O-07: erases everything about the account. Crews it created stay for the others, and so do the
+   * venues, pools and shared expenses it added there, without an author.
+   */
   app.delete("/v1/me", async (request, reply) => {
     const user = requireUser(request);
-    await deletePhotoFiles(ctx, user.id);
-    await deleteReceiptFiles(ctx, user.id);
-    await deleteChatBackup(ctx, user.id);
+    const files = [backupPath(ctx, user.id)];
     await ctx.db.transaction(async (tx) => {
+      const photos = await tx.query<{ id: string }>(
+        "select id from photos where user_id = $1 union all select id from review_photos where user_id = $1 union all select id from profile_photos where user_id = $1",
+        [user.id],
+      );
+      const receipts = await tx.query<{ receipt_id: string }>("select receipt_id from expenses where (created_by = $1 or payer_id = $1) and receipt_id is not null", [user.id]);
+      files.push(...photos.map((p) => photoPath(ctx, p.id)), ...receipts.map((e) => receiptPath(ctx, e.receipt_id)));
+      await tx.query("update expenses set receipt_id = null where created_by = $1", [user.id]);
       // Crews and parties nobody else is in go with the account; the others get a new owner.
       await tx.query(
         "delete from crews where created_by = $1 and not exists (select 1 from crew_members m where m.crew_id = crews.id and m.user_id <> $1)",
@@ -448,6 +487,7 @@ export function accountRoutes(app: FastifyInstance, ctx: Context): void {
       await tx.query("delete from crew_invites where created_by = $1", [user.id]);
       await tx.query("delete from users where id = $1", [user.id]);
     });
+    await removeFiles(files);
     return reply.status(204).send();
   });
 }

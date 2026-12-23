@@ -18,7 +18,6 @@ import {
   readOrder,
   searchCatalogue,
   SIZED_KINDS,
-  withHousePint,
 } from "@/drinks/catalogue";
 import { CustomDrinkEditor } from "@/drinks/CustomDrinkEditor";
 import { DrinkThumb } from "@/drinks/DrinkThumb";
@@ -33,7 +32,7 @@ import { HousePintRow } from "@/drinks/HousePintRow";
 import { keepInMyDrinks } from "@/drinks/keep";
 import { SuggestionCard, type Suggestion } from "@/drinks/OrderSuggestions";
 import { offerUndo } from "@/drinks/undoToast";
-import { presetFromCustom, presetsFor, type CustomDrink, type DrinkPreset } from "@/drinks/presets";
+import { presetFromCustom, presetsFor, withHousePint, type CustomDrink, type DrinkPreset } from "@/drinks/presets";
 import { createTranslator, useT, type Translator } from "@/i18n";
 import { formatClock } from "@/i18n/format";
 import { easings } from "@/motion/easing";
@@ -215,7 +214,7 @@ export default function AddDrinkSheet() {
                 onPress={() => pickTile(index)}
                 style={[styles.tile, { backgroundColor: on ? theme.text : theme.surface2 }]}
               >
-                <Icon name={`glass:${item.icon}`} size={26} color={on ? theme.bg : theme.amber} />
+                <Icon name={`glass:${item.icon}`} size={26} color={on ? theme.bg : theme.amberText} />
                 <Text variant="tag" color={fg} align="center">
                   {drinkLabel(item, i18n)}
                 </Text>
@@ -286,7 +285,7 @@ export default function AddDrinkSheet() {
                     }}
                     style={styles.customMain}
                   >
-                    <DrinkThumb drinkId={drink.id} icon={drink.icon} size={24} photoSize={44} color={on ? theme.bg : theme.amber} />
+                    <DrinkThumb drinkId={drink.id} icon={drink.icon} size={24} photoSize={44} color={on ? theme.bg : theme.amberText} />
                     <View style={styles.flex}>
                       <Text variant="h3" color={on ? theme.bg : theme.text}>
                         {drink.name}

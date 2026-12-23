@@ -1,8 +1,12 @@
 import type { Db } from "./db";
 
-/** Minutes east of UTC for a time zone at a given moment, from the runtime's ICU data. */
-export function offsetMinutes(at: number, timeZone: string): number {
-  const parts = new Intl.DateTimeFormat("en-US", {
+/** Building a formatter costs far more than using it, and a crew's statistics ask for thousands of offsets. */
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+function formatterOf(timeZone: string): Intl.DateTimeFormat {
+  const known = formatters.get(timeZone);
+  if (known) return known;
+  const made = new Intl.DateTimeFormat("en-US", {
     timeZone,
     hourCycle: "h23",
     year: "numeric",
@@ -11,7 +15,14 @@ export function offsetMinutes(at: number, timeZone: string): number {
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit",
-  }).formatToParts(new Date(at));
+  });
+  formatters.set(timeZone, made);
+  return made;
+}
+
+/** Minutes east of UTC for a time zone at a given moment, from the runtime's ICU data. */
+export function offsetMinutes(at: number, timeZone: string): number {
+  const parts = formatterOf(timeZone).formatToParts(new Date(at));
   const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
   const asUtc = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute"), get("second"));
   return Math.round((asUtc - Math.floor(at / 1000) * 1000) / 60_000);

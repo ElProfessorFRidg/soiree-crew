@@ -56,3 +56,16 @@ export function opensTo(audience: Audience | undefined, viewer: Audience): boole
 export function findableFor(audience: Audience): "search" | undefined {
   return audience === "everyone" ? "search" : undefined;
 }
+
+export type FoundBy = "search" | "username" | "nobody";
+
+/**
+ * How a stranger can really find this person. Two stored values decide it together (the audience of the
+ * arrival screen and the finer rule), so the settings and the summary read this one answer, never one half.
+ */
+export function foundBy(find: Audience | undefined, findable: FoundBy | undefined): FoundBy {
+  return find === undefined || find === "everyone" ? (findable ?? "username") : "nobody";
+}
+
+/** What to store so that `foundBy` gives this answer. */
+export const foundByInput = (value: FoundBy) => ({ audiences: { find: value === "nobody" ? ("crews" as const) : ("everyone" as const) }, findable: value });

@@ -31,7 +31,7 @@ The operator endpoint has its own two-request burst/two-per-minute budget, in ad
 
 ## Read a report
 
-API errors display a stable support code. Updated servers attach a unique `x-crew-request-id` and `x-crew-diagnostic-code`; both are exposed through CORS. The request ID is also Fastify's log correlation ID. Database infrastructure/schema errors are classified at the database boundary; ordinary bad-input and constraint errors retain their existing behavior.
+API errors display a stable support code, except a plain refusal the app can say in one sentence (wrong password, party over, already a member): there is nothing to report. Updated servers attach a unique `x-crew-request-id` and `x-crew-diagnostic-code`; both are exposed through CORS. The request ID is also Fastify's log correlation ID. Database infrastructure/schema errors are classified at the database boundary; ordinary bad-input and constraint errors retain their existing behavior.
 
 | Code | Observed category |
 | --- | --- |

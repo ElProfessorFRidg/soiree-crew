@@ -1,3 +1,4 @@
+import { frenchJoins } from "@crew/units";
 import type { Recap } from "@/server/recapData";
 import { narrationEn } from "./narrationText/en";
 import { narrationFr } from "./narrationText/fr";
@@ -18,12 +19,22 @@ export interface NightFacts {
   quote: string | null;
 }
 
+const HOME_UNTIL_HOUR = 9;
+
+/** Who got home last, when enough people said so to tell. An answer after 9 am is someone waking up, not getting home. */
+function lastHomeOf(recap: Recap): Recap["timeline"][number] | undefined {
+  const morning = new Date(recap.party.closedAt ?? recap.party.endsAt);
+  if (morning.getHours() >= HOME_UNTIL_HOUR) morning.setDate(morning.getDate() + 1);
+  const until = morning.setHours(HOME_UNTIL_HOUR, 0, 0, 0);
+  const homes = recap.timeline.filter((e) => e.kind === "homeSafe" && e.at < until).sort((a, b) => a.at - b.at);
+  return homes.length >= 2 && homes.length * 2 >= recap.participants.length ? homes[homes.length - 1] : undefined;
+}
+
 export function nightFacts(recap: Recap, nameOf: (id: string | undefined) => string, date: string, clock: (at: number) => string): NightFacts {
   const venues: string[] = [];
   for (const e of recap.timeline) if (e.kind === "checkIn" && e.venueName && !venues.includes(e.venueName)) venues.push(e.venueName);
   const arrivals = recap.timeline.filter((e) => e.kind === "arrival");
-  const homes = recap.timeline.filter((e) => e.kind === "homeSafe");
-  const last = homes[homes.length - 1];
+  const last = lastHomeOf(recap);
   const quote = [...recap.quotes].sort((a, b) => b.votes - a.votes)[0];
   return {
     party: recap.party.name,
@@ -32,7 +43,8 @@ export function nightFacts(recap: Recap, nameOf: (id: string | undefined) => str
     venues,
     firstIn: arrivals[0] ? nameOf(arrivals[0].userId) : null,
     takeovers: recap.timeline.filter((e) => e.kind === "takeover").map((e) => ({ name: nameOf(e.userId), venue: e.venueName ?? "" })),
-    rounds: recap.timeline.filter((e) => e.kind === "round").reduce((sum, e) => sum + (e.count ?? 1), 0),
+    // `count` on a round is how many people it was for.
+    rounds: recap.timeline.filter((e) => e.kind === "round").length,
     lastHome: last ? { name: nameOf(last.userId), time: clock(last.at) } : null,
     quote: quote?.text ?? null,
   };
@@ -41,7 +53,9 @@ export function nightFacts(recap: Recap, nameOf: (id: string | undefined) => str
 export type NarrationText = typeof narrationFr;
 
 function fill(template: string, values: Record<string, string | number>): string {
-  return template.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ""));
+  // The two texts are French and English; nothing in English ends in "de" or "que".
+  const joined = frenchJoins(template, values);
+  return joined.template.replace(/\{(\w+)\}/g, (_, key: string) => String(joined.values[key] ?? ""));
 }
 
 /** A stable pick, so the same night and tone always read the same until the user asks for another. */
@@ -61,12 +75,13 @@ export function narrate(facts: NightFacts, tone: Tone, language: "fr" | "en", va
   let seed = variant;
   for (const ch of facts.party) seed = (seed * 31 + ch.charCodeAt(0)) | 0;
   const out: string[] = [];
-  out.push(fill(pick(lines.opening, seed), { date: facts.date, party: facts.party, count: facts.people.length, people: list(facts.people.slice(0, 4), t.and) }));
+  const alone = facts.people.length === 1;
+  out.push(fill(pick(alone ? lines.openingAlone : lines.opening, seed), { date: facts.date, party: facts.party, count: facts.people.length, people: list(facts.people.slice(0, 4), t.and) }));
   if (facts.venues.length === 1) out.push(fill(pick(lines.oneVenue, seed + 1), { venue: facts.venues[0]! }));
   else if (facts.venues.length > 1) out.push(fill(pick(lines.route, seed + 1), { venues: list(facts.venues, t.then), count: facts.venues.length }));
-  if (facts.firstIn) out.push(fill(pick(lines.firstIn, seed + 2), { name: facts.firstIn }));
+  if (facts.firstIn && !alone) out.push(fill(pick(lines.firstIn, seed + 2), { name: facts.firstIn }));
   for (const take of facts.takeovers.slice(0, 2)) out.push(fill(pick(lines.takeover, seed + 3), take));
-  if (facts.rounds > 0) out.push(fill(pick(lines.rounds, seed + 4), { count: facts.rounds }));
+  if (facts.rounds > 0) out.push(fill(pick(facts.rounds === 1 ? lines.oneRound : lines.rounds, seed + 4), { count: facts.rounds }));
   if (facts.quote) out.push(fill(pick(lines.quote, seed + 5), { quote: facts.quote }));
   if (facts.lastHome) out.push(fill(pick(lines.lastHome, seed + 6), facts.lastHome));
   out.push(pick(lines.closing, seed + 7));

@@ -94,7 +94,7 @@ export function ServerLine({ server, onChange }: { server: string | null; onChan
         {line}
       </Text>
       <Text variant="small">·</Text>
-      <Text variant="small" color={theme.amber}>
+      <Text variant="small" color={theme.amberText}>
         {change}
       </Text>
     </Pressable>
@@ -130,7 +130,7 @@ export function ServerSheet({ visible, current, onPick, onClose }: { visible: bo
   };
   const describe = (info: ServerInfo | null, url: string) =>
     [info?.description || hostOf(url), info?.openCrews ? i18n.plural("crew.openCrewsCount", info.openCrews) : ""].filter(Boolean).join(". ");
-  const mark = (url: string) => (url === current ? <Icon name="check" color={theme.amber} /> : null);
+  const mark = (url: string) => (url === current ? <Icon name="check" color={theme.amberText} /> : null);
 
   return (
     <Sheet visible={visible} title={i18n.t("arrival.serverSheetTitle")} onClose={onClose}>

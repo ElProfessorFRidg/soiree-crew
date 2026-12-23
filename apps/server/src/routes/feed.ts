@@ -15,15 +15,15 @@ const COMMENTS_PER_ITEM = 20;
 export const FEED_REACTIONS = ["laugh", "fire", "love", "cheers", "wow"] as const;
 
 type BaseItem =
-  | { kind: "checkins"; at: number; venueName: string; userIds: string[] }
+  | { kind: "checkins"; at: number; venueId: string; venueName: string; userIds: string[] }
   | { kind: "photos"; at: number; partyName: string; partyId: string; userIds: string[]; count: number }
   | { kind: "party"; at: number; partyId: string; name: string; by: string }
   | { kind: "poll"; at: number; title: string; by: string }
-  | { kind: "takeover"; at: number; venueName: string; userId: string }
+  | { kind: "takeover"; at: number; venueId: string; venueName: string; userId: string }
   /** AC-09: a cheat attempt the crew admin has not overturned. */
-  | { kind: "cheat"; at: number; venueName: string; userId: string }
+  | { kind: "cheat"; at: number; venueId: string; venueName: string; userId: string }
   | { kind: "joined"; at: number; userIds: string[] }
-  | { kind: "quote"; at: number; partyName: string; text: string; saidBy: string | null }
+  | { kind: "quote"; at: number; partyId: string; partyName: string; text: string; saidBy: string | null }
   | { kind: "reactions"; at: number; partyName: string; partyId: string; count: number };
 
 /** Every line carries a key that stays the same from one fetch to the next, so reactions and comments stick to it. */
@@ -107,13 +107,13 @@ async function buildFeed(ctx: Context, crewId: string): Promise<KeyedItem[]> {
     "select id, title, created_by, created_at from polls where crew_id = $1 and created_at > $2",
     [crewId, since],
   );
-  const reigns = await ctx.db.query<{ id: string; started_at: number; user_id: string; name: string }>(
-    "select r.id, r.started_at, r.user_id, v.name from reigns r join venues v on v.id = r.venue_id and v.crew_id = $1 where r.started_at > $2",
+  const reigns = await ctx.db.query<{ id: string; started_at: number; user_id: string; venue_id: string; name: string }>(
+    "select r.id, r.started_at, r.user_id, r.venue_id, v.name from reigns r join venues v on v.id = r.venue_id and v.crew_id = $1 where r.started_at > $2",
     [crewId, since],
   );
   // AC-09: refused check-ins of current members, unless an admin overturned them.
-  const cheats = await ctx.db.query<{ id: string; at: number; user_id: string; name: string }>(
-    `select c.id, c.at, c.user_id, v.name from check_ins c join venues v on v.id = c.venue_id and v.crew_id = $1
+  const cheats = await ctx.db.query<{ id: string; at: number; user_id: string; venue_id: string; name: string }>(
+    `select c.id, c.at, c.user_id, c.venue_id, v.name from check_ins c join venues v on v.id = c.venue_id and v.crew_id = $1
      join crew_members m on m.crew_id = $1 and m.user_id = c.user_id
      where c.verdict = 'rejected' and c.overturned_by is null and c.at > $2`,
     [crewId, since],
@@ -122,8 +122,8 @@ async function buildFeed(ctx: Context, crewId: string): Promise<KeyedItem[]> {
     crewId,
     since,
   ]);
-  const quotes = await ctx.db.query<{ id: string; created_at: number; text: string; said_by: string | null; name: string }>(
-    "select q.id, q.created_at, q.text, q.said_by, p.name from party_quotes q join parties p on p.id = q.party_id and p.crew_id = $1 where q.created_at > $2",
+  const quotes = await ctx.db.query<{ id: string; created_at: number; text: string; said_by: string | null; party_id: string; name: string }>(
+    "select q.id, q.created_at, q.text, q.said_by, q.party_id, p.name from party_quotes q join parties p on p.id = q.party_id and p.crew_id = $1 where q.created_at > $2",
     [crewId, since],
   );
   const reactions = await ctx.db.query<{ at: number; user_id: string; party_id: string; name: string }>(
@@ -132,7 +132,7 @@ async function buildFeed(ctx: Context, crewId: string): Promise<KeyedItem[]> {
   );
 
   const items: KeyedItem[] = [
-    ...grouped(checkIns, (r) => `checkins:${r.venue_id}:${night(r.at)}`).map((g) => ({ kind: "checkins" as const, key: g.key, at: g.at, venueName: g.first.name, userIds: g.userIds })),
+    ...grouped(checkIns, (r) => `checkins:${r.venue_id}:${night(r.at)}`).map((g) => ({ kind: "checkins" as const, key: g.key, at: g.at, venueId: g.first.venue_id, venueName: g.first.name, userIds: g.userIds })),
     ...grouped(photos, (r) => `photos:${r.party_id}:${night(r.at)}`).map((g) => ({
       kind: "photos" as const,
       key: g.key,
@@ -144,10 +144,10 @@ async function buildFeed(ctx: Context, crewId: string): Promise<KeyedItem[]> {
     })),
     ...parties.map((p) => ({ kind: "party" as const, key: `party:${p.id}`, at: p.created_at, partyId: p.id, name: p.name, by: p.created_by })),
     ...polls.map((p) => ({ kind: "poll" as const, key: `poll:${p.id}`, at: p.created_at, title: p.title, by: p.created_by })),
-    ...reigns.map((r) => ({ kind: "takeover" as const, key: `takeover:${r.id}`, at: r.started_at, venueName: r.name, userId: r.user_id })),
-    ...cheats.map((c) => ({ kind: "cheat" as const, key: `cheat:${c.id}`, at: c.at, venueName: c.name, userId: c.user_id })),
+    ...reigns.map((r) => ({ kind: "takeover" as const, key: `takeover:${r.id}`, at: r.started_at, venueId: r.venue_id, venueName: r.name, userId: r.user_id })),
+    ...cheats.map((c) => ({ kind: "cheat" as const, key: `cheat:${c.id}`, at: c.at, venueId: c.venue_id, venueName: c.name, userId: c.user_id })),
     ...grouped(joined, (r) => `joined:${night(r.at)}`).map((g) => ({ kind: "joined" as const, key: g.key, at: g.at, userIds: g.userIds })),
-    ...quotes.map((q) => ({ kind: "quote" as const, key: `quote:${q.id}`, at: q.created_at, partyName: q.name, text: q.text, saidBy: q.said_by })),
+    ...quotes.map((q) => ({ kind: "quote" as const, key: `quote:${q.id}`, at: q.created_at, partyId: q.party_id, partyName: q.name, text: q.text, saidBy: q.said_by })),
     ...grouped(reactions, (r) => `reactions:${r.party_id}`).map((g) => ({
       kind: "reactions" as const,
       key: g.key,
@@ -239,11 +239,15 @@ export function feedRoutes(app: FastifyInstance, ctx: Context): void {
         mentionsMe: comments.some((c) => mentionRows.some((m) => m.comment_id === c.id && m.user_id === user.id && m.seen_at === null)),
       };
     };
+    // People who left keep their name on what they did.
+    const people = [...new Set(items.flatMap((item) => (item.kind === "digest" ? item.userIds : peopleOf(item))))];
+    const nameRows = people.length ? await ctx.db.query<{ id: string; display_name: string }>("select id, display_name from users where id = any($1::uuid[])", [people]) : [];
     const unseenMentions = mentionRows.filter((m) => m.user_id === user.id && m.seen_at === null).length;
     return {
       items: items.map((item) =>
         item.kind === "digest" ? { ...item, ...social(item.key), items: item.items.map((inner) => ({ ...inner, ...social(inner.key) })) } : { ...item, ...social(item.key) },
       ),
+      names: Object.fromEntries(nameRows.map((n) => [n.id, n.display_name])),
       unseenMentions,
     };
   });

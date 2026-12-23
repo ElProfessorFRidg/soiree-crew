@@ -10,6 +10,8 @@ export interface ServerInfo {
   /** The server lists its public crews to people without an account (PUBLIC_SERVER). */
   public: boolean;
   openCrews: number;
+  /** The server can check a "Continue with Apple" identity. */
+  appleSignIn: boolean;
 }
 
 /** The official server this build was made for (CREW_SERVER_URL), if any. */
@@ -34,7 +36,7 @@ export function serverInfo(url: string): Promise<ServerInfo | null> {
   let found = cache.get(url);
   if (!found) {
     found = api<Omit<ServerInfo, "url">>("/v1/info", { baseUrl: url, token: null })
-      .then((info) => ({ url, name: info.name, description: info.description, public: info.public, openCrews: info.openCrews }))
+      .then((info) => ({ url, name: info.name, description: info.description, public: info.public, openCrews: info.openCrews, appleSignIn: info.appleSignIn === true }))
       .catch(() => {
         // A server that was down may come back: the next screen asks again.
         cache.delete(url);

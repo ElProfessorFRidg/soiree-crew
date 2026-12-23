@@ -6,14 +6,17 @@ import { Field } from "@/crew/Field";
 import { useT } from "@/i18n";
 import { useCrewNames } from "@/crew/names";
 import { haptic } from "@/motion/haptics";
-import { useCrewData, useLiveParty } from "@/server/crewData";
-import { createPool, fetchPartySpend, fetchPools, fetchRounds, type PoolSummary, type RoundsState } from "@/server/moneyData";
+import { useLiveParty } from "@/server/crewData";
+import { useDefaultCrew } from "@/server/defaultCrew";
+import { createPool, fetchFormerPools, fetchPartySpend, fetchPools, fetchRounds, type FormerPool, type PoolSummary, type RoundsState } from "@/server/moneyData";
 import { checkBudget } from "@/money/budgetAlert";
+import { budgetLine, foldPools } from "@/money/pools";
 import { Chip } from "@/ui/controls";
 import { useSession } from "@/server/session";
 import { setPreferences } from "@/state/preferences";
 import { useAppStore } from "@/state/store";
 import { useTheme } from "@/theme";
+import { Loading } from "@/ui/Loading";
 import { Button } from "@/ui/Button";
 import { Panel, Row } from "@/ui/controls";
 import { Icon } from "@/ui/Icon";
@@ -21,6 +24,7 @@ import { Screen } from "@/ui/Screen";
 import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
 import { useDraft } from "@/state/drafts";
+import { useFormId } from "@/state/formId";
 import { showFailure } from "@/server/errors";
 
 /**
@@ -49,19 +53,22 @@ export default function MoneyScreen() {
   const i18n = useT();
   const theme = useTheme();
   const { crewId } = useLocalSearchParams<{ crewId?: string }>();
-  const crews = useCrewData((state) => state.crews);
   const live = useLiveParty();
-  const crew = crews.find((c) => c.id === (crewId ?? live?.party.crewId)) ?? crews[0];
+  const crew = useDefaultCrew(crewId);
   const me = useSession((state) => state.session?.userId);
   const preferences = useAppStore((state) => state.preferences);
   const [pools, setPools] = useState<PoolSummary[]>([]);
+  const [former, setFormer] = useState<FormerPool[]>([]);
+  const [showFolded, setShowFolded] = useState(false);
   const [rounds, setRounds] = useState<RoundsState | null>(null);
   const [poolName, setPoolName, clearPoolName] = useDraft("money:pool-name");
+  const [poolId, renewPoolId] = useFormId();
+  const [creating, setCreating] = useState(false);
   const [budgetInput, setBudgetInput] = useState("");
   // O-70: who the new pool is for. Everyone by default; unticking leaves someone out.
   const [leftOut, setLeftOut] = useState<Set<string>>(new Set());
   const [refresh, setRefresh] = useState(0);
-  const [loadError, setLoadError] = useState(false);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const requestGeneration = useRef(0);
   const previousContext = useRef("");
 
@@ -74,16 +81,21 @@ export default function MoneyScreen() {
     if (previousContext.current !== context) {
       previousContext.current = context;
       setPools([]);
+      setFormer([]);
       setRounds(null);
     }
     const [poolResult, roundResult] = await Promise.allSettled([
-      crewKey ? fetchPools(crewKey) : Promise.resolve({ pools: [] as PoolSummary[] }),
+      // Without a crew only the pools of the ones I left remain; an older server does not know them.
+      crewKey ? fetchPools(crewKey) : fetchFormerPools().then((data) => ({ pools: [] as PoolSummary[], former: data.former })).catch(() => ({ pools: [] as PoolSummary[], former: [] })),
       partyKey ? fetchRounds(partyKey) : Promise.resolve(null),
     ]);
     if (request !== requestGeneration.current) return;
-    if (poolResult.status === "fulfilled") setPools(poolResult.value.pools);
+    if (poolResult.status === "fulfilled") {
+      setPools(poolResult.value.pools);
+      setFormer(poolResult.value.former ?? []);
+    }
     if (roundResult.status === "fulfilled") setRounds(roundResult.value);
-    setLoadError(poolResult.status === "rejected" || roundResult.status === "rejected");
+    setLoadError(poolResult.status === "rejected" ? poolResult.reason : roundResult.status === "rejected" ? roundResult.reason : null);
     setRefresh((n) => n + 1);
   }, [crewKey, partyKey, me]);
   useFocusEffect(useCallback(() => {
@@ -97,16 +109,33 @@ export default function MoneyScreen() {
   const ratio = budget && spent !== null ? spent / budget : 0;
   const crewName = useCrewNames(crew?.id);
   const nextPayer = rounds?.present.find((p) => p.userId === rounds.nextPayerId);
+  const line = budgetLine(!!partyKey, spent);
+  const { shown, folded } = foldPools(pools, Date.now());
+  const poolRows = (list: readonly (PoolSummary | FormerPool)[]) => (
+    <View>
+      {list.map((pool, index) => (
+        <Row
+          key={pool.id}
+          title={"crewName" in pool ? `${pool.name} · ${pool.crewName}` : pool.name}
+          subtitle={
+            pool.myBalance > 0
+              ? i18n.t("money.owedToYou", { amount: money(pool.myBalance, pool.currency) })
+              : pool.myBalance < 0
+                ? i18n.t("money.youOwe", { amount: money(-pool.myBalance, pool.currency) })
+                : i18n.t("money.settled")
+          }
+          trailing={<Icon name="chev" color={theme.textMuted} />}
+          onPress={() => router.push({ pathname: "/pool", params: { id: pool.id } })}
+          last={index === list.length - 1}
+        />
+      ))}
+    </View>
+  );
   const nextName = nextPayer ? crewName(nextPayer.userId, nextPayer.name) : undefined;
 
   return (
     <Screen back title={i18n.t("money.title")} withToasts onRefresh={load}>
-      {loadError ? (
-        <Panel>
-          <Text color={theme.danger}>{i18n.t("crew.offline")}</Text>
-          <Button label={i18n.t("common.retry")} variant="secondary" height={44} onPress={() => void load()} />
-        </Panel>
-      ) : null}
+      {loadError ? <Loading problem={loadError} onRetry={load} /> : null}
       <Panel>
         <Text variant="h3">{i18n.t("money.round")}</Text>
         {live && rounds ? (
@@ -123,7 +152,13 @@ export default function MoneyScreen() {
         <Text variant="h3">{i18n.t("money.budget")}</Text>
         {budget ? (
           <>
-            <Text>{spent === null ? i18n.t("common.waitingNetwork") : i18n.t("money.budgetSpent", { spent: money(spent), budget: money(budget) })}</Text>
+            <Text>
+              {line === "perNight"
+                ? i18n.t("money.budgetPerNight", { budget: money(budget) })
+                : line === "waiting"
+                  ? i18n.t("common.waitingNetwork")
+                  : i18n.t("money.budgetSpent", { spent: money(spent ?? 0), budget: money(budget) })}
+            </Text>
             {/* Budget bar colours from DESIGN.md §4: ok under 70 %, amber to 90 %, danger beyond. */}
             {spent !== null ? <View style={[styles.bar, { backgroundColor: theme.surfaceRaised }]}>
               <View
@@ -134,8 +169,8 @@ export default function MoneyScreen() {
                 }}
               />
             </View> : null}
-            {spent === null ? null : ratio >= 1 ? (
-              <Text color={theme.danger}>{i18n.t("money.budgetOver")}</Text>
+            {line === "waiting" ? null : ratio >= 1 ? (
+              <Text color={theme.dangerText}>{i18n.t("money.budgetOver")}</Text>
             ) : ratio >= 0.9 ? (
               <Text color={theme.amberText}>{i18n.t("money.budgetNear")}</Text>
             ) : (
@@ -145,14 +180,9 @@ export default function MoneyScreen() {
           </>
         ) : (
           <View style={styles.inline}>
-            <Field
-              label={i18n.t("money.amount")}
-              value={budgetInput}
-              onChangeText={setBudgetInput}
-              keyboardType="decimal-pad"
-              placeholder={money(5000)}
-              style={styles.flex}
-            />
+            <View style={styles.flex}>
+              <Field label={i18n.t("money.amount")} value={budgetInput} onChangeText={setBudgetInput} keyboardType="decimal-pad" placeholder={money(5000)} />
+            </View>
             <Button
               label={i18n.t("money.budgetSet")}
               variant="secondary"
@@ -174,24 +204,20 @@ export default function MoneyScreen() {
 
       <Text variant="label">{i18n.t("money.pools")}</Text>
       {!loadError && pools.length === 0 ? <Text>{i18n.t("money.noPool")}</Text> : null}
-      <View>
-        {pools.map((pool, index) => (
-          <Row
-            key={pool.id}
-            title={pool.name}
-            subtitle={
-              pool.myBalance > 0
-                ? i18n.t("money.owedToYou", { amount: money(pool.myBalance, pool.currency) })
-                : pool.myBalance < 0
-                  ? i18n.t("money.youOwe", { amount: money(-pool.myBalance, pool.currency) })
-                  : i18n.t("money.settled")
-            }
-            trailing={<Icon name="chev" color={theme.textMuted} />}
-            onPress={() => router.push({ pathname: "/pool", params: { id: pool.id } })}
-            last={index === pools.length - 1}
-          />
-        ))}
-      </View>
+      {poolRows(shown)}
+      {folded.length ? (
+        showFolded ? (
+          poolRows(folded)
+        ) : (
+          <Button label={i18n.plural("money.oldPools", folded.length)} variant="outline" height={44} onPress={() => setShowFolded(true)} />
+        )
+      ) : null}
+      {former.length ? (
+        <>
+          <Text variant="label">{i18n.t("money.formerPools")}</Text>
+          {poolRows(former)}
+        </>
+      ) : null}
 
       {crew ? (
         <Panel>
@@ -227,20 +253,24 @@ export default function MoneyScreen() {
             variant="secondary"
             height={44}
             disabled={!poolName.trim()}
-            onPress={() =>
-              void createPool(
-                crew.id,
-                poolName.trim(),
-                preferences.currency,
-                crew.members.map((m) => m.id).filter((id) => id === me || !leftOut.has(id)),
-              )
-                .then((id) => {
+            loading={creating}
+            onPress={() => {
+              setCreating(true);
+              void createPool(crew.id, {
+                id: poolId,
+                name: poolName.trim(),
+                currency: preferences.currency,
+                memberIds: crew.members.map((m) => m.id).filter((id) => id === me || !leftOut.has(id)),
+              })
+                .then(() => {
                   clearPoolName();
                   setLeftOut(new Set());
-                  router.push({ pathname: "/pool", params: { id } });
+                  renewPoolId();
+                  router.push({ pathname: "/pool", params: { id: poolId } });
                 })
                 .catch(showFailure(i18n))
-            }
+                .finally(() => setCreating(false));
+            }}
           />
         </Panel>
       ) : null}

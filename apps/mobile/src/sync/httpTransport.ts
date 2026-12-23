@@ -9,7 +9,7 @@ interface ServerResult {
   reason?: string;
 }
 
-const KNOWN_REASONS: readonly RejectionReason[] = ["future_drink", "invalid", "party_closed"];
+const KNOWN_REASONS: readonly RejectionReason[] = ["future_drink", "invalid", "party_closed", "erased"];
 
 /** Sends one queued mutation to POST /v1/mutations with its idempotency key (ADR 0002). */
 export class HttpTransport implements Transport {

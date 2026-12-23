@@ -3,9 +3,11 @@ import { FlexWidget, TextWidget } from "react-native-android-widget";
 import { estimateBac, type BodyProfile } from "@crew/bac";
 import { palette } from "@crew/design-tokens";
 import { breathRatio, countryRules, formatBacValue, type UiLanguage, type UserPreferences } from "@crew/units";
+import { pourOf } from "@/drinks/pour";
 import { createTranslator } from "@/i18n";
 import { formatClock } from "@/i18n/format";
 import { liveMood, moodColour } from "@/party/mood";
+import type { DrinkEntry } from "@/sync/types";
 import { readQueue } from "./queue";
 
 // O-33 (Android): the home-screen widget. It runs in a headless task, outside the app, so it reads
@@ -30,7 +32,9 @@ interface Snapshot {
 }
 
 interface StoredState {
-  drinks?: { volumeMl: number; abv: number; consumedAt: number; withFood: boolean; food?: "none" | "light" | "full"; id: string }[];
+  drinks?: Pick<DrinkEntry, "id" | "presetId" | "kind" | "name" | "volumeMl" | "abv" | "consumedAt" | "withFood" | "food">[];
+  drinkVenues?: Record<string, string>;
+  hiddenRowDrinks?: string[];
   profile?: BodyProfile | null;
   preferences?: UserPreferences;
   lockScreenNumbers?: boolean;
@@ -57,12 +61,18 @@ export async function readSnapshot(now = Date.now()): Promise<Snapshot> {
   const language = (state.preferences?.language ?? "fr") as UiLanguage;
   const i18n = createTranslator(language);
   const base = { title: i18n.t("widget.title"), water: i18n.t("widget.water"), pint: i18n.t("widget.pint"), mood: await readMood(now) };
-  // Taps on the widget the app has not taken yet count too: "same again" repeats the latest drink.
+  // Taps on the widget the app has not taken yet count too: one tap logs what the app would.
   const queue = await readQueue();
   const stored = state.drinks ?? [];
-  const latest = [...stored].sort((a, b) => b.consumedAt - a.consumedAt)[0];
-  const tapped = latest ? queue.filter((t) => t.kind === "again").map((t, i) => ({ ...latest, id: `widget-${i}`, consumedAt: t.at })) : [];
-  const drinks = [...stored, ...tapped].filter((d) => d.abv > 0);
+  const all = [...stored];
+  const { preferences } = state;
+  if (preferences) {
+    queue.filter((t) => t.kind === "again").forEach((t, i) => {
+      const { id: presetId, kind, name, volumeMl, abv } = pourOf({ now: t.at, drinks: all, venues: state.drinkVenues ?? {}, hidden: state.hiddenRowDrinks ?? [], venueId: null, houseAbv: null, driving: false, unitSystem: preferences.unitSystem, dayBoundaryHour: preferences.dayBoundaryHour, partyStartsAt: null });
+      all.push({ id: `widget-${i}`, presetId, kind, ...(name ? { name } : {}), volumeMl, abv, consumedAt: t.at, withFood: false });
+    });
+  }
+  const drinks = all.filter((d) => d.abv > 0);
   if (!state.profile || !state.preferences || !drinks.length) return { ...base, line: i18n.t("widget.zero") };
   const estimate = estimateBac(drinks, state.profile, now);
   if (estimate.bac <= 0 || estimate.backToZeroAt === null) return { ...base, line: i18n.t("widget.zero") };

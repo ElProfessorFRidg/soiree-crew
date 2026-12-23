@@ -171,7 +171,7 @@ export function Composer({ conversationId, members, reply, onClearReply, big }: 
         </View>
       ) : null}
       {recording !== null && !big ? (
-        <Text variant="small" color={theme.danger}>
+        <Text variant="small" color={theme.dangerText}>
           {i18n.t("chat.recording", { time: clip(elapsed) })}
         </Text>
       ) : null}

@@ -126,4 +126,16 @@ describe("Minefield", () => {
     state = act(state, { type: "removePlayer", playerId: "p2" });
     expect(state.sipsToGive).toBe(2);
   });
+
+  it("takes back a gift made in one tap, until the next move", () => {
+    const mines = [0, 1, 2, 3];
+    const [a, b, c, d] = safeTiles(mines);
+    const giving = act(rigged(mines), { type: "reveal", index: a! }, { type: "reveal", index: b! }, { type: "reveal", index: c! }, { type: "stop" });
+    const given = act(giving, { type: "give", playerId: "p3", all: true });
+    expect(given.ledger).toEqual({ p3: 2 });
+    expect(act(given, { type: "takeBack" })).toBe(giving);
+    const played = act(given, { type: "reveal", index: d! });
+    expect(act(played, { type: "takeBack" })).toBe(played);
+    expect(act(giving, { type: "takeBack" })).toBe(giving);
+  });
 });

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Field } from "@/crew/Field";
 import { useT } from "@/i18n";
+import { formatDate } from "@/i18n/format";
 import { reasonKey } from "@/moderation/ReportItem";
 import { onLiveHint } from "@/server/liveHints";
 import { appealNotice, fetchNotices, markNoticesRead, type ModerationNotice, type NoticesView } from "@/server/profileData";
@@ -10,7 +11,7 @@ import { showFailure } from "@/server/errors";
 import { Button } from "@/ui/Button";
 import { Panel, Tag } from "@/ui/controls";
 import { Screen } from "@/ui/Screen";
-import { SkeletonRows } from "@/ui/Skeleton";
+import { Loading, useLoading } from "@/ui/Loading";
 import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
 
@@ -21,21 +22,22 @@ import { showToast } from "@/ui/Toast";
 export default function NoticesScreen() {
   const i18n = useT();
   const [view, setView] = useState<NoticesView | null>(null);
+  const { problem, follow } = useLoading();
   const load = useCallback(() => {
-    void fetchNotices()
-      .then((data) => {
+    void follow(
+      fetchNotices().then((data) => {
         setView(data);
         if (data.unread) void markNoticesRead().catch(() => undefined);
-      })
-      .catch(showFailure(i18n));
-  }, [i18n]);
+      }),
+    );
+  }, [follow]);
   useFocusEffect(load);
   useEffect(() => onLiveHint((hint) => (hint === "moderation.notice" || hint === "open" ? load() : undefined)), [load]);
-  const date = (at: number) => new Intl.DateTimeFormat(i18n.locale, { day: "numeric", month: "long" }).format(new Date(at));
+  const date = (at: number) => formatDate(at, i18n, { day: "numeric", month: "long" });
 
   return (
     <Screen back title={i18n.t("people.notices")} withToasts onRefresh={async () => load()}>
-      {!view ? <SkeletonRows /> : null}
+      {!view ? <Loading problem={problem} onRetry={load} /> : null}
       {view?.bannedUntil ? (
         <Panel tint="danger">
           <Text variant="h3">{i18n.t("people.noticeBan", { date: date(view.bannedUntil) })}</Text>

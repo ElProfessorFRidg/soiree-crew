@@ -29,6 +29,12 @@ describe("Short Straw", () => {
     expect(ids).toEqual(new Set(["t7", "t2", "t9"]));
   });
 
+  it("leaves the chosen finger where it was, even if that finger slides afterwards", () => {
+    const chosen = act(createFingerPick("normal"), { type: "down", id: "a", x: 10, y: 10, at: 0 }, { type: "down", id: "b", x: 90, y: 90, at: 0 }, { type: "tick", at: FINGER_SETTLE_MS });
+    expect(chosen.phase).toBe("chosen");
+    expect(act(chosen, { type: "move", id: "a", x: 300, y: 300 }, { type: "move", id: "b", x: 300, y: 300 }).fingers).toEqual(chosen.fingers);
+  });
+
   it("restarts the countdown when a finger is added or lifted, not when one moves", () => {
     let state = act(createFingerPick("normal"), down("a"), down("b"));
     state = act(state, { type: "move", id: "a", x: 50, y: 50 }, { type: "tick", at: FINGER_SETTLE_MS });
@@ -58,5 +64,12 @@ describe("Short Straw", () => {
     expect(state.phase).toBe("waiting");
     expect(state.fingers).toEqual([]);
     expect(state.round).toBe(2);
+  });
+
+  it("gives a new finger the first free colour, and never two fingers the same one", () => {
+    let state = act(createFingerPick("normal"), down("a"), down("b"));
+    for (let i = 0; i < 9; i++) state = act(state, down(`x${i}`), { type: "up", id: `x${i}`, at: 0 });
+    state = act(state, { type: "up", id: "a", at: 0 }, down("c"), down("d"));
+    expect(state.fingers.map((f) => [f.id, f.slot])).toEqual([["b", 1], ["c", 0], ["d", 2]]);
   });
 });

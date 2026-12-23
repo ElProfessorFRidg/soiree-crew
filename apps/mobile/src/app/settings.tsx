@@ -198,7 +198,9 @@ function SettingsRoot() {
 /** PREF-03: every setting by hand. Each change is instant, stored on the server and synced (PREF-01). */
 export default function SettingsScreen() {
   const i18n = useT();
-  const { section } = useLocalSearchParams<{ section?: SettingsSection }>();
+  const params = useLocalSearchParams<{ section?: SettingsSection }>();
+  // A link from another version may name a page this one does not have.
+  const section = params.section && params.section in SECTION_ICONS ? params.section : undefined;
   const theme = useTheme();
   const preferences = useAppStore((state) => state.preferences);
   const followsPhone = useAppStore((state) => state.hourCycleFollowsPhone);

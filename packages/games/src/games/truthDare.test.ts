@@ -22,7 +22,13 @@ describe("Spill or Dare", () => {
   it("charges a refusal, nothing for a dare done, then passes the turn", () => {
     let state = act(start(), { type: "choose", kind: "dare" }, { type: "refuse" });
     expect(state.ledger.p1).toBe(TRUTH_DARE_REFUSAL_SIPS.normal);
+    expect(state.phase).toBe("refused");
+    // Until the next person takes over, nothing can be drawn, refused or charged again.
+    expect(act(state, { type: "refuse" }, { type: "done" }, { type: "choose", kind: "truth" })).toBe(state);
+    state = act(state, { type: "pass" });
     expect(state.order.turn).toBe(1);
+    expect(state.lastPenalties).toEqual([]);
+    expect(act(state, { type: "pass" })).toBe(state);
     state = act(state, { type: "choose", kind: "truth" }, { type: "done" });
     expect(state.ledger.p2).toBeUndefined();
     expect(state.turns).toBe(2);
@@ -45,6 +51,13 @@ describe("Spill or Dare", () => {
     let state = act(start(), { type: "choose", kind: "dare" });
     state = act(state, { type: "removePlayer", playerId: "p1" });
     expect(state.phase).toBe("choose");
+    expect(state.order.players[state.order.turn]?.id).toBe("p2");
+  });
+
+  it("goes on when whoever just refused leaves", () => {
+    const state = act(start(), { type: "choose", kind: "dare" }, { type: "refuse" }, { type: "removePlayer", playerId: "p1" });
+    expect(state.phase).toBe("choose");
+    expect(state.lastPenalties).toEqual([]);
     expect(state.order.players[state.order.turn]?.id).toBe("p2");
   });
 

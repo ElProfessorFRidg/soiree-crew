@@ -71,7 +71,7 @@ export function Copyable({ value, children, label, showHint }: Props) {
         {!big ? (
           copied ? (
             <Animated.View entering={FadeIn.duration(duration.toastIn)} exiting={FadeOut.duration(duration.toastIn)}>
-              <Text variant="small" color={theme.ok} accessibilityLiveRegion="polite">
+              <Text variant="small" color={theme.okText} accessibilityLiveRegion="polite">
                 {i18n.t("common.copied")}
               </Text>
             </Animated.View>

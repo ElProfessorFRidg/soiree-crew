@@ -26,4 +26,5 @@ A spike ran a full group (create, add, welcome, messages both ways, remove) with
 - ts-mls has not had a formal audit (its README says so). This is the main risk, recorded in SECURITY.md: an independent review of `packages/mls` and of ts-mls is needed before a public release, or a switch to OpenMLS behind the same interface.
 - Pure-JS elliptic curves are slower than native ones: a full add-and-welcome takes a few hundred milliseconds in V8, more in Hermes. Fine for crews; to be measured on a low-end phone.
 - Forward secrecy and post-compromise security come from MLS epochs: every membership change is a commit with a fresh path, and a device that opens a conversation renews its own leaf keys with an empty commit when the last renewal is older than a day.
+- The server learns two things about a conversation besides its members: which application messages are `silent` (read receipts, reactions, edits, deletions, timer changes), so that they notify nobody, and who muted it.
 - Shipping a crypto library changes the export answers: see docs/EXPORT_COMPLIANCE.md.

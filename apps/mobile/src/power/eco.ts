@@ -1,6 +1,7 @@
 import * as Battery from "expo-battery";
 import { Platform } from "react-native";
 import { create } from "zustand";
+import { currentParty } from "@/party/rules";
 import { setPartyStatus, useCrewData } from "@/server/crewData";
 import { useAppStore } from "@/state/store";
 import { isCharging } from "./reading";
@@ -26,18 +27,13 @@ interface EcoState {
 
 export const useEco = create<EcoState>(() => ({ eco: false, level: null, toldLow: false }));
 
-function liveParty() {
-  const now = Date.now();
-  return useCrewData.getState().parties.find((p) => p.myResponse === "going" && p.closedAt === null && p.startsAt <= now && p.endsAt >= now);
-}
-
 function update({ level, charging, lowPowerMode }: PowerReading): void {
   const eco = savingPower({ level, charging, lowPowerMode }, useAppStore.getState().ecoOn);
   useEco.setState({ eco, level });
   // QOL-10: the crew sees a low battery on the live party, so nobody worries when the phone dies.
   // The server stamps the time and keeps my last shared position for a while (N-07).
   const low = level !== null && level >= 0 && level <= CREW_LOW_LEVEL && !charging;
-  const party = liveParty();
+  const party = currentParty(useCrewData.getState().parties, Date.now());
   if (party && low !== useEco.getState().toldLow) {
     useEco.setState({ toldLow: low });
     void setPartyStatus(party.id, { batteryLow: low }).catch(() => useEco.setState({ toldLow: !low }));

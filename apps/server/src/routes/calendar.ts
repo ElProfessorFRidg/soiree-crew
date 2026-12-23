@@ -112,8 +112,8 @@ export function calendarRoutes(app: FastifyInstance, ctx: Context): void {
     const language = prefs && (JSON.parse(prefs.data) as { language?: string }).language === "fr" ? "fr" : "en";
     const words = copy[language];
 
-    const parties = await ctx.db.query<{ id: string; name: string; starts_at: number; ends_at: number; closed_at: number | null; created_at: number }>(
-      "select id, name, starts_at, ends_at, closed_at, created_at from parties where crew_id = $1 and ends_at >= $2 order by starts_at limit 500",
+    const parties = await ctx.db.query<{ id: string; name: string; starts_at: number; ends_at: number; closed_at: number | null; created_at: number; place: string }>(
+      "select id, name, starts_at, ends_at, closed_at, created_at, place from parties where crew_id = $1 and ends_at >= $2 order by starts_at limit 500",
       [row.crew_id, now - FEED_PAST_MS],
     );
     const events: CalendarEvent[] = parties.map((p) => ({
@@ -122,6 +122,7 @@ export function calendarRoutes(app: FastifyInstance, ctx: Context): void {
       end: Math.max(p.starts_at, p.closed_at ?? p.ends_at),
       summary: p.name.trim() || words.night,
       description: row.name,
+      location: p.place || undefined,
       updatedAt: p.created_at,
     }));
 

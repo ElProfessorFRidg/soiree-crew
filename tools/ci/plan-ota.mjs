@@ -22,7 +22,8 @@ export function planUpdate({ tag, target, info, otaUrl, serverUrl = "", publicSe
   }
   // CI orchestration and server deployment files do not ship in the app: the checks above already compare the update
   // configuration with the IPA, so workflow and CI tool changes alone do not need a new binary.
-  const changed = paths.filter((path) => !path.startsWith("docs/") && !path.startsWith("apps/server/") && !/^[\w-]+\.md$/i.test(path)
+  // The release notes are read by the store source only, never by the app.
+  const changed = paths.filter((path) => path !== "apps/mobile/store/release-notes.json" && !path.startsWith("docs/") && !path.startsWith("apps/server/") && !/^[\w-]+\.md$/i.test(path)
     && !path.startsWith(".github/") && !path.startsWith("tools/ci/") && !path.startsWith("deploy/"));
   const native = changed.filter((path) => !sourcePattern.test(path));
   if (native.length) {

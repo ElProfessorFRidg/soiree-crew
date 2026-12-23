@@ -115,7 +115,7 @@ export default function AddVenueScreen() {
       <View style={styles.status}>
         {locationError ? (
           <>
-            <Text color={theme.danger}>{locationError}</Text>
+            <Text color={theme.dangerText}>{locationError}</Text>
             {blocked ? <OpenSettingsButton /> : null}
             {declined ? <Button label={i18n.t("permissions.allowLocation")} icon="pin" variant="outline" height={44} onPress={locate} /> : null}
           </>

@@ -64,6 +64,8 @@ export function Button({
       onPress={disabled || loading ? undefined : onPress}
       onLongPress={disabled ? undefined : onLongPress}
       disabled={disabled}
+      // The target stays 44 pt high whatever the button looks like.
+      hitSlop={height < 44 ? { top: (44 - height) / 2, bottom: (44 - height) / 2 } : undefined}
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: !!disabled, busy: !!loading }}
@@ -125,7 +127,7 @@ export function IconButton({ icon, accessibilityLabel, onPress, tone = "default"
       {liquidGlass ? (
         <GlassView pointerEvents="none" glassEffectStyle="regular" colorScheme="dark" style={[StyleSheet.absoluteFill, styles.glass]} />
       ) : null}
-      <Icon name={icon} color={tone === "amber" ? theme.amber : theme.text} />
+      <Icon name={icon} color={tone === "amber" ? theme.amberText : theme.text} />
     </ScalePressable>
   );
 }
@@ -141,12 +143,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
+    maxWidth: "100%",
   },
   vertical: {
     flexDirection: "column",
     gap: 10,
   },
-  label: { flexShrink: 1 },
+  label: { flexShrink: 1, minWidth: 0 },
   glass: { borderRadius: radius.iconButton },
   iconButton: {
     borderRadius: radius.iconButton,

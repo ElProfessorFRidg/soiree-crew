@@ -74,6 +74,10 @@ async function partyOf(crewId: string, users: User[], name = "Samedi au Zinc"): 
   return id;
 }
 
+/** The person says something at the party: they are there. */
+const showUp = (partyId: string, ...users: User[]) =>
+  Promise.all(users.map((u) => app.inject({ method: "POST", url: `/v1/parties/${partyId}/status`, headers: u.auth, payload: { designatedDriver: false } })));
+
 async function registerPhone(user: User, token = `a${randomBytes(32).toString("hex")}`) {
   const res = await app.inject({ method: "POST", url: "/v1/push/devices", headers: user.auth, payload: { token, platform: "ios", timeZone: "Europe/Paris" } });
   expect(res.statusCode).toBe(201);
@@ -132,6 +136,22 @@ describe("inbox (N-35)", () => {
     expect((await inbox(malik)).items[0]!.readAt).not.toBeNull();
   });
 
+  it("clears a worry once it is answered, and what was about one night a day later", async () => {
+    const [jade, malik] = [await account("jade"), await account("malik")];
+    const partyId = await partyOf(await crewOf(jade, malik), [jade, malik]);
+    await showUp(partyId, jade, malik);
+    clock += 50 * 60_000;
+    await sweepLiveParties(testCtx());
+    await push.idle();
+    const quiet = async () => (await inbox(jade)).items.filter((i) => i.kind === "quietMember");
+    expect((await quiet()).map((i) => i.readAt)).toEqual([null]);
+    clock += 60_000;
+    await showUp(partyId, malik);
+    expect((await quiet())[0]!.readAt).toBe(clock);
+    clock += 25 * 3_600_000;
+    expect(await quiet()).toEqual([]);
+  });
+
   it("merges a burst of chat notifications into one unread row", async () => {
     const [jade, malik] = [await account("jade"), await account("malik")];
     const { notifyChatMessage } = await import("./notifications/producers");
@@ -168,8 +188,8 @@ describe("settings (N-35, QOL-20, QOL-30)", () => {
     const crewId = await crewOf(jade, malik);
     const partyId = await partyOf(crewId, [jade, malik]);
     await registerPhone(malik);
-    // Home already: no end-of-night check for malik in this test.
-    await app.inject({ method: "POST", url: `/v1/parties/${partyId}/status`, headers: malik.auth, payload: { homeSafe: true } });
+    // Both are home already: no end-of-night check in this test.
+    for (const u of [jade, malik]) await app.inject({ method: "POST", url: `/v1/parties/${partyId}/status`, headers: u.auth, payload: { homeSafe: true } });
     // 23:30 in Paris.
     clock = Date.UTC(2026, 10, 7, 22, 30);
     await app.inject({ method: "POST", url: `/v1/parties/${partyId}/close`, headers: jade.auth });
@@ -191,6 +211,32 @@ describe("settings (N-35, QOL-20, QOL-30)", () => {
     await push.idle();
     expect(ios.sent).toHaveLength(2);
     expect(ios.sent[1]!.message).toMatchObject({ title: en.notify.push.summary.title, body: "1 new notification", data: { k: "summary" } });
+  });
+
+  it("does not hold the party's own chat for the people who are there (QOL-20)", async () => {
+    const [jade, malik, lea, noor] = [await account("jade"), await account("malik"), await account("lea"), await account("noor")];
+    const crewId = await crewOf(jade, malik, lea, noor);
+    const partyId = await partyOf(crewId, [jade, malik, lea, noor]);
+    const { notifyChatMessage } = await import("./notifications/producers");
+    // Malik is there, Lea was and is home, Noor said yes and never showed up.
+    await showUp(partyId, malik);
+    await app.inject({ method: "POST", url: `/v1/parties/${partyId}/status`, headers: lea.auth, payload: { homeSafe: true } });
+    // 23:30 in Paris.
+    clock = Date.UTC(2026, 10, 7, 22, 30);
+    const everyone = [jade.id, malik.id, lea.id, noor.id];
+    const deliveries = async (refId: string) =>
+      Object.fromEntries((await db.query<{ user_id: string; delivery: string }>("select user_id, delivery from notifications where ref_id = $1", [refId])).map((r) => [r.user_id, r.delivery]));
+    const partyChat = randomUUID();
+    await notifyChatMessage(testCtx(), { id: partyChat, party_id: partyId, crew_id: null }, everyone, jade.id);
+    expect(await deliveries(partyChat)).toEqual({ [malik.id]: "passive", [lea.id]: "held", [noor.id]: "held" });
+    const crewChat = randomUUID();
+    await notifyChatMessage(testCtx(), { id: crewChat, party_id: null, crew_id: crewId }, everyone, jade.id);
+    expect(await deliveries(crewChat)).toEqual({ [malik.id]: "held", [lea.id]: "held", [noor.id]: "held" });
+    // The party is over: its chat waits like the others.
+    await app.inject({ method: "POST", url: `/v1/parties/${partyId}/close`, headers: jade.auth });
+    const after = randomUUID();
+    await notifyChatMessage(testCtx(), { id: after, party_id: partyId, crew_id: null }, everyone, jade.id);
+    expect((await deliveries(after))[malik.id]).toBe("held");
   });
 
   it("mutes a party until morning, and safety still comes through", async () => {
@@ -299,21 +345,96 @@ describe("producers", () => {
     expect((await inbox(jade)).items.filter((i) => i.kind === "overtaken")).toHaveLength(1);
   });
 
-  it("asks the others present to confirm a drink, once per drinker every 20 minutes, never the drinker (AC-07)", async () => {
+  it("asks the others present to confirm drinks in one row per party, never the drinker (AC-07)", async () => {
     const [jade, malik] = [await account("jade"), await account("malik")];
     const crewId = await crewOf(jade, malik);
-    await partyOf(crewId, [jade, malik]);
+    const partyId = await partyOf(crewId, [jade, malik]);
     const asks = async (u: User) => (await inbox(u)).items.filter((i) => i.kind === "confirmDrink");
+    await registerPhone(malik);
+    await showUp(partyId, malik);
     await drink(jade);
-    expect((await asks(malik)).map((i) => i.params.name)).toEqual(["jade"]);
+    // Installed apps still write the name in the row.
+    expect(await asks(malik)).toMatchObject([{ params: { name: "jade" }, partyId, count: 1, readAt: null }]);
     expect(await asks(jade)).toEqual([]);
-    // 10 and 20 minutes later: still the same ask.
+    // 10 and 20 minutes later: the row follows, the phone does not ring again.
     await drink(jade);
     await drink(jade);
-    expect(await asks(malik)).toHaveLength(1);
-    // More than 20 minutes after the first ask, a new one may come.
+    expect(await asks(malik)).toMatchObject([{ count: 3 }]);
+    await push.idle();
+    expect(ios.sent.filter((s) => s.message.data.k === "confirmDrink")).toHaveLength(1);
+    // More than 20 minutes after the first ask, a new one may come, in the same row.
     await drink(jade);
-    expect(await asks(malik)).toHaveLength(2);
+    await push.idle();
+    expect(ios.sent.filter((s) => s.message.data.k === "confirmDrink")).toHaveLength(2);
+    expect(await asks(malik)).toMatchObject([{ count: 4 }]);
+  });
+
+  it("asks about drinks only: a soda has nothing to confirm (AC-07)", async () => {
+    const [jade, malik] = [await account("jade"), await account("malik")];
+    const partyId = await partyOf(await crewOf(jade, malik), [jade, malik]);
+    await showUp(partyId, jade, malik);
+    await app.inject({
+      method: "POST",
+      url: "/v1/mutations",
+      headers: malik.auth,
+      payload: { mutations: [{ key: randomUUID(), mutation: { kind: "drink.add", drink: { id: randomUUID(), presetId: "m-soft", kind: "soft", volumeMl: 330, abv: 0, consumedAt: clock, loggedAt: clock, withFood: false } } }] },
+    });
+    await push.idle();
+    expect((await inbox(jade)).items.filter((i) => i.kind === "confirmDrink")).toEqual([]);
+    expect((await app.inject({ method: "GET", url: `/v1/parties/${partyId}/confirmable`, headers: jade.auth })).json()).toEqual({ drinks: [] });
+  });
+
+  it("never asks someone who said yes and is not there, or is home (AC-07)", async () => {
+    const [jade, malik, lea] = [await account("jade"), await account("malik"), await account("lea")];
+    const partyId = await partyOf(await crewOf(jade, malik, lea), [jade, malik, lea]);
+    await app.inject({ method: "POST", url: `/v1/parties/${partyId}/status`, headers: lea.auth, payload: { homeSafe: true } });
+    await drink(jade);
+    for (const u of [malik, lea]) expect((await inbox(u)).items.filter((i) => i.kind === "confirmDrink")).toEqual([]);
+  });
+
+  it("counts two asks an hour apart in one row, still one after it was read (AC-07)", async () => {
+    const [jade, malik] = [await account("jade"), await account("malik")];
+    await showUp(await partyOf(await crewOf(jade, malik), [jade, malik]), malik);
+    const asks = async () => (await inbox(malik)).items.filter((i) => i.kind === "confirmDrink");
+    await drink(jade);
+    clock += 50 * MIN;
+    await drink(jade);
+    const [row, ...others] = await asks();
+    expect(others).toEqual([]);
+    expect(row!.count).toBe(2);
+    await app.inject({ method: "POST", url: "/v1/notifications/read", headers: malik.auth, payload: { ids: [row!.id] } });
+    clock += 30 * MIN;
+    await drink(jade);
+    expect(await asks()).toMatchObject([{ count: 3, readAt: null }]);
+  });
+
+  it("drops the ask once nothing is left to confirm, or the drinks are too old, or the party is over (AC-07)", async () => {
+    const [jade, malik] = [await account("jade"), await account("malik")];
+    const partyId = await partyOf(await crewOf(jade, malik), [jade, malik]);
+    await showUp(partyId, malik);
+    const waiting = async () => (await inbox(malik)).items.filter((i) => i.kind === "confirmDrink" && i.readAt === null).map((i) => i.count);
+    const first = await drink(jade);
+    const second = await drink(jade);
+    expect(await waiting()).toEqual([2]);
+    await app.inject({ method: "POST", url: `/v1/drinks/${first}/confirm`, headers: malik.auth });
+    await sweepNotifications(testCtx());
+    expect(await waiting()).toEqual([1]);
+    await app.inject({ method: "POST", url: `/v1/drinks/${second}/confirm`, headers: malik.auth });
+    await sweepNotifications(testCtx());
+    expect(await waiting()).toEqual([]);
+
+    clock += 30 * MIN;
+    await drink(jade);
+    expect(await waiting()).toEqual([1]);
+    clock += 2 * 60 * MIN;
+    await sweepNotifications(testCtx());
+    expect(await waiting()).toEqual([]);
+
+    await drink(jade);
+    expect(await waiting()).toEqual([1]);
+    await app.inject({ method: "POST", url: `/v1/parties/${partyId}/close`, headers: jade.auth });
+    await sweepNotifications(testCtx());
+    expect(await waiting()).toEqual([]);
   });
 
   it("tells each member how many drinks wait and why, the reasons to the owner only (RANK-06)", async () => {
@@ -339,16 +460,19 @@ describe("producers", () => {
     const seen = await board(malik);
     expect(seen.pending).toBe(2);
     expect(seen.byReason).toBeUndefined();
+    // Two hours later nobody can confirm them any more: they are not waiting for anyone.
+    clock += 2 * 60 * MIN + MIN;
+    expect(await board(jade)).toMatchObject({ pending: 0, byReason: { not_confirmed: 0, expired: 2 } });
   });
 
   it("flags a quiet member, asks who is home and tells the crew who is not (N-29, N-25)", async () => {
     const [jade, malik] = [await account("jade"), await account("malik")];
     const crewId = await crewOf(jade, malik);
     const partyId = await partyOf(crewId, [jade, malik]);
-    await app.inject({ method: "POST", url: `/v1/parties/${partyId}/status`, headers: malik.auth, payload: { batteryLow: false } });
-    await app.inject({ method: "POST", url: `/v1/parties/${partyId}/status`, headers: jade.auth, payload: { batteryLow: false } });
+    await showUp(partyId, malik);
+    await showUp(partyId, jade);
     clock += 50 * MIN;
-    await app.inject({ method: "POST", url: `/v1/parties/${partyId}/status`, headers: jade.auth, payload: { batteryLow: false } });
+    await showUp(partyId, jade);
     // The night watch finds the quiet member with the party's own threshold (45 min by default).
     await sweepLiveParties(testCtx());
     await sweepLiveParties(testCtx());
@@ -356,6 +480,7 @@ describe("producers", () => {
 
     await app.inject({ method: "POST", url: `/v1/parties/${partyId}/status`, headers: jade.auth, payload: { homeSafe: true } });
     await app.inject({ method: "POST", url: `/v1/parties/${partyId}/close`, headers: jade.auth });
+    clock += 5 * MIN;
     await sweepNotifications(testCtx());
     expect((await inbox(malik)).items.map((i) => i.kind).sort()).toEqual(["homeCheck", "partyStarted", "recapReady"]);
     clock += 61 * MIN;

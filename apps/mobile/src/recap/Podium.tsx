@@ -51,7 +51,7 @@ function Crown({ replay, still }: { replay: number; still: boolean }) {
   }));
   return (
     <Animated.View style={style}>
-      <Icon name="crown" size={26} color={theme.amber} />
+      <Icon name="crown" size={26} color={theme.amberText} />
     </Animated.View>
   );
 }

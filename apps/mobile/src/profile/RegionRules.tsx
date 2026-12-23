@@ -58,7 +58,7 @@ export function RegionRules() {
               <Row
                 key={code}
                 title={i18n.t(`countries.${code}` as "countries.FR")}
-                trailing={code === preferences.legalCountry ? <Icon name="check" color={theme.amber} /> : null}
+                trailing={code === preferences.legalCountry ? <Icon name="check" color={theme.amberText} /> : null}
                 onPress={() => {
                   const next = countryRules(code);
                   setPreferences({ legalCountry: code, bacUnit: next.bacUnits[0] ?? "g_per_l_blood", currency: next.currency });
@@ -70,7 +70,7 @@ export function RegionRules() {
           </Animated.View>
         ) : null}
         {!rules.verified ? (
-          <Text variant="small" color={theme.danger}>
+          <Text variant="small" color={theme.dangerText}>
             {i18n.t("profile.unverified")}
           </Text>
         ) : null}

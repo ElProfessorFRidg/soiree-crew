@@ -172,6 +172,87 @@ describe("every mutation (SYNC-08)", () => {
   });
 });
 
+describe("deleted for good (SYNC-05)", () => {
+  async function secondPhone(auth: Auth): Promise<Auth> {
+    const { code } = (await app.inject({ method: "POST", url: "/v1/sessions/transfer-code", headers: auth })).json() as { code: string };
+    const { token } = (await app.inject({ method: "POST", url: "/v1/sessions/claim", payload: { code } })).json() as { token: string };
+    return { authorization: `Bearer ${token}` };
+  }
+  const entries = () => {
+    const ids = { drink: randomUUID(), water: randomUUID(), custom: randomUUID() };
+    return {
+      add: [
+        { kind: "drink.add", drink: drink(ids.drink) },
+        { kind: "water.add", water: { id: ids.water, at: clock - 60_000 } },
+        { kind: "customDrink.set", drink: custom(ids.custom) },
+      ],
+      remove: [
+        { kind: "drink.remove", drink: { id: ids.drink } },
+        { kind: "water.remove", water: { id: ids.water } },
+        { kind: "customDrink.remove", drink: { id: ids.custom } },
+      ],
+    };
+  };
+  const all = async (auth: Auth, mutations: unknown[]) => {
+    const answers: string[] = [];
+    for (const m of mutations) {
+      const { status, reason } = await send(auth, randomUUID(), m);
+      answers.push(reason ?? status);
+    }
+    return answers;
+  };
+  /** What a sync shows of my drinks, water and custom drinks: how many are there, not deleted. */
+  const left = async (auth: Auth) => {
+    const data = await sync(auth);
+    return ["drinks", "water", "customDrinks"].map((list) => (data[list] as { deleted?: boolean }[]).filter((x) => !x.deleted).length);
+  };
+
+  it("never brings back what one phone deleted because another still had a copy", async () => {
+    const iphone = await account("jade");
+    const pixel = await secondPhone(iphone);
+    const { add, remove } = entries();
+    await all(iphone, add);
+    await all(pixel, remove);
+    expect(await all(iphone, add)).toEqual(["erased", "erased", "erased"]);
+    // Nor by deleting its own copy, then taking that back.
+    expect(await all(iphone, remove)).toEqual(["accepted", "accepted", "accepted"]);
+    expect(await all(iphone, add)).toEqual(["erased", "erased", "erased"]);
+    expect(await left(pixel)).toEqual([0, 0, 0]);
+  });
+
+  it("keeps the undo of the phone that deleted, whichever session sends it", async () => {
+    const iphone = await account("jade");
+    const { add, remove } = entries();
+    await all(iphone, add);
+    await all(iphone, remove);
+    expect(await all(iphone, add)).toEqual(["accepted", "accepted", "accepted"]);
+    expect(await left(iphone)).toEqual([1, 1, 1]);
+
+    // The session ended between the two: the envelope still names the phone.
+    const sealed = async (auth: Auth, seq: number, mutation: unknown) => {
+      const key = randomUUID();
+      const envelope = { installId: "install-jade-1", bootId: "boot-1", seq, ageMs: 0, prevHash: "", hash: eventHash("", key, mutation), nonce: null };
+      const res = await app.inject({ method: "POST", url: "/v1/mutations", headers: auth, payload: { mutations: [{ key, mutation, envelope }] } });
+      return (res.json() as { results: { status: string }[] }).results[0]!.status;
+    };
+    expect(await sealed(iphone, 1, remove[0])).toBe("accepted");
+    expect(await sealed(await secondPhone(iphone), 2, add[0])).toBe("accepted");
+    expect(await left(iphone)).toEqual([1, 1, 1]);
+  });
+
+  it("undoes nothing once the whole kind was erased", async () => {
+    const iphone = await account("jade");
+    const { add, remove } = entries();
+    await all(iphone, add);
+    await all(iphone, remove);
+    for (const category of ["drinks", "water", "customDrinks"]) {
+      expect((await app.inject({ method: "DELETE", url: `/v1/me/data/${category}`, headers: iphone })).statusCode).toBe(204);
+    }
+    expect(await all(iphone, add)).toEqual(["erased", "erased", "erased"]);
+    expect(await left(iphone)).toEqual([0, 0, 0]);
+  });
+});
+
 describe("offline replay protection (AC-12)", () => {
   async function nonces(auth: Auth) {
     return ((await app.inject({ method: "POST", url: "/v1/nonces", headers: auth })).json() as { nonces: { nonce: string }[] }).nonces;
@@ -212,6 +293,57 @@ describe("offline replay protection (AC-12)", () => {
     const h4 = eventHash("lost", k4, d4);
     expect(await sendWith(jade, k5, d5, { ...base, seq: 6, ageMs: 30 * 3_600_000, prevHash: h4, hash: eventHash(h4, k5, d5), nonce: null })).toMatchObject({ status: "accepted" });
     expect((await trustOf(d5.drink.id)).envelope_trust).toBe("stale");
+  });
+
+  it("applies an event whole or not at all, so a retry after a failure is accepted and not taken for a replay", async () => {
+    let broken = true;
+    const flaky: Db = {
+      ...db,
+      transaction: (work) =>
+        db.transaction((tx) =>
+          work({
+            ...tx,
+            query: <T>(sql: string, params?: readonly unknown[]): Promise<T[]> => (broken && sql.includes("insert into drinks") ? Promise.reject(new Error("connection lost")) : tx.query<T>(sql, params)),
+          }),
+        ),
+    };
+    await app.close();
+    app = await buildApp({ db: flaky, sealer: new Sealer(randomBytes(32).toString("base64")), live: new LiveHub(), now: () => clock, publicUrl: "https://crew.test", hashSecret: "s" });
+    const jade = await account("jade");
+    const [{ nonce }] = (await nonces(jade)) as [{ nonce: string }];
+    const key = randomUUID();
+    const mutation = { kind: "drink.add", drink: drink(randomUUID()) };
+    const envelope = { installId: "install-jade-1", bootId: "boot-1", prevHash: "", seq: 1, ageMs: 0, hash: eventHash("", key, mutation), nonce };
+
+    const failed = await app.inject({ method: "POST", url: "/v1/mutations", headers: jade, payload: { mutations: [{ key, mutation, envelope }] } });
+    expect(failed.statusCode).toBe(500);
+    for (const table of ["mutation_log", "install_chains", "drinks"]) expect(await db.query(`select 1 from ${table}`)).toHaveLength(0);
+
+    broken = false;
+    expect(await sendWith(jade, key, mutation, envelope)).toMatchObject({ status: "accepted" });
+    expect((await trustOf(mutation.drink.id)).envelope_trust).toBe("ok");
+  });
+
+  it("gives the same answer to an event sent twice at once", async () => {
+    const jade = await account("jade");
+    const key = randomUUID();
+    const mutation = { kind: "drink.add", drink: drink(randomUUID()) };
+    const answers = await Promise.all([send(jade, key, mutation), send(jade, key, mutation), send(jade, key, mutation)]);
+    expect(answers.map((a) => a.status)).toEqual(["accepted", "accepted", "accepted"]);
+    expect(await db.query("select 1 from mutation_log")).toHaveLength(1);
+  });
+
+  it("moves the chain on when the content is refused, so the next event is no gap", async () => {
+    const jade = await account("jade");
+    const book = await nonces(jade);
+    const base = { installId: "install-jade-1", bootId: "boot-1", ageMs: 0 };
+    const [k1, k2] = [randomUUID(), randomUUID()];
+    const future = { kind: "drink.add", drink: { ...drink(randomUUID()), consumedAt: clock + 3_600_000 } };
+    const h1 = eventHash("", k1, future);
+    expect(await sendWith(jade, k1, future, { ...base, seq: 1, prevHash: "", hash: h1, nonce: book[0]!.nonce })).toMatchObject({ reason: "future_drink" });
+    const next = { kind: "drink.add", drink: drink(randomUUID()) };
+    expect(await sendWith(jade, k2, next, { ...base, seq: 2, prevHash: h1, hash: eventHash(h1, k2, next), nonce: book[1]!.nonce })).toMatchObject({ status: "accepted" });
+    expect((await trustOf(next.drink.id)).envelope_trust).toBe("ok");
   });
 
   it("refuses another person's nonce or install", async () => {

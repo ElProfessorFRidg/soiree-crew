@@ -28,15 +28,21 @@ function localKey(): Promise<string> {
     if (Platform.OS === "web") tabStorage()?.setItem(KEY_NAME, key);
     else await SecureStore.setItemAsync(KEY_NAME, key, { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY });
     return key;
-  })();
+  })().catch((error: unknown) => {
+    // A Keychain that refused once is asked again next time.
+    keyPromise = null;
+    throw error;
+  });
   return keyPromise;
 }
 
+/** Null when there is nothing to read. Throws when the phone could not answer: that is not the same as empty. */
 export async function loadSealed<T>(name: string): Promise<T | null> {
   const raw = await AsyncStorage.getItem(PREFIX + name);
   if (!raw) return null;
+  const key = await localKey();
   try {
-    return JSON.parse(utf8.decode(openLocal(fromBase64(raw), await localKey()))) as T;
+    return JSON.parse(utf8.decode(openLocal(fromBase64(raw), key))) as T;
   } catch {
     // Sealed with a key this device no longer has (web tab closed, app restored on a new phone).
     return null;

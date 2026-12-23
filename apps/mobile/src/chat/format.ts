@@ -1,6 +1,6 @@
 import type { UserPreferences } from "@crew/units";
 import type { Translator } from "@/i18n";
-import { formatClock } from "@/i18n/format";
+import { formatClock, formatDate } from "@/i18n/format";
 
 const DAY_MS = 86_400_000;
 
@@ -16,7 +16,7 @@ export function whenShort(at: number, i18n: Translator, hourCycle: UserPreferenc
   if (days <= 0) return formatClock(at, i18n.language, hourCycle);
   if (days === 1) return i18n.t("chat.yesterday");
   if (days < 7) return new Intl.DateTimeFormat(i18n.locale, { weekday: "short" }).format(new Date(at));
-  return new Intl.DateTimeFormat(i18n.locale, { day: "numeric", month: "short" }).format(new Date(at));
+  return formatDate(at, i18n, { day: "numeric", month: "short" });
 }
 
 /** 0:12 for a voice note. */

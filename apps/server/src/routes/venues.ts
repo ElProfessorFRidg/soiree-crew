@@ -9,6 +9,7 @@ import { dayBoundaryOf, nightOf, offsetMinutes } from "../time";
 import { samePlaceIds, venueFacts } from "../hours";
 import { canSetHq, housePints, setHq } from "./venueFacts";
 import { RateLimiter } from "../ratelimit";
+import { markArrived, seenAlive, tellNewEnds, OPEN_CHECK_IN_MS } from "../partyLife";
 import { gatheringFor, suggestGathering } from "../suggestions";
 
 const venueSchema = z.object({
@@ -72,6 +73,8 @@ async function crewRivalry(
     totals.push(standing ? standing.scores.reduce((sum, s) => sum + s.points, 0) : 0);
   }
   const all = [myPoints, ...totals];
+  // Before the first point of the season nobody holds the bar.
+  if (all.every((points) => points === 0)) return null;
   return { crews: all.length, myRank: 1 + totals.filter((t) => t > myPoints).length, myPoints, leaderPoints: Math.max(...all) };
 }
 
@@ -178,10 +181,11 @@ export function venueRoutes(app: FastifyInstance, ctx: Context, secret: string):
        where c.verdict = 'accepted' and c.private = false`,
       [request.params.id],
     );
-    const here = await ctx.db.query<{ venue_id: string; n: number }>(
-      `select c.venue_id, count(distinct c.user_id)::int as n from check_ins c join venues v on v.id = c.venue_id and v.crew_id = $1
-       where c.verdict = 'accepted' and c.private = false and c.ended_at is null and c.at > $2 group by c.venue_id`,
-      [request.params.id, now - 6 * 3_600_000],
+    const here = await ctx.db.query<{ venue_id: string; n: number; others: number }>(
+      `select c.venue_id, count(distinct c.user_id)::int as n, (count(distinct c.user_id) filter (where c.user_id <> $3))::int as others
+       from check_ins c join venues v on v.id = c.venue_id and v.crew_id = $1
+       where c.verdict = 'accepted' and c.private = false and c.ended_at is null and greatest(c.at, c.last_proof_at) > $2 group by c.venue_id`,
+      [request.params.id, now - OPEN_CHECK_IN_MS, user.id],
     );
     const names = await ctx.db.query<{ id: string; display_name: string }>(
       "select u.id, u.display_name from users u join crew_members m on m.user_id = u.id where m.crew_id = $1",
@@ -223,6 +227,8 @@ export function venueRoutes(app: FastifyInstance, ctx: Context, secret: string):
           // TER-11: points start once two members came on two nights.
           validated: valid.has(v.id),
           hereNow: here.find((h) => h.venue_id === v.id)?.n ?? 0,
+          // "2 of us here" is about the others: I know where I am.
+          othersHere: here.find((h) => h.venue_id === v.id)?.others ?? 0,
           openNow: facts.get(v.id)?.openNow ?? null,
           happyNow: facts.get(v.id)?.happyNow ?? false,
           // The bar's house pint strength, when someone of the crew set it.
@@ -245,8 +251,10 @@ export function venueRoutes(app: FastifyInstance, ctx: Context, secret: string):
       [venue.crew_id],
     );
     const nameOf = new Map(names.map((n) => [n.id, n.display_name]));
-    const mayors = await ctx.db.query<{ user_id: string; season: string }>(
-      `select distinct on (season) user_id, season from reigns where venue_id = $1 and season <> $2 order by season desc, started_at desc`,
+    // Named from the account, not the crew: a mayor who left was still the mayor.
+    const mayors = await ctx.db.query<{ user_id: string; season: string; display_name: string }>(
+      `select distinct on (r.season) r.user_id, r.season, u.display_name from reigns r join users u on u.id = r.user_id
+       where r.venue_id = $1 and r.season <> $2 order by r.season desc, r.started_at desc`,
       [venue.id, season],
     );
     const rejected = await ctx.db.query<{ id: string; user_id: string; at: number; overturned_by: string | null }>(
@@ -307,7 +315,7 @@ export function venueRoutes(app: FastifyInstance, ctx: Context, secret: string):
       top: (standing?.scores ?? []).slice(0, 5).map((s) => ({ userId: s.memberId, name: nameOf.get(s.memberId) ?? "", points: s.points, nights: s.nights })),
       myPoints: mine?.points ?? 0,
       challengers: standing ? challengers(standing).map((s) => ({ userId: s.memberId, name: nameOf.get(s.memberId) ?? "", points: s.points })) : [],
-      pastMayors: mayors.map((m) => ({ season: m.season, userId: m.user_id, name: nameOf.get(m.user_id) ?? "" })),
+      pastMayors: mayors.map((m) => ({ season: m.season, userId: m.user_id, name: m.display_name })),
       latestNights: nights.map((n) => ({ partyId: n.party_id, name: n.name, startsAt: n.starts_at, members: n.n })),
       cheatAttempts: rejected.map((r) => ({ id: r.id, userId: r.user_id, name: nameOf.get(r.user_id) ?? "", at: r.at, overturned: r.overturned_by !== null })),
       toConfirm: toConfirm.map((c) => ({ id: c.id, userId: c.user_id, name: nameOf.get(c.user_id) ?? "", at: c.at })),
@@ -351,13 +359,16 @@ export function venueRoutes(app: FastifyInstance, ctx: Context, secret: string):
     // a web check-in never counts, someone at the bar has to vouch for it (AC-04).
     if (input.platform === "web" && evaluation.verdict === "accepted") evaluation.verdict = "unverified";
 
+    // N-29: they tapped it, wherever they are.
+    await seenAlive(ctx, user.id);
     if (evaluation.verdict === "not_here") {
       return reply.status(200).send({ id: input.id, verdict: "not_here", takeover: null });
     }
 
     const party = await ctx.db.query<{ id: string }>(
       `select p.id from parties p join party_members m on m.party_id = p.id and m.user_id = $1 and m.response = 'going'
-       where p.crew_id = $2 and p.closed_at is null and p.starts_at <= $3 and p.ends_at >= $3 limit 1`,
+       where p.crew_id = $2 and p.closed_at is null and p.starts_at <= $3 and p.ends_at >= $3
+       order by (p.kind = 'party') desc, p.starts_at desc limit 1`,
       [user.id, venue.crew_id, now],
     );
     await ctx.db.transaction(async (tx) => {
@@ -395,6 +406,11 @@ export function venueRoutes(app: FastifyInstance, ctx: Context, secret: string):
     });
 
     const takeover = evaluation.verdict === "accepted" && !input.private ? await updateBoss(ctx, venue.crew_id, venue.id) : null;
+    // O-37: being let in at the bar is being there. A private check-in tells nobody.
+    if (party[0] && evaluation.verdict === "accepted" && !input.private) {
+      await markArrived(ctx.db, party[0].id, user.id, now);
+      await tellNewEnds(ctx, [party[0].id]);
+    }
     await notifyCrew(ctx, venue.crew_id);
     if (takeover) await notifyTakeover(ctx, venue.crew_id, takeover);
     if (evaluation.verdict === "rejected") await notifyCheatAttempt(ctx, venue.crew_id, venue.id, user.id, input.id);

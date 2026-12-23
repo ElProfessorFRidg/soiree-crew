@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Linking, Platform, StyleSheet, View } from "react-native";
 import { useT } from "@/i18n";
+import { formatDate } from "@/i18n/format";
 import { altstoreSource, openInAltStore, releaseChannel } from "@/system/updates";
 import { UpdateStatus } from "@/system/UpdateStatus";
 import { useTheme } from "@/theme";
@@ -9,7 +10,7 @@ import { Panel, Segmented, Tag } from "@/ui/controls";
 import { Screen } from "@/ui/Screen";
 import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
-import { allowsDowngrades, changelogFromSource, versionsFromSource, type ReleaseChannel } from "@/ui/pure/releaseHistory";
+import { allowsDowngrades, changelogFromSource, readableNotes, versionsFromSource, type ReleaseChannel } from "@/ui/pure/releaseHistory";
 import distribution from "../../store/distribution.json";
 
 export default function VersionsScreen() {
@@ -79,7 +80,7 @@ export default function VersionsScreen() {
       {!loading && !failed && versions.length === 0 ? <Text>{i18n.t("updates.historyEmpty")}</Text> : null}
       {versions.slice(0, shown).map((version) => {
         const details = [
-          version.date && Number.isFinite(Date.parse(version.date)) && new Date(version.date).toLocaleDateString(i18n.locale, { day: "numeric", month: "long", year: "numeric" }),
+          version.date && Number.isFinite(Date.parse(version.date)) && formatDate(new Date(version.date), i18n, { day: "numeric", month: "long", year: "numeric" }),
           version.kind === "download" && version.size > 0 && `${(version.size / 1048576).toLocaleString(i18n.locale, { maximumFractionDigits: 1 })} MB`,
           version.kind === "download" && version.minOS && i18n.t("updates.minimumOS", { version: version.minOS }),
         ].filter(Boolean).join(" · ");
@@ -92,9 +93,10 @@ export default function VersionsScreen() {
             {details ? <Text variant="small">{details}</Text> : null}
             {version.notes.trim() ? (
               <View style={[styles.notes, { borderTopColor: theme.handle }]}>
-                {version.notes.trim().split(/\r?\n/).filter((line) => line.trim()).map((line, index) => (
-                  <Text key={index}>{line.trim()}</Text>
+                {readableNotes(version.notes).map((line) => (
+                  <Text key={line}>{line}</Text>
                 ))}
+                {readableNotes(version.notes).length ? null : <Text muted>{i18n.t("updates.maintenance")}</Text>}
               </View>
             ) : null}
             {version.kind === "download" ? <Button label={i18n.t("updates.download")} accessibilityLabel={`${i18n.t("updates.download")} ${version.version} (${version.build})`} icon="arrowdn" variant="secondary" onPress={() => void Linking.openURL(version.url).catch(() => showToast({ tone: "danger", message: i18n.t("updates.unavailable") }))} /> : null}

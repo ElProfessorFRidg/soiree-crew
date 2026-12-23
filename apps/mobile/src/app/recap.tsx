@@ -20,7 +20,7 @@ import {
 } from "@crew/units";
 import { useT, type Translator } from "@/i18n";
 import { useCrewNames } from "@/crew/names";
-import { formatClock } from "@/i18n/format";
+import { formatClock, formatDate } from "@/i18n/format";
 import { haptic } from "@/motion/haptics";
 import { moodColour } from "@/party/mood";
 import { RollingNumber } from "@/party/RollingNumber";
@@ -39,10 +39,11 @@ import { useSession } from "@/server/session";
 import { fetchLeaderboard } from "@/server/venueData";
 import { useAppStore } from "@/state/store";
 import { useTheme } from "@/theme";
-import { Avatar } from "@/ui/Avatar";
+import { Avatar, FacesShown } from "@/ui/Avatar";
 import { Button, IconButton } from "@/ui/Button";
 import { Panel } from "@/ui/controls";
 import { ScalePressable } from "@/ui/Pressable";
+import { SkeletonRows } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import { isGameId } from "@crew/games";
 import { useGameT, type GamePluralKey } from "@/games/i18n";
@@ -86,11 +87,7 @@ function CountUp({
 }
 
 function partyDate(at: number, i18n: Translator): string {
-  return new Intl.DateTimeFormat(i18n.locale, {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  }).format(new Date(at));
+  return formatDate(at, i18n, { weekday: "long", day: "numeric", month: "long" });
 }
 
 function Reactions({
@@ -131,7 +128,7 @@ function Reactions({
         <Text
           key={emoji}
           variant="small"
-          color={emoji === mine ? theme.amber : undefined}
+          color={emoji === mine ? theme.amberText : undefined}
         >
           {emoji} {count}
         </Text>
@@ -174,6 +171,8 @@ export default function RecapScreen() {
   const me = useSession((state) => state.session?.userId);
   const preferences = useAppStore((state) => state.preferences);
   const [recap, setRecap] = useState<Recap | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const loaded = useRef(false);
   const crewName = useCrewNames(recap?.party.crewId);
   const [podium, setPodium] = useState<{
     disabled: boolean;
@@ -195,8 +194,10 @@ export default function RecapScreen() {
     formatClock(at, i18n.language, preferences.hourCycle);
 
   const load = useCallback(() => {
+    setProblem(null);
     void fetchRecap(id)
       .then((data) => {
+        loaded.current = true;
         setRecap(data);
         return fetchLeaderboard(
           data.party.crewId,
@@ -210,9 +211,11 @@ export default function RecapScreen() {
           }),
         );
       })
-      .catch((error: unknown) =>
-        showToast({ tone: "danger", message: failureMessage(error, i18n) }),
-      );
+      .catch((error: unknown) => {
+        const message = failureMessage(error, i18n);
+        if (loaded.current) showToast({ tone: "danger", message });
+        else setProblem(message);
+      });
   }, [id, i18n]);
   useEffect(load, [load]);
 
@@ -267,8 +270,44 @@ export default function RecapScreen() {
   const nameOf = (userId: string | undefined) =>
     crewName(userId, recap?.participants.find((p) => p.userId === userId)?.name ?? "");
 
+  const close = (
+    <IconButton
+      icon="x"
+      accessibilityLabel={i18n.t("common.close")}
+      onPress={() =>
+        router.canGoBack() ? router.back() : router.replace("/(tabs)")
+      }
+    />
+  );
+
   if (!recap) {
-    return <View style={[styles.screen, { backgroundColor: theme.bg }]} />;
+    return (
+      <View
+        style={[
+          styles.screen,
+          { backgroundColor: theme.bg, paddingTop: insets.top + 8 },
+        ]}
+      >
+        <View style={styles.top}>{close}</View>
+        <View style={[styles.content, styles.slide]}>
+          {problem ? (
+            <>
+              <Text variant="h2" accessibilityLiveRegion="polite">
+                {problem}
+              </Text>
+              <Button
+                label={i18n.t("common.retry")}
+                height={64}
+                onPress={load}
+              />
+            </>
+          ) : (
+            <SkeletonRows />
+          )}
+        </View>
+        <ToastHost bottomOffset={insets.bottom + 24} />
+      </View>
+    );
   }
 
   const figures = (
@@ -291,7 +330,7 @@ export default function RecapScreen() {
           replay={replay}
           format={(v) => i18n.number(Math.round(v))}
           size={54}
-          color={theme.amber}
+          color={theme.amberText}
         />
         <Text variant="small">
           {i18n.plural("recap.drinks", recap.figures.drinks)}
@@ -392,9 +431,7 @@ export default function RecapScreen() {
               <Text variant="h3">
                 {p.userId === me ? i18n.t("common.you") : crewName(p.userId, p.name)}
               </Text>
-              <Text variant="small">
-                {i18n.plural("recap.drinksOf", p.drinks)}
-              </Text>
+              {p.drinks > 0 || p.designatedDriver ? <Text variant="small">{p.drinks > 0 ? i18n.plural("recap.drinksOf", p.drinks) : i18n.t("live.driver")}</Text> : null}
             </View>
             <Reactions
               recap={recap}
@@ -406,7 +443,6 @@ export default function RecapScreen() {
           </View>
         ))}
       </View>
-      <Text variant="small">{i18n.t("recap.onlyPresent")}</Text>
     </View>,
     <View key="curves" style={styles.slide}>
       <Text variant="h1">{i18n.t("recap.curves")}</Text>
@@ -500,7 +536,7 @@ export default function RecapScreen() {
               ]}
             />
             <View style={styles.flex}>
-              <Text color={event.kind === "takeover" ? theme.amber : undefined}>
+              <Text color={event.kind === "takeover" ? theme.amberText : undefined}>
                 {timelineText(event)}
               </Text>
               {recordText(event) ? <Text variant="small">{recordText(event)}</Text> : null}
@@ -519,61 +555,63 @@ export default function RecapScreen() {
       <Narration recap={recap} facts={nightFacts(recap, nameOf, partyDate(recap.party.startsAt, i18n), clock)} onPublished={load} />
     </View>,
     <View key="share" style={styles.slide}>
-      <View
-        ref={card}
-        collapsable={false}
-        style={[
-          styles.card,
-          { backgroundColor: theme.surface, borderColor: theme.line, borderTopWidth: 6, borderTopColor: moodColour(recap.party.mood) },
-        ]}
-      >
-        {selfie ? <Image source={{ uri: selfie }} style={styles.selfie} resizeMode="cover" accessibilityIgnoresInvertColors /> : null}
-        <Text variant="label">{partyDate(recap.party.startsAt, i18n)}</Text>
-        <Text variant="h1">{recap.party.name}</Text>
-        {figures}
-        {/* O-30, N-37: only my own curve travels with the story; the others stay in the crew. */}
-        {recap.participants.some((p) => p.userId === me && p.curve.length > 1) ? (
-          <RecapCurves
-            participants={recap.participants.filter((p) => p.userId === me)}
-            from={recap.window.from}
-            legalLimit={legalLimit}
-            replay={0}
-            meId={me}
-            formatX={clock}
-            labels={{
-              range: (from, to) => i18n.t("recap.curvesRange", { from, to }),
-              hint: "",
-              legal: i18n.t("recap.legalLine"),
-              rangeEnd: i18n.t("recap.rangeEnd"),
-              you: i18n.t("common.you"),
-            }}
-          />
-        ) : null}
-        {podium && !podium.disabled && podium.entries.length ? (
-          <View style={styles.cardPodium}>
-            {podium.entries.filter((entry) => !recap.participants.find((p) => p.userId === entry.userId)?.storyOptOut).map((entry) => (
-              <View key={entry.userId} style={styles.cardRank}>
-                <Text
-                  variant="h2"
-                  color={entry.rank === 1 ? theme.amber : undefined}
-                >
-                  {entry.rank}
-                </Text>
-                <Avatar personId={entry.userId} name={crewName(entry.userId, entry.name)} size={30} />
-                <Text variant="h3" style={styles.flex}>
-                  {crewName(entry.userId, entry.name)}
-                </Text>
-              </View>
-            ))}
-          </View>
-        ) : null}
-        <Text variant="small">
-          {recap.badges.map((b) => badgeTitle(b.kind)).join(", ")}
-        </Text>
-        <Text variant="label" align="center">
-          {i18n.t("recap.storyFooter")}
-        </Text>
-      </View>
+      <FacesShown.Provider value={false}>
+        <View
+          ref={card}
+          collapsable={false}
+          style={[
+            styles.card,
+            { backgroundColor: theme.surface, borderColor: theme.line, borderTopWidth: 6, borderTopColor: moodColour(recap.party.mood) },
+          ]}
+        >
+          {selfie ? <Image source={{ uri: selfie }} style={styles.selfie} resizeMode="cover" accessibilityIgnoresInvertColors /> : null}
+          <Text variant="label">{partyDate(recap.party.startsAt, i18n)}</Text>
+          <Text variant="h1">{recap.party.name}</Text>
+          {figures}
+          {/* O-30, N-37: only my own curve travels with the story; the others stay in the crew. */}
+          {recap.participants.some((p) => p.userId === me && p.curve.length > 1) ? (
+            <RecapCurves
+              participants={recap.participants.filter((p) => p.userId === me)}
+              from={recap.window.from}
+              legalLimit={legalLimit}
+              replay={0}
+              meId={me}
+              formatX={clock}
+              labels={{
+                range: (from, to) => i18n.t("recap.curvesRange", { from, to }),
+                hint: "",
+                legal: i18n.t("recap.legalLine"),
+                rangeEnd: i18n.t("recap.rangeEnd"),
+                you: i18n.t("common.you"),
+              }}
+            />
+          ) : null}
+          {podium && !podium.disabled && podium.entries.length ? (
+            <View style={styles.cardPodium}>
+              {podium.entries.filter((entry) => !recap.participants.find((p) => p.userId === entry.userId)?.storyOptOut).map((entry) => (
+                <View key={entry.userId} style={styles.cardRank}>
+                  <Text
+                    variant="h2"
+                    color={entry.rank === 1 ? theme.amberText : undefined}
+                  >
+                    {entry.rank}
+                  </Text>
+                  <Avatar personId={entry.userId} name={crewName(entry.userId, entry.name)} size={30} />
+                  <Text variant="h3" style={styles.flex}>
+                    {crewName(entry.userId, entry.name)}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
+          <Text variant="small">
+            {recap.badges.map((b) => badgeTitle(b.kind)).join(", ")}
+          </Text>
+          <Text variant="label" align="center">
+            {i18n.t("recap.storyFooter")}
+          </Text>
+        </View>
+      </FacesShown.Provider>
       <View style={styles.selfieRow}>
         <Button
           label={selfie ? i18n.t("recap.selfieAgain") : i18n.t("recap.selfie")}
@@ -627,13 +665,7 @@ export default function RecapScreen() {
         ))}
       </View>
       <View style={styles.top}>
-        <IconButton
-          icon="x"
-          accessibilityLabel={i18n.t("common.close")}
-          onPress={() =>
-            router.canGoBack() ? router.back() : router.replace("/(tabs)")
-          }
-        />
+        {close}
         <Button
           label={i18n.t("recap.replay")}
           icon="undo"

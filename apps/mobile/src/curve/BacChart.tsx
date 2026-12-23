@@ -7,6 +7,7 @@ import { duration, palette, radius, spring } from "@crew/design-tokens";
 import { easings } from "@/motion/easing";
 import { haptic } from "@/motion/haptics";
 import { clampWindow, FULL_WINDOW, isZoomed, pinchWindow, screenAt, visibleRange, type ChartWindow } from "@/motion/math/zoom";
+import { useAppStore } from "@/state/store";
 import { useTheme } from "@/theme";
 import { Button } from "@/ui/Button";
 import { Text } from "@/ui/Text";
@@ -158,6 +159,13 @@ export function BacChart({ series, now, legalLimit, personalLimit, formatValue, 
 
   const drawProps = useAnimatedProps(() => ({ strokeDashoffset: pastLength * (1 - draw.value) }));
 
+  const zoomed = isZoomed(view);
+  // Said until it was done once.
+  const zoomKnown = useAppStore((state) => state.zoomKnown);
+  useEffect(() => {
+    if (zoomed && !useAppStore.getState().zoomKnown) useAppStore.setState({ zoomKnown: true });
+  }, [zoomed]);
+
   if (!geometry) {
     return <View style={styles.box} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)} />;
   }
@@ -175,7 +183,6 @@ export function BacChart({ series, now, legalLimit, personalLimit, formatValue, 
     const at = shown.from + ((shown.to - shown.from) * i) / (labelCount - 1);
     return { at, x: x(at) };
   });
-  const zoomed = isZoomed(view);
 
   scrubRef.current = (touchX: number) => {
     let best = 0;
@@ -192,7 +199,7 @@ export function BacChart({ series, now, legalLimit, personalLimit, formatValue, 
     <View style={styles.box} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
       <View style={styles.scrubRow}>
         <Text variant="small">{scrubbed ? formatX(scrubbed.at) : series.peak ? formatX(series.peak.at) : " "}</Text>
-        <Text variant="h3" color={theme.amber}>
+        <Text variant="h3" color={theme.amberText}>
           {scrubbed ? formatValue(points[scrubIndex!]!.value) : series.peak ? formatValue(series.peak.value) : formatValue(0)}
         </Text>
       </View>
@@ -216,7 +223,7 @@ export function BacChart({ series, now, legalLimit, personalLimit, formatValue, 
           {legalLimit > 0 && legalLimit < maxValue ? (
             <>
               <Line x1={PAD.left} x2={width - PAD.right} y1={y(legalLimit)} y2={y(legalLimit)} stroke={theme.danger} strokeWidth={1} strokeDasharray="5 5" opacity={0.8} />
-              <SvgText x={width - PAD.right} y={y(legalLimit) - 5} fill={palette.tint.dangerText} fontSize={11} fontFamily="Archivo-Semibold" textAnchor="end">
+              <SvgText x={width - PAD.right} y={y(legalLimit) - 5} fill={theme.tint.dangerText} fontSize={11} fontFamily="Archivo-Semibold" textAnchor="end">
                 {legalLabel}
               </SvgText>
             </>
@@ -224,7 +231,7 @@ export function BacChart({ series, now, legalLimit, personalLimit, formatValue, 
           {personalLimit !== null && personalLimit < maxValue ? (
             <>
               <Line x1={PAD.left} x2={width - PAD.right} y1={y(personalLimit)} y2={y(personalLimit)} stroke={theme.amber} strokeWidth={1} strokeDasharray="2 4" opacity={0.8} />
-              <SvgText x={PAD.left} y={y(personalLimit) - 5} fill={palette.tint.amberText} fontSize={11} fontFamily="Archivo-Semibold">
+              <SvgText x={PAD.left} y={y(personalLimit) - 5} fill={theme.tint.amberText} fontSize={11} fontFamily="Archivo-Semibold">
                 {personalLabel}
               </SvgText>
             </>
@@ -275,10 +282,10 @@ export function BacChart({ series, now, legalLimit, personalLimit, formatValue, 
         </Svg>
       </View>
       </GestureDetector>
-      {zoomLabels ? (
+      {zoomLabels && (zoomed || !zoomKnown) ? (
         <View style={styles.zoomRow}>
           <Text variant="small" style={styles.flex}>
-            {zoomLabels.hint}
+            {zoomKnown ? "" : zoomLabels.hint}
           </Text>
           {zoomed ? (
             <Button
