@@ -17,7 +17,8 @@ export type VibeTag = (typeof VIBE_TAGS)[number];
 export const CRITERIA = ["prices", "vibe", "music", "service", "queue", "safe"] as const;
 export type Criterion = (typeof CRITERIA)[number];
 export type ReviewAudience = "public" | "anonymous" | "friends" | "me";
-export type EventKind = "dj" | "student" | "match" | "concert" | "quiz" | "other";
+export const EVENT_KINDS = ["dj", "student", "match", "concert", "quiz", "other"] as const;
+export type EventKind = (typeof EVENT_KINDS)[number];
 export type IdCheck = "always" | "sometimes" | "never";
 export type AgePolicy = "adults" | "allAgesEarly";
 
@@ -66,7 +67,7 @@ export interface PlacePage {
   };
   /** PROF-04: the audience a new review starts with, from my profile's reviews section. */
   reviewAudience?: ReviewAudience;
-  events: { id: string; title: string; kind: EventKind; startsAt: number; official?: boolean; going: number; friendsGoing: number; mine: boolean }[];
+  events: { id: string; title: string; kind: EventKind; startsAt: number; official?: boolean; going: number; friendsGoing: number; mine: boolean; own?: boolean }[];
   regulars: { userId: string; name: string; nights: number; openToMeet: boolean; friend: boolean; legend: boolean }[];
 }
 
@@ -94,6 +95,7 @@ export const saveTags = (venueId: string, tags: VibeTag[]) => api(`/v1/places/${
 export const reportDoor = (venueId: string, idCheck: "always" | "sometimes" | "never", agePolicy: "adults" | "allAgesEarly" | null) =>
   api(`/v1/places/${venueId}/door`, { method: "PUT", body: { idCheck, agePolicy } });
 export const addEvent = (venueId: string, body: { id: string; title: string; kind: EventKind; startsAt: number }) => api(`/v1/places/${venueId}/events`, { method: "POST", body });
+export const removeEvent = (eventId: string) => api(`/v1/events/${eventId}`, { method: "DELETE" });
 export const rsvp = (eventId: string, going: boolean) => api(`/v1/events/${eventId}/rsvp`, { method: "POST", body: { going } });
 export const fetchNearby = (lat: number, lng: number, filters: { maxPint?: number; strict?: boolean; tag?: VibeTag; openNow?: boolean }) => {
   const params = new URLSearchParams({ lat: String(lat), lng: String(lng) });

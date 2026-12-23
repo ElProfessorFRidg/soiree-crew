@@ -1,6 +1,6 @@
 import * as Sharing from "expo-sharing";
 import { useLocalSearchParams } from "expo-router";
-import { useEffect, useRef, useState, type ComponentRef } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
 import { Image, Platform, StyleSheet, View } from "react-native";
 import { captureRef } from "react-native-view-shot";
 import { radius } from "@crew/design-tokens";
@@ -14,7 +14,7 @@ import { useCrewData } from "@/server/crewData";
 import { useTheme } from "@/theme";
 import { Button } from "@/ui/Button";
 import { Screen } from "@/ui/Screen";
-import { SkeletonRows } from "@/ui/Skeleton";
+import { Loading, useLoading } from "@/ui/Loading";
 import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
 import { canShareImages } from "@/system/share";
@@ -34,16 +34,16 @@ export default function PhotoStripScreen() {
   const [sharing, setSharing] = useState(false);
   const strip = useRef<ComponentRef<typeof View>>(null);
 
+  const { problem, follow } = useLoading();
+  const load = useCallback(() => follow(fetchAlbum(partyId).then((list) => setPhotos(list.filter((p) => p.storyOk !== false)))), [partyId, follow]);
   useEffect(() => {
-    void fetchAlbum(partyId)
-      .then((list) => setPhotos(list.filter((p) => p.storyOk !== false)))
-      .catch(() => setPhotos([]));
-  }, [partyId]);
+    void load();
+  }, [load]);
 
   if (!photos) {
     return (
       <Screen back title={i18n.t("strip.title")}>
-        <SkeletonRows />
+        <Loading problem={problem} onRetry={load} />
       </Screen>
     );
   }

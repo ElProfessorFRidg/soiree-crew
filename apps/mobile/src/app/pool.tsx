@@ -25,7 +25,7 @@ import { Screen } from "@/ui/Screen";
 import { Sheet } from "@/ui/Sheet";
 import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
-import { SkeletonRows } from "@/ui/Skeleton";
+import { Loading, useLoading } from "@/ui/Loading";
 import { showFailure } from "@/server/errors";
 import { confirmAction } from "@/ui/confirm";
 import { Copyable } from "@/ui/Copyable";
@@ -52,9 +52,10 @@ export default function PoolScreen() {
     repaymentIds.current.keep(next.settlement.flatMap((s) => s.transfers.map((t) => transferKey(s.currency, t))));
     setDetail(next);
   }, [id]);
+  const { problem, follow } = useLoading();
   const load = useCallback(() => {
-    void reload().catch(showFailure(i18n));
-  }, [reload, i18n]);
+    void follow(reload());
+  }, [reload, follow]);
   useFocusEffect(load);
   // The other person marks it paid on their phone: the button goes away on mine.
   useEffect(() => onLiveHint((hint) => {
@@ -64,7 +65,7 @@ export default function PoolScreen() {
   if (!detail)
     return (
       <Screen back title={i18n.t("money.title")} withToasts>
-        <SkeletonRows />
+        <Loading problem={problem} onRetry={load} />
       </Screen>
     );
 

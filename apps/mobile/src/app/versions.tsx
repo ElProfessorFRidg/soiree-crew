@@ -10,7 +10,7 @@ import { Panel, Segmented, Tag } from "@/ui/controls";
 import { Screen } from "@/ui/Screen";
 import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
-import { allowsDowngrades, changelogFromSource, versionsFromSource, type ReleaseChannel } from "@/ui/pure/releaseHistory";
+import { allowsDowngrades, changelogFromSource, readableNotes, versionsFromSource, type ReleaseChannel } from "@/ui/pure/releaseHistory";
 import distribution from "../../store/distribution.json";
 
 export default function VersionsScreen() {
@@ -93,9 +93,10 @@ export default function VersionsScreen() {
             {details ? <Text variant="small">{details}</Text> : null}
             {version.notes.trim() ? (
               <View style={[styles.notes, { borderTopColor: theme.handle }]}>
-                {version.notes.trim().split(/\r?\n/).filter((line) => line.trim()).map((line, index) => (
-                  <Text key={index}>{line.trim()}</Text>
+                {readableNotes(version.notes).map((line) => (
+                  <Text key={line}>{line}</Text>
                 ))}
+                {readableNotes(version.notes).length ? null : <Text muted>{i18n.t("updates.maintenance")}</Text>}
               </View>
             ) : null}
             {version.kind === "download" ? <Button label={i18n.t("updates.download")} accessibilityLabel={`${i18n.t("updates.download")} ${version.version} (${version.build})`} icon="arrowdn" variant="secondary" onPress={() => void Linking.openURL(version.url).catch(() => showToast({ tone: "danger", message: i18n.t("updates.unavailable") }))} /> : null}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { INGREDIENT_ABV, ingredientsOf, makeable, RECIPE_CATEGORIES, RECIPES, recipeAbv, usefulNext, type IngredientId } from "./recipes";
+import { INGREDIENT_ABV, ingredientsOf, makeable, RECIPE_CATEGORIES, RECIPES, recipeAbv, servedMl, usefulNext, type IngredientId } from "./recipes";
 import { barEn } from "./text/en";
 import { barFr } from "./text/fr";
 
@@ -70,6 +70,13 @@ describe("recipes", () => {
 
   it("keeps alcohol-free recipes at zero", () => {
     for (const recipe of RECIPES.filter((r) => r.category === "zero")) expect(recipeAbv(recipe), recipe.id).toBe(0);
+  });
+
+  it("logs a glass with all the alcohol poured into it, ice melted", () => {
+    for (const recipe of RECIPES) {
+      const poured = recipe.ingredients.reduce((sum, i) => sum + (i.cl ?? 0) * 10 * INGREDIENT_ABV[i.id], 0);
+      expect(Math.abs(servedMl(recipe) * recipeAbv(recipe) - poured), recipe.id).toBeLessThan(0.3);
+    }
   });
 
   it("keeps every strength between 0 and 45%", () => {

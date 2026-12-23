@@ -9,7 +9,7 @@ import { Avatar } from "@/ui/Avatar";
 import { Button } from "@/ui/Button";
 import { Row } from "@/ui/controls";
 import { Screen } from "@/ui/Screen";
-import { SkeletonRows } from "@/ui/Skeleton";
+import { Loading, useLoading } from "@/ui/Loading";
 import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
 
@@ -17,13 +17,11 @@ import { showToast } from "@/ui/Toast";
 export default function NewDirectScreen() {
   const i18n = useT();
   const [list, setList] = useState<FriendsList | null>(null);
-  useFocusEffect(
-    useCallback(() => {
-      void fetchFriends()
-        .then(setList)
-        .catch(() => setList({ muted: [], friends: [], incoming: [], outgoing: [], blocked: [] }));
-    }, []),
-  );
+  const { problem, follow } = useLoading();
+  const load = useCallback(() => {
+    void follow(fetchFriends().then(setList));
+  }, [follow]);
+  useFocusEffect(load);
   const open = async (userId: string) => {
     try {
       const { id } = await api<{ id: string }>("/v1/conversations/direct", { method: "POST", body: { userId } });
@@ -35,7 +33,7 @@ export default function NewDirectScreen() {
   };
   return (
     <Screen back title={i18n.t("chat.newDirect")} withToasts>
-      {!list ? <SkeletonRows /> : null}
+      {!list ? <Loading problem={problem} onRetry={load} /> : null}
       {list && !list.friends.length ? (
         <>
           <Text>{i18n.t("chat.noFriends")}</Text>

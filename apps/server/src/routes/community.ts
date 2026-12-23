@@ -161,8 +161,8 @@ export function communityRoutes(app: FastifyInstance, ctx: Context): void {
     const myAudiences = (await ctx.db.query<{ audiences: string }>("select audiences from profiles where user_id = $1", [user.id]))[0]?.audiences;
     const reviewAudience = defaultReviewAudience(audiencesOf(myAudiences ? (JSON.parse(myAudiences) as Record<string, unknown>) : {}).reviews);
 
-    const events = await ctx.db.query<{ id: string; title: string; kind: string; starts_at: number; going: number; mine: number; official: boolean }>(
-      `select e.id, e.title, e.kind, e.starts_at, e.official, (select count(*)::int from event_rsvps r where r.event_id = e.id) as going,
+    const events = await ctx.db.query<{ id: string; title: string; kind: string; starts_at: number; going: number; mine: number; official: boolean; own: boolean }>(
+      `select e.id, e.title, e.kind, e.starts_at, e.official, e.created_by = $2 as own, (select count(*)::int from event_rsvps r where r.event_id = e.id) as going,
               (select count(*)::int from event_rsvps r where r.event_id = e.id and r.user_id = $2) as mine
        from place_events e where e.venue_id = any($1::uuid[]) and e.starts_at > $3 order by e.starts_at limit 10`,
       [ids, user.id, now - 6 * 3_600_000],
@@ -268,6 +268,7 @@ export function communityRoutes(app: FastifyInstance, ctx: Context): void {
         going: e.going,
         friendsGoing: eventFriends.filter((f) => f.event_id === e.id && friends.has(f.user_id)).length,
         mine: e.mine > 0,
+        own: e.own,
       })),
       regulars: regulars.map((r, i) => ({ ...r, legend: i === 0 && r.nights >= MIN_FAVOURITE_NIGHTS && r.nights > (regulars[1]?.nights ?? 0) })),
     };
@@ -454,6 +455,14 @@ export function communityRoutes(app: FastifyInstance, ctx: Context): void {
     if (going) await ctx.db.query("insert into event_rsvps (event_id, user_id) values ($1, $2) on conflict do nothing", [request.params.id, user.id]);
     else await ctx.db.query("delete from event_rsvps where event_id = $1 and user_id = $2", [request.params.id, user.id]);
     return { ok: true };
+  });
+
+  /** Whoever announced an evening can take it back: a typo, a wrong day, a night called off. */
+  app.delete<{ Params: { id: string } }>("/v1/events/:id", async (request, reply) => {
+    const user = requireUser(request);
+    const gone = await ctx.db.query("delete from place_events where id = $1 and created_by = $2 returning id", [uuid.parse(request.params.id), user.id]);
+    if (!gone.length) throw new HttpError(404, "not_found");
+    return reply.status(204).send();
   });
 
   /**

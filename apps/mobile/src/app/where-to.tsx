@@ -18,7 +18,7 @@ import { Button } from "@/ui/Button";
 import { Chip, Panel, Tag } from "@/ui/controls";
 import { ScalePressable } from "@/ui/Pressable";
 import { Screen } from "@/ui/Screen";
-import { SkeletonRows } from "@/ui/Skeleton";
+import { Loading, useLoading } from "@/ui/Loading";
 import { Text } from "@/ui/Text";
 import { showFailure } from "@/server/errors";
 import { useDefaultCrew } from "@/server/defaultCrew";
@@ -93,13 +93,17 @@ export default function WhereToScreen() {
       .catch(() => undefined);
   }, [partyId]);
 
+  const { problem, follow } = useLoading();
   const load = useCallback(async () => {
     if (!crewId) return;
-    const data = await fetchWhereTo(crewId, { here, openNow, happyNow, ...(budget ? { maxPrice: budget } : {}), currency }).catch(() => null);
-    if (data) setResult(data);
-    if (data && !openNow && !happyNow && !budget) setKnown(data.options);
+    await follow(
+      fetchWhereTo(crewId, { here, openNow, happyNow, ...(budget ? { maxPrice: budget } : {}), currency }).then((data) => {
+        setResult(data);
+        if (!openNow && !happyNow && !budget) setKnown(data.options);
+      }),
+    );
     loadVotes();
-  }, [crewId, here, openNow, happyNow, budget, currency, loadVotes]);
+  }, [crewId, here, openNow, happyNow, budget, currency, loadVotes, follow]);
 
   useEffect(() => {
     void load();
@@ -220,7 +224,7 @@ export default function WhereToScreen() {
         ))}
       </View>
       {!crewId ? <Text>{i18n.t("bars.needCrew")}</Text> : null}
-      {crewId && !result ? <SkeletonRows /> : null}
+      {crewId && !result ? <Loading problem={problem} onRetry={load} /> : null}
       {result && result.total === 0 ? <Text>{i18n.t("whereTo.noVenue")}</Text> : null}
       {result && result.total > 0 && options.length === 0 ? (
         <Text>{filtered ? i18n.t("whereTo.noneFiltered") : i18n.t("whereTo.noVenue")}</Text>

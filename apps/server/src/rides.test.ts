@@ -231,6 +231,9 @@ describe("shopping list (N-32)", () => {
     const post = (u: User, payload: Record<string, unknown>) => app.inject({ method: "POST", url: `/v1/parties/${partyId}/items`, headers: u.auth, payload });
     expect((await post(jade, { id, label: "Glaçons" })).statusCode).toBe(201);
     await post(malik, { id, claim: true });
+    // Taken: a second "I bring it", or someone else letting it go, changes nothing.
+    await post(jade, { id, claim: true });
+    await post(jade, { id, claim: false });
     await post(malik, { id, done: true });
     const list = (await app.inject({ method: "GET", url: `/v1/parties/${partyId}/items`, headers: jade.auth })).json() as { items: { claimedBy: string; done: boolean }[] };
     expect(list.items).toEqual([expect.objectContaining({ claimedBy: malik.id, done: true })]);

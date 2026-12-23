@@ -34,8 +34,9 @@ export default function InviteToPartyScreen() {
   const [sent, setSent] = useState<Set<string>>(new Set());
   const who = name || "?";
   const now = Date.now();
-  // My crews' own parties still to come or under way; a party I am only a guest at is not mine to share.
-  const mine = parties.filter((p) => !p.guest && p.closedAt === null && p.endsAt > now && crews.some((c) => c.id === p.crewId));
+  // My crews' own parties still to come or under way; a party I am only a guest at is not mine to share,
+  // and someone of the crew is invited to its parties already.
+  const mine = parties.filter((p) => !p.guest && p.closedAt === null && p.endsAt > now && crews.some((c) => c.id === p.crewId && !c.members.some((m) => m.id === userId)));
   const crewNameOf = (id: string) => crews.find((c) => c.id === id)?.name ?? "";
   const when = (at: number) => `${formatDate(at, i18n, { weekday: "long", day: "numeric", month: "long" })}, ${formatClock(at, i18n.language, hourCycle)}`;
 

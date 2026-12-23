@@ -411,7 +411,9 @@ export function partyRoutes(app: FastifyInstance, ctx: Context): void {
     } else if (input.remove) {
       await ctx.db.query("delete from party_items where id = $1", [input.id]);
     } else {
-      if (input.claim !== undefined) await ctx.db.query("update party_items set claimed_by = $2 where id = $1", [input.id, input.claim ? user.id : null]);
+      // The first to say "I bring it" keeps it: two taps at once must not leave the other one shopping for nothing.
+      if (input.claim === true) await ctx.db.query("update party_items set claimed_by = $2 where id = $1 and claimed_by is null", [input.id, user.id]);
+      if (input.claim === false) await ctx.db.query("update party_items set claimed_by = null where id = $1 and claimed_by = $2", [input.id, user.id]);
       if (input.done !== undefined) await ctx.db.query("update party_items set done = $2 where id = $1", [input.id, input.done]);
     }
     const members = await ctx.db.query<{ user_id: string }>("select user_id from party_members where party_id = $1 and response <> 'declined'", [party.id]);

@@ -25,7 +25,7 @@ import { EmptyState } from "@/ui/EmptyState";
 import { Button } from "@/ui/Button";
 import { Panel, Tag } from "@/ui/controls";
 import { Screen } from "@/ui/Screen";
-import { SkeletonRows } from "@/ui/Skeleton";
+import { Loading, useLoading } from "@/ui/Loading";
 import { Numeral, Text } from "@/ui/Text";
 import { Bars } from "@/ui/Bars";
 
@@ -52,12 +52,13 @@ export default function CrewStatsScreen() {
   // N-16: narrowed on the server, so the phone never sees what it is not shown.
   const [filter, setFilter] = useState<StatsFilter>({});
   const firstDay = useFirstDayOfWeek();
+  const { problem, follow } = useLoading();
   const load = useCallback(
-    () => fetchCrewStats(crewId, filter).then(setStats),
-    [crewId, filter],
+    () => follow(fetchCrewStats(crewId, filter).then(setStats)),
+    [crewId, filter, follow],
   );
   useEffect(() => {
-    void load().catch(() => undefined);
+    void load();
   }, [load]);
   const viewerId = useSession((state) => state.session?.userId ?? null);
   // MOT-10: badges this phone has not shown yet pop in, one after the other.
@@ -71,7 +72,7 @@ export default function CrewStatsScreen() {
   if (!stats) {
     return (
       <Screen back title={i18n.t("crewStats.title")}>
-        <SkeletonRows />
+        <Loading problem={problem} onRetry={load} />
       </Screen>
     );
   }

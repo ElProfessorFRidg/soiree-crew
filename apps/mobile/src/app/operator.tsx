@@ -10,7 +10,7 @@ import { useAppStore } from "@/state/store";
 import { Button } from "@/ui/Button";
 import { Panel } from "@/ui/controls";
 import { Screen } from "@/ui/Screen";
-import { SkeletonRows } from "@/ui/Skeleton";
+import { Loading, useLoading } from "@/ui/Loading";
 import { Text } from "@/ui/Text";
 import { showFailure } from "@/server/errors";
 
@@ -26,17 +26,16 @@ export default function OperatorScreen() {
   const [reports, setReports] = useState<CrewReport[]>([]);
   const [appeals, setAppeals] = useState<Appeal[]>([]);
   const offline = showFailure(i18n);
+  const { problem, follow } = useLoading();
   const load = useCallback(() => {
-    void fetchOperatorClaims()
-      .then((r) => setClaims(r.claims))
-      .catch(() => setClaims([]));
+    void follow(fetchOperatorClaims().then((r) => setClaims(r.claims)));
     void fetchOperatorReports()
       .then((r) => {
         setReports(r.reports);
         setAppeals(r.appeals);
       })
       .catch(() => undefined);
-  }, []);
+  }, [follow]);
   useFocusEffect(load);
   const decide = (id: string, decision: "approved" | "rejected") =>
     void decideClaim(id, decision)
@@ -47,7 +46,7 @@ export default function OperatorScreen() {
 
   return (
     <Screen back title={i18n.t("place.operatorTitle")} withToasts onRefresh={async () => load()}>
-      {!claims ? <SkeletonRows /> : null}
+      {!claims ? <Loading problem={problem} onRetry={load} /> : null}
       {nothing ? <Text>{i18n.t("place.operatorEmpty")}</Text> : null}
       {claims?.map((c) => (
         <Panel key={c.id}>

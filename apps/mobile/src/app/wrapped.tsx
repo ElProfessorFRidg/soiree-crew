@@ -1,6 +1,6 @@
 import * as Sharing from "expo-sharing";
 import { useLocalSearchParams } from "expo-router";
-import { useEffect, useRef, useState, type ComponentRef } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { captureRef } from "react-native-view-shot";
 import { radius } from "@crew/design-tokens";
@@ -15,10 +15,9 @@ import { useTheme } from "@/theme";
 import { Button } from "@/ui/Button";
 import { Segmented } from "@/ui/controls";
 import { Screen } from "@/ui/Screen";
-import { SkeletonRows } from "@/ui/Skeleton";
+import { Loading, useLoading } from "@/ui/Loading";
 import { Numeral, Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
-import { showFailure } from "@/server/errors";
 import { useDefaultCrew } from "@/server/defaultCrew";
 import { canShareImages } from "@/system/share";
 
@@ -61,22 +60,25 @@ export default function WrappedScreen() {
   const [sharing, setSharing] = useState(false);
   const card = useRef<ComponentRef<typeof View>>(null);
 
-  useEffect(() => {
+  const { problem, follow } = useLoading();
+  const load = useCallback(() => {
     setData(null);
     const picked = periods.find((p) => p.choice === choice);
     if (!crewId || !picked) return;
     let current = true;
-    void api<Wrapped>(`/v1/crews/${crewId}/wrapped?period=${picked.period}&key=${picked.key}`)
-      .then((next) => {
+    void follow(
+      api<Wrapped>(`/v1/crews/${crewId}/wrapped?period=${picked.period}&key=${picked.key}`).then((next) => {
         if (current) setData(next);
-      })
-      .catch(showFailure(i18n));
+      }),
+      true,
+    );
     return () => {
       current = false;
     };
-    // offline only shows a toast.
+    // The periods are made again at each render; the choice says which one.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [crewId, choice]);
+  }, [crewId, choice, follow]);
+  useEffect(load, [load]);
 
   const share = async () => {
     if (!card.current) return;
@@ -118,7 +120,7 @@ export default function WrappedScreen() {
         onChange={setChoice}
       />
       {!crewId ? <Text>{i18n.t("bars.needCrew")}</Text> : null}
-      {crewId && !data ? <SkeletonRows /> : null}
+      {crewId && !data ? <Loading problem={problem} onRetry={load} /> : null}
       {data && data.nights === 0 ? <Text>{i18n.t("wrapped.empty")}</Text> : null}
       {data && data.nights > 0 ? (
         // The shared image: a 9:16 frame, everything that matters in it.

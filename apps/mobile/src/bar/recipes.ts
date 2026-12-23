@@ -3463,6 +3463,14 @@ export function recipeVolume(recipe: Recipe): number {
   return recipe.ingredients.reduce((sum, i) => sum + (i.cl ?? 0), 0);
 }
 
+/**
+ * One glass as it is drunk, ice melted: the volume that goes with `recipeAbv`. Logging the volume before
+ * the ice with the strength after it would lose part of the alcohol.
+ */
+export function servedMl(recipe: Recipe): number {
+  return Math.round(recipeVolume(recipe) * (1 + recipe.dilution) * 10);
+}
+
 /** One slice or wedge on the rim: nice to have, and no reason to say a vodka orange cannot be made. */
 const isGarnish = (i: RecipeIngredient): boolean => i.count === 1 && (i.unit === "slice" || i.unit === "wedge");
 

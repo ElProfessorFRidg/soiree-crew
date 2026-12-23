@@ -1,5 +1,5 @@
-import { expect, it } from "vitest";
-import { allowsDowngrades, changelogFromSource, updateFromReleases, versionsFromSource } from "./releaseHistory";
+import { describe, expect, it } from "vitest";
+import { allowsDowngrades, changelogFromSource, readableNotes, updateFromReleases, versionsFromSource } from "./releaseHistory";
 
 const url = (name: string) => `https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.5%2Bbuild.120/${name}`;
 const assets = ["soiree-crew-ipad-unsigned.ipa", "soiree-crew-unsigned.ipa"].map((name) => ({ name, browser_download_url: url(name) }));
@@ -38,4 +38,11 @@ it("lists OTA notes separately from IPA downloads and by channel", () => {
   expect(changelogFromSource(source, "preview").map((entry) => entry.otaId)).toEqual(["ota-tag", undefined]);
   expect(changelogFromSource(source, "public")).toEqual([]);
   expect(versionsFromSource(source, "preview")).toEqual([]);
+});
+
+describe("notes to read", () => {
+  it("keeps what changed in the app and drops the rest", () => {
+    expect(readableNotes("• Améliorer les diagnostics (#39)\n• Bump vitest (#40)\n• Update settings and changelog UX (OTA) (#38)\n\n- Bumper cars in the wheel")).toEqual(["Améliorer les diagnostics", "Update settings and changelog UX", "Bumper cars in the wheel"]);
+    expect(readableNotes("• Bump vitest from 4 to 5 (#37)")).toEqual([]);
+  });
 });

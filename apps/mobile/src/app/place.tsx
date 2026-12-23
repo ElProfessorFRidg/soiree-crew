@@ -11,7 +11,7 @@ import { formatClock, formatDate } from "@/i18n/format";
 import { haptic } from "@/motion/haptics";
 import { befriend } from "@/server/profileData";
 import {
-  addEvent,
+  removeEvent,
   CRITERIA,
   fetchPlace,
   fetchWantToGo,
@@ -22,7 +22,6 @@ import {
   setWantToGo,
   VIBE_TAGS,
   type Criterion,
-  type EventKind,
   type PlacePage,
   type ReviewAudience,
   type VibeTag,
@@ -33,16 +32,18 @@ import { useTheme } from "@/theme";
 import { Avatar } from "@/ui/Avatar";
 import { Bars } from "@/ui/Bars";
 import { Button, IconButton } from "@/ui/Button";
+import { confirmAction } from "@/ui/confirm";
 import { OpenPartiesSection } from "@/crew/OpenParty";
 import { Chip, Panel, Row, Segmented } from "@/ui/controls";
 import { Screen } from "@/ui/Screen";
-import { SkeletonRows } from "@/ui/Skeleton";
+import { Loading, useLoading } from "@/ui/Loading";
 import { Numeral, Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
 import { serverMessage, showFailure } from "@/server/errors";
 import { ApiError } from "@/server/api";
 import { useDefaultCrew } from "@/server/defaultCrew";
 import { ReportPanel } from "@/moderation/ReportPanel";
+import { AddEventForm } from "@/place/AddEventForm";
 import { DoorPanel } from "@/place/DoorPanel";
 import { ReviewPhotos } from "@/place/ReviewPhotos";
 import { StaffRequests } from "@/place/StaffRequests";
@@ -52,7 +53,6 @@ import { HoursPanel } from "@/venues/HoursPanel";
 import { useDraft } from "@/state/drafts";
 import { publicReads } from "@/ui/pure/readCache";
 
-const EVENT_KINDS: EventKind[] = ["dj", "student", "match", "concert", "quiz", "other"];
 
 /** COM-01 to COM-10: a place as all app users see it, whichever crew pinned it. */
 export default function PlaceScreen() {
@@ -77,14 +77,12 @@ function PlaceContent() {
   const [text, setText] = useDraft(`review:${JSON.stringify([server, me, venueId])}`);
   const [audience, setAudience] = useState<ReviewAudience>("public");
   const [reviewError, setReviewError] = useState<string | null>(null);
-  const [eventTitle, setEventTitle] = useState("");
-  const [eventKind, setEventKind] = useState<EventKind>("dj");
-  const [eventDay, setEventDay] = useState(0);
   const offline = showFailure(i18n);
 
+  const { problem, follow } = useLoading();
   const load = useCallback(() => {
-    const request = fetchPlace(venueId)
-      .then((data) => {
+    const request = follow(
+      fetchPlace(venueId).then((data) => {
         setPage(data);
         const mine = data.reviews.find((r) => r.mine);
         if (mine) {
@@ -95,19 +93,19 @@ function PlaceContent() {
           // PROF-04: a first review starts with my profile's reviews section audience.
           setAudience(data.reviewAudience);
         }
-      })
-      .catch(offline);
+      }),
+    );
     if (crew) void fetchWantToGo(crew.id).then((res) => setWanted(res.places.some((p) => p.venueId === venueId))).catch(() => undefined);
     return request;
-    // offline only shows a toast.
+    // The draft's setter changes with every key typed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [venueId, crew]);
+  }, [venueId, crew, follow]);
   useEffect(() => { void load(); }, [load]);
 
   if (!page) {
     return (
       <Screen back title={i18n.t("place.title")}>
-        <SkeletonRows />
+        <Loading problem={problem} onRetry={load} />
       </Screen>
     );
   }
@@ -118,6 +116,11 @@ function PlaceContent() {
     haptic.select();
     void saveTags(venueId, next).then(load).catch(offline);
   };
+
+  const takeBack = (event: PlacePage["events"][number]) =>
+    void confirmAction({ title: i18n.t("place.removeEventConfirm", { title: event.title }), confirmLabel: i18n.t("place.removeEvent"), cancelLabel: i18n.t("place.keepEvent") }).then((ok) =>
+      ok ? removeEvent(event.id).then(load).catch(offline) : undefined,
+    );
 
   return (
     <Screen back title={page.place.name} withToasts onRefresh={() => { publicReads.clear(); return load(); }}>
@@ -196,41 +199,10 @@ function PlaceContent() {
           key={e.id}
           title={e.official ? i18n.t("place.officialEvent", { title: e.title }) : e.title}
           subtitle={`${formatDate(e.startsAt, i18n, { weekday: "short", day: "numeric", month: "short" })}, ${formatClock(e.startsAt, i18n.language, hourCycle)} · ${i18n.plural("place.going", e.going)}${e.friendsGoing ? `, ${i18n.plural("place.friendsGoing", e.friendsGoing)}` : ""}`}
-          trailing={me ? <Button label={e.mine ? i18n.t("place.imGoing") : i18n.t("place.join")} variant={e.mine ? "outline" : "secondary"} height={40} onPress={() => void rsvp(e.id, !e.mine).then(load).catch(offline)} /> : undefined}
+          trailing={e.own ? <Button label={i18n.t("place.removeEvent")} variant="outline" height={40} onPress={() => takeBack(e)} /> : me ? <Button label={e.mine ? i18n.t("place.imGoing") : i18n.t("place.join")} variant={e.mine ? "outline" : "secondary"} height={40} onPress={() => void rsvp(e.id, !e.mine).then(load).catch(offline)} /> : undefined}
         />
       ))}
-      {me ? <Panel>
-        <Field label={i18n.t("place.newEvent")} placeholder={i18n.t("place.newEventPlaceholder")} value={eventTitle} onChangeText={setEventTitle} maxLength={60} />
-        <View style={styles.chips}>
-          {EVENT_KINDS.map((k) => (
-            <Chip key={k} label={i18n.t(`place.kinds.${k}`)} selected={k === eventKind} onPress={() => setEventKind(k)} />
-          ))}
-        </View>
-        <Segmented<number>
-          accessibilityLabel={i18n.t("place.eventDay")}
-          value={eventDay}
-          items={[0, 1, 2, 7].map((d) => ({ value: d, label: d === 0 ? i18n.t("place.tonight") : d === 1 ? i18n.t("place.tomorrow") : i18n.plural("place.inDays", d) }))}
-          onChange={setEventDay}
-        />
-        <Button
-          label={i18n.t("place.addEvent")}
-          variant="secondary"
-          height={48}
-          disabled={eventTitle.trim().length < 3}
-          onPress={() => {
-            const day = new Date();
-            day.setDate(day.getDate() + eventDay);
-            day.setHours(21, 0, 0, 0);
-            void addEvent(venueId, { id: newId(), title: eventTitle.trim(), kind: eventKind, startsAt: day.getTime() })
-              .then(() => {
-                haptic.confirmed();
-                setEventTitle("");
-                load();
-              })
-              .catch(offline);
-          }}
-        />
-      </Panel> : null}
+      {me ? <AddEventForm venueId={venueId} onAdded={() => void load()} /> : null}
 
       {/* COM-05: parties opened here by their hosts, with a join request in one tap. */}
       {me ? <OpenPartiesSection venueId={page.place.venueId} /> : null}

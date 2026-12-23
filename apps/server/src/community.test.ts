@@ -74,6 +74,12 @@ describe("public places (COM-01, COM-02, PROF-04)", () => {
     let page = (await place(a.user, a.venueId)) as { door: { always: number; adultsOnly: number }; events: { going: number; mine: boolean }[]; regulars: unknown[] };
     expect(page.door).toMatchObject({ always: 1, adultsOnly: 1 });
     expect(page.events[0]).toMatchObject({ going: 1, mine: true });
+    // Only its author takes an evening back.
+    const theo = await crewAtZinc("theo");
+    const remove = (user: typeof a.user) => app.inject({ method: "DELETE", url: `/v1/events/${eventId}`, headers: user.auth });
+    expect((await remove(theo.user)).statusCode).toBe(404);
+    expect((await remove(a.user)).statusCode).toBe(204);
+    expect(((await place(a.user, a.venueId)) as typeof page).events).toEqual([]);
     expect(page.regulars).toEqual([]);
     // PROF-09: opting in is not enough while the venues section is not public.
     await app.inject({ method: "PUT", url: "/v1/me/profile", headers: a.user.auth, payload: { regularOptIn: true } });
