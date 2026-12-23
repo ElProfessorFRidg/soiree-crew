@@ -321,7 +321,7 @@ export const ru: GameMessages = {
       flip: "Открыть",
       nextRound: "Следующий раунд",
       tie: "Ничья.",
-      loses: "{name} проигрывает на {gap}.",
+      loses: "{name} проигрывает.",
       total: "Сумма: {total}",
     },
     pointBlank: {

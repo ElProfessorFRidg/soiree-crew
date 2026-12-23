@@ -257,7 +257,7 @@ export const it: GameMessages = {
       flip: "Scopri",
       nextRound: "Manche successiva",
       tie: "Pareggio.",
-      loses: "{name} perde di {gap}.",
+      loses: "{name} perde.",
       total: "Totale {total}",
     },
     pointBlank: {

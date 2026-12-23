@@ -255,7 +255,7 @@ export const fr = {
       flip: "Retourner",
       nextRound: "Manche suivante",
       tie: "Égalité.",
-      loses: "{name} perd de {gap}.",
+      loses: "{name} perd.",
       total: "Total {total}",
     },
     pointBlank: {
