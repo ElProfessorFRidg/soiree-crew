@@ -30,6 +30,15 @@ A web action requires both `webFallback: true` and an explicit `WEB_APP_URL` HTT
 
 Compatibility notices are deduplicated for five minutes and do not block navigation or local screens. The failing endpoint is cooled down for five minutes (temporary outages respect `Retry-After`, with a 30-second minimum). Unrelated API functions stay available. Safety actions can be retried immediately after a malformed proxy response; they do not enter the feature compatibility cooldown. Their server-side safety quotas still apply. Ordinary 429 responses retain their actual `Retry-After` delay in the translated message.
 
+## Parties without a crew (migrations 053 and 054)
+
+Nothing here needs a compatibility rule: old builds keep every contract they know.
+
+| Situation | What happens |
+|---|---|
+| Old app, new server | A party always has a `crewId`. `withoutCrew`, `place` and `crewOffers` are extra fields it ignores. An SOS with nobody to alert now answers 409 `nobody_to_alert`; the old app shows it as a failed send, which is true. |
+| New app, old server | `POST /v1/parties` without a `crewId` is refused with 400: the app says this server needs a crew for now. The place and the QR panel stay hidden, since the server sends neither. |
+
 ## Local data and queued writes
 
 Profile, drinks, history and local calculations stay bundled and usable offline. Continuing without an account keeps using `LocalTransport`, without posting these entries to an unassociated server identity. A signed-in write refused for compatibility remains in the outbox with its original idempotency key; it is not rolled back or discarded as invalid. Background sync retries with a delay and can resume when the app/server becomes compatible. Opening a public website does not replay the write or upload pending data there.
