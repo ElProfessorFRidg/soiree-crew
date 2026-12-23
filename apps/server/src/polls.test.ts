@@ -8,11 +8,13 @@ import { LiveHub } from "./live";
 
 const HOUR = 3_600_000;
 // Wednesday 4 November 2026, 12:00 UTC.
-const clock = Date.UTC(2026, 10, 4, 12, 0);
+const START = Date.UTC(2026, 10, 4, 12, 0);
+let clock = START;
 let db: Db;
 let app: FastifyInstance;
 
 beforeEach(async () => {
+  clock = START;
   db = await connectPglite();
   await migrate(db);
   app = await buildApp({ db, sealer: new Sealer(randomBytes(32).toString("base64")), live: new LiveHub(), now: () => clock, publicUrl: "https://crew.test", hashSecret: "s" });
@@ -84,6 +86,57 @@ describe("outing polls (N-04)", () => {
   });
 });
 
+describe("a poll whose nights go by (N-04)", () => {
+  const friday = () => ({ id: randomUUID(), startsAt: START + 57 * HOUR, endsAt: START + 62 * HOUR });
+  async function pollOf(users: User[], crewId: string) {
+    const id = randomUUID();
+    const first = friday();
+    const second = { id: randomUUID(), startsAt: first.startsAt + 24 * HOUR, endsAt: first.endsAt + 24 * HOUR };
+    await app.inject({ method: "POST", url: `/v1/crews/${crewId}/polls`, headers: users[0]!.auth, payload: { id, title: "Ven ou sam", slots: [first, second] } });
+    return { id, first, second };
+  }
+  type Listed = { id: string; createdByName?: string; partyStartsAt?: number | null; slots: { id: string; answers: { userId: string }[] }[] };
+  const list = async (user: User, crewId: string) => ((await app.inject({ method: "GET", url: `/v1/crews/${crewId}/polls`, headers: user.auth })).json() as { polls: Listed[] }).polls;
+  const vote = (user: User, id: string, votes: Record<string, string>) => app.inject({ method: "PUT", url: `/v1/polls/${id}/votes`, headers: user.auth, payload: { votes } });
+  const close = (user: User, id: string, slotId: string) => app.inject({ method: "POST", url: `/v1/polls/${id}/close`, headers: user.auth, payload: { slotId, partyId: randomUUID() } });
+
+  it("takes no answer and makes no party for a night that is over", async () => {
+    const { users, crewId } = await crew("jade", "malik");
+    const [jade, malik] = users as [User, User];
+    const poll = await pollOf(users, crewId);
+    clock = poll.first.endsAt + HOUR;
+    for (const refused of [await vote(malik, poll.id, { [poll.second.id]: "yes", [poll.first.id]: "yes" }), await close(jade, poll.id, poll.first.id)]) {
+      expect([refused.statusCode, (refused.json() as { error: string }).error]).toEqual([409, "poll_over"]);
+    }
+    expect(await db.query("select 1 from parties")).toEqual([]);
+    expect((await list(malik, crewId))[0]!.slots.map((s) => s.answers.map((a) => a.userId))).toEqual([[jade.id], [jade.id]]);
+    // The next night still works, and the closed poll says when it is.
+    expect((await vote(malik, poll.id, { [poll.second.id]: "yes" })).statusCode).toBe(200);
+    expect((await close(jade, poll.id, poll.second.id)).statusCode).toBe(200);
+    expect((await list(malik, crewId))[0]!.partyStartsAt).toBe(poll.second.startsAt);
+  });
+
+  it("is gone from the list after its last night", async () => {
+    const { users, crewId } = await crew("jade");
+    const poll = await pollOf(users, crewId);
+    clock = poll.second.endsAt - HOUR;
+    expect((await list(users[0]!, crewId)).map((p) => p.id)).toEqual([poll.id]);
+    clock = poll.second.endsAt + HOUR;
+    expect(await list(users[0]!, crewId)).toEqual([]);
+  });
+
+  it("drops the answers of someone who left, and still says who proposed it", async () => {
+    const { users, crewId } = await crew("jade", "malik", "ines");
+    const [jade, malik, ines] = users as [User, User, User];
+    const poll = await pollOf([malik], crewId);
+    await vote(ines, poll.id, { [poll.first.id]: "yes" });
+    await app.inject({ method: "DELETE", url: `/v1/crews/${crewId}/members/me`, headers: malik.auth });
+    const [seen] = await list(jade, crewId);
+    expect(seen!.createdByName).toBe("malik");
+    expect(seen!.slots.map((s) => s.answers.map((a) => a.userId))).toEqual([[ines.id], []]);
+  });
+});
+
 describe("usual nights (N-05)", () => {
   it("shows who usually goes out on each of the next 14 nights", async () => {
     const { users, crewId } = await crew("jade", "malik");
@@ -123,33 +176,79 @@ describe("crew cards (N-33)", () => {
 });
 
 describe("crew wrapped (N-15)", () => {
-  it("sums up the month: nights together, regulars, the biggest night", async () => {
+  type Wrapped = {
+    nights: number;
+    parties: number;
+    venuesVisited: number;
+    topVenue: { name: string; visits: number } | null;
+    regulars: { name: string; nights: number }[];
+    biggestNight: { name: string; people: number } | null;
+    busiestWeekday: number | null;
+    drinks?: number;
+  };
+  const story = async (user: User, crewId: string, query: string) => (await app.inject({ method: "GET", url: `/v1/crews/${crewId}/wrapped?${query}`, headers: user.auth })).json() as Wrapped;
+  /** A past October night, 21:00 in Paris: everyone in `people` logged a water, and those of `checkedIn` checked in at the bar. */
+  async function october(crewId: string, day: number, people: User[], bar?: { id: string; checkedIn: User[] }, name = "Soir") {
+    const id = randomUUID();
+    const at = Date.UTC(2026, 9, day, 19);
+    await db.query("insert into parties (id, crew_id, name, mood, kind, starts_at, ends_at, created_by, created_at) values ($1, $2, $3, 'party', 'party', $4, $5, $6, $4)", [id, crewId, name, at, at + 6 * HOUR, people[0]!.id]);
+    for (const u of people) {
+      await db.query("insert into party_members (party_id, user_id, response, guest) values ($1, $2, 'going', not exists (select 1 from crew_members where crew_id = $3 and user_id = $2))", [id, u.id, crewId]);
+      await db.query("insert into water (id, user_id, party_id, at, updated_at) values ($1, $2, $3, $4, $4)", [randomUUID(), u.id, id, at + HOUR]);
+    }
+    for (const u of bar?.checkedIn ?? []) {
+      await db.query(
+        `insert into check_ins (id, user_id, venue_id, party_id, at, last_proof_at, verdict, risk, signals, config_version, fix_hash, created_at)
+         values ($1, $2, $3, $4, $5, $5, 'accepted', 0, '[]', 1, 'h', $5)`,
+        [randomUUID(), u.id, bar!.id, id, at],
+      );
+    }
+  }
+  async function bar(user: User, crewId: string, name: string) {
+    const id = randomUUID();
+    await app.inject({ method: "POST", url: `/v1/crews/${crewId}/venues`, headers: user.auth, payload: { id, name, kind: "bar", lat: 48.85, lng: 2.35 } });
+    return id;
+  }
+
+  it("makes no claim from one night: the night itself, and nothing usual, favourite or biggest", async () => {
     const { users, crewId } = await crew("jade", "malik");
     const [jade, malik] = users as [User, User];
-    const partyId = randomUUID();
-    await app.inject({
-      method: "POST",
-      url: "/v1/parties",
-      headers: jade.auth,
-      payload: { id: partyId, crewId, name: "Mercredi", mood: "party", kind: "party", startsAt: clock - 2 * HOUR, endsAt: clock + 4 * HOUR },
-    });
-    await app.inject({ method: "POST", url: `/v1/parties/${partyId}/response`, headers: malik.auth, payload: { response: "going" } });
-    const wrapped = (await app.inject({ method: "GET", url: `/v1/crews/${crewId}/wrapped?period=month&key=2026-11`, headers: malik.auth })).json() as {
-      nights: number;
-      regulars: { name: string; nights: number }[];
-      biggestNight: { name: string; people: number } | null;
-      busiestWeekday: number | null;
-      drinks?: number;
-    };
-    expect(wrapped.nights).toBe(1);
-    expect(wrapped.regulars.map((r) => r.nights)).toEqual([1, 1]);
-    expect(wrapped.biggestNight).toMatchObject({ name: "Mercredi", people: 2 });
-    expect(wrapped.busiestWeekday).toBe(3);
-    expect(wrapped.drinks).toBe(0);
-    const year = (await app.inject({ method: "GET", url: `/v1/crews/${crewId}/wrapped?period=year&key=2026`, headers: malik.auth })).json() as { nights: number };
-    expect(year.nights).toBe(1);
-    const october = (await app.inject({ method: "GET", url: `/v1/crews/${crewId}/wrapped?period=month&key=2026-10`, headers: malik.auth })).json() as { nights: number };
-    expect(october.nights).toBe(0);
+    await october(crewId, 9, users, { id: await bar(jade, crewId, "Le Zinc"), checkedIn: users }, "Vendredi");
+    const wrapped = await story(malik, crewId, "period=month&key=2026-10");
+    expect(wrapped).toMatchObject({ nights: 1, parties: 1, venuesVisited: 1, topVenue: null, regulars: [], biggestNight: null, busiestWeekday: null, drinks: 0 });
+    expect((await story(malik, crewId, "period=year&key=2026")).nights).toBe(1);
+    expect((await story(malik, crewId, "period=month&key=2026-09")).nights).toBe(0);
+  });
+
+  it("sums up the month in nights: the favourite bar, who is always there, the biggest night", async () => {
+    const { users, crewId } = await crew("jade", "malik", "ines");
+    const [jade, malik, ines] = users as [User, User, User];
+    // A guest from another crew comes along every time: counted, never named as one of the crew.
+    const theo = await account("theo");
+    const zinc = await bar(jade, crewId, "Le Zinc");
+    for (const friday of [2, 9, 16]) await october(crewId, friday, [jade, malik, theo], { id: zinc, checkedIn: [jade] });
+    // As many check-ins in one evening at the Quai as in three at the Zinc.
+    await october(crewId, 24, [jade, malik, theo, ines], { id: await bar(jade, crewId, "Le Quai"), checkedIn: users }, "Le grand soir");
+    const october26 = () => story(ines, crewId, "period=month&key=2026-10");
+    const wrapped = await october26();
+    expect(wrapped).toMatchObject({ nights: 4, venuesVisited: 2, topVenue: { name: "Le Zinc", visits: 3 }, busiestWeekday: 5, biggestNight: { name: "Le grand soir", people: 4 } });
+    expect(wrapped.regulars.map((r) => [r.name, r.nights])).toEqual([
+      ["jade", 4],
+      ["malik", 4],
+    ]);
+    // "Always there" is not said of someone who left.
+    await app.inject({ method: "DELETE", url: `/v1/crews/${crewId}/members/me`, headers: malik.auth });
+    const after = await october26();
+    expect(after.nights).toBe(4);
+    expect(after.regulars.map((r) => r.name)).toEqual(["jade"]);
+  });
+
+  it("names no favourite evening when two weekdays are level", async () => {
+    const { users, crewId } = await crew("jade", "malik");
+    for (const day of [2, 9, 10, 17]) await october(crewId, day, users);
+    expect((await story(users[0]!, crewId, "period=month&key=2026-10")).busiestWeekday).toBeNull();
+    await october(crewId, 24, users);
+    expect((await story(users[0]!, crewId, "period=month&key=2026-10")).busiestWeekday).toBe(6);
   });
 });
 
@@ -164,6 +263,17 @@ describe("crew feed (N-31)", () => {
     expect(joined).toHaveLength(1);
     expect(joined[0]!.userIds).toHaveLength(3);
     expect(feed.items.map((i) => i.kind)).toContain("poll");
+  });
+
+  it("keeps the name of someone who left on what they did", async () => {
+    const { users, crewId } = await crew("jade", "malik", "ines");
+    const [jade, malik] = users as [User, User];
+    await app.inject({ method: "POST", url: `/v1/crews/${crewId}/polls`, headers: malik.auth, payload: { id: randomUUID(), title: "Anniv", slots: [{ id: randomUUID(), startsAt: clock + HOUR, endsAt: clock + 5 * HOUR }] } });
+    await app.inject({ method: "DELETE", url: `/v1/crews/${crewId}/members/me`, headers: malik.auth });
+    const feed = (await app.inject({ method: "GET", url: `/v1/crews/${crewId}/feed`, headers: jade.auth })).json() as { items: { kind: string; by?: string }[]; names: Record<string, string> };
+    expect(feed.items.find((i) => i.kind === "poll")?.by).toBe(malik.id);
+    expect(feed.names[malik.id]).toBe("malik");
+    expect(Object.keys(feed.names).sort()).toEqual(users.map((u) => u.id).sort());
   });
 });
 

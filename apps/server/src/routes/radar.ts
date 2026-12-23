@@ -29,6 +29,9 @@ function addDays(key: string, days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
+/** The statuses an answer to a call replaces. "No" answers one person: it says nothing to my other crews. */
+const REPLACED_BY = { in: ["maybe", "home", "unavailable"], maybe: ["home", "unavailable"], no: [] } as const;
+
 /** Everyone who shares a crew with the user: the only people who may see their status. */
 async function crewMates(ctx: Context, userId: string): Promise<string[]> {
   const rows = await ctx.db.query<{ user_id: string }>(
@@ -36,6 +39,20 @@ async function crewMates(ctx: Context, userId: string): Promise<string[]> {
     [userId],
   );
   return rows.map((r) => r.user_id);
+}
+
+/** Every board my status or my calls show on. */
+async function tellMates(ctx: Context, userId: string): Promise<void> {
+  const mates = await crewMates(ctx, userId);
+  const crews = await ctx.db.query<{ crew_id: string }>("select crew_id from crew_members where user_id = $1", [userId]);
+  for (const crew of crews) ctx.live.notify(mates, { type: "crew.changed", crewId: crew.crew_id });
+}
+
+/** N-03: staying in takes back "I'm going out, who's in?", unless it already became a party. */
+async function withdrawCalls(ctx: Context, userId: string, night: string): Promise<void> {
+  const calls = await ctx.db.query<{ id: string }>("delete from out_calls where user_id = $1 and night = $2 and party_id is null returning id", [userId, night]);
+  if (!calls.length) return;
+  await ctx.db.query("update notifications set read_at = $2 where kind = 'outCall' and ref_id = any($1) and read_at is null", [calls.map((c) => c.id), ctx.now()]);
 }
 
 /** The statuses of other people that their own presence setting allows this viewer to see. Everyone here is a crew mate. */
@@ -72,15 +89,17 @@ export function radarRoutes(app: FastifyInstance, ctx: Context): void {
     );
     // Statuses expire with their night: past ones are never shown, so they are not kept either.
     await ctx.db.query("delete from night_statuses where user_id = $1 and night < $2", [user.id, addDays(tonight, -1)]);
-    const mates = await crewMates(ctx, user.id);
-    const crews = await ctx.db.query<{ crew_id: string }>("select crew_id from crew_members where user_id = $1", [user.id]);
-    for (const crew of crews) ctx.live.notify(mates, { type: "crew.changed", crewId: crew.crew_id });
+    if (!out) await withdrawCalls(ctx, user.id, input.night);
+    await tellMates(ctx, user.id);
     return { ok: true };
   });
 
   app.delete<{ Params: { night: string } }>("/v1/status/:night", async (request, reply) => {
     const user = requireUser(request);
-    await ctx.db.query("delete from night_statuses where user_id = $1 and night = $2", [user.id, night.parse(request.params.night)]);
+    const cleared = night.parse(request.params.night);
+    await ctx.db.query("delete from night_statuses where user_id = $1 and night = $2", [user.id, cleared]);
+    await withdrawCalls(ctx, user.id, cleared);
+    await tellMates(ctx, user.id);
     return reply.status(204).send();
   });
 
@@ -104,14 +123,17 @@ export function radarRoutes(app: FastifyInstance, ctx: Context): void {
     // Presence: each member decides who sees their "out tonight" (crew mates, friends only, or nobody).
     const shownStatuses = await filterByPresence(ctx, user.id, statuses);
     const calls = await ctx.db.query<{ id: string; user_id: string; night: string; note: string; party_id: string | null; created_at: number }>(
-      `select id, user_id, night, note, party_id, created_at from out_calls
-       where crew_id = $1 and night = $2 and user_id not in (select muted from mutes where muter = $3) order by created_at desc`,
+      `select c.id, c.user_id, c.night, c.note, c.party_id, c.created_at from out_calls c
+       join crew_members m on m.crew_id = c.crew_id and m.user_id = c.user_id
+       where c.crew_id = $1 and c.night = $2 and c.user_id not in (select muted from mutes where muter = $3) order by c.created_at desc`,
       [request.params.id, tonight, user.id],
     );
     const replies = calls.length
-      ? await ctx.db.query<{ call_id: string; user_id: string; reply: string }>("select call_id, user_id, reply from out_call_replies where call_id = any($1::uuid[])", [
-          calls.map((c) => c.id),
-        ])
+      ? await ctx.db.query<{ call_id: string; user_id: string; reply: string }>(
+          `select r.call_id, r.user_id, r.reply from out_call_replies r join crew_members m on m.crew_id = $2 and m.user_id = r.user_id
+           where r.call_id = any($1::uuid[])`,
+          [calls.map((c) => c.id), request.params.id],
+        )
       : [];
     return {
       tonight,
@@ -133,20 +155,22 @@ export function radarRoutes(app: FastifyInstance, ctx: Context): void {
   app.post<{ Params: { id: string } }>("/v1/crews/:id/out-calls", async (request, reply) => {
     const user = requireUser(request);
     await assertCrewMember(ctx, request.params.id, user.id);
-    const input = z.object({ note: z.string().trim().max(80).optional() }).parse(request.body ?? {});
+    // The phone sends its own id: the same one again is the same call, told once.
+    const input = z.object({ id: z.string().uuid().optional(), note: z.string().trim().max(80).optional() }).parse(request.body ?? {});
     // COM-08: the note goes to the whole crew.
     await assertPublishable(ctx, user.id, [input.note]);
     const timeZone = await crewTimeZone(ctx.db, request.params.id);
     const tonight = nightOf(ctx.now(), timeZone, await dayBoundaryOf(ctx.db, user.id));
-    const id = newId();
-    await ctx.db.query("insert into out_calls (id, crew_id, user_id, night, note, created_at) values ($1, $2, $3, $4, $5, $6)", [
-      id,
-      request.params.id,
-      user.id,
-      tonight,
-      input.note ?? "",
-      ctx.now(),
-    ]);
+    const id = input.id ?? newId();
+    const created = await ctx.db.query(
+      "insert into out_calls (id, crew_id, user_id, night, note, created_at) values ($1, $2, $3, $4, $5, $6) on conflict (id) do nothing returning id",
+      [id, request.params.id, user.id, tonight, input.note ?? "", ctx.now()],
+    );
+    if (!created.length) {
+      const mine = await ctx.db.query("select 1 from out_calls where id = $1 and user_id = $2 and crew_id = $3", [id, user.id, request.params.id]);
+      if (!mine.length) throw new HttpError(409, "conflict");
+      return reply.status(201).send({ id });
+    }
     await ctx.db.query(
       `insert into night_statuses (user_id, night, status, updated_at) values ($1, $2, 'going_out', $3)
        on conflict (user_id, night) do update set status = 'going_out', updated_at = $3`,
@@ -165,16 +189,24 @@ export function radarRoutes(app: FastifyInstance, ctx: Context): void {
     const call = rows[0];
     if (!call) throw new HttpError(404, "not_found");
     await assertCrewMember(ctx, call.crew_id, user.id);
+    const now = ctx.now();
+    const earlier = (await ctx.db.query<{ at: number }>("select at from out_call_replies where call_id = $1 and user_id = $2", [request.params.id, user.id]))[0];
     await ctx.db.query(
       `insert into out_call_replies (call_id, user_id, reply, at) values ($1, $2, $3, $4)
        on conflict (call_id, user_id) do update set reply = $3, at = $4`,
-      [request.params.id, user.id, input.reply, ctx.now()],
+      [request.params.id, user.id, input.reply, now],
     );
     const status = input.reply === "in" ? "going_out" : input.reply === "maybe" ? "maybe" : "home";
+    // A changed answer also corrects the status my earlier answer to this call had set (same time on
+    // both rows), unless I said yes to another call for the same night.
     await ctx.db.query(
       `insert into night_statuses (user_id, night, status, updated_at) values ($1, $2, $3, $4)
-       on conflict (user_id, night) do update set status = $3, updated_at = $4`,
-      [user.id, call.night, status, ctx.now()],
+       on conflict (user_id, night) do update set status = $3, updated_at = $4
+       where night_statuses.status = any($5::text[])
+          or (night_statuses.updated_at = $6 and not exists (
+            select 1 from out_call_replies r join out_calls c on c.id = r.call_id
+            where r.user_id = $1 and c.night = $2 and r.reply = 'in' and c.id <> $7))`,
+      [user.id, call.night, status, now, REPLACED_BY[input.reply], earlier?.at ?? null, request.params.id],
     );
     const members = await ctx.db.query<{ user_id: string }>("select user_id from crew_members where crew_id = $1", [call.crew_id]);
     ctx.live.notify(members.map((m) => m.user_id), { type: "crew.changed", crewId: call.crew_id });

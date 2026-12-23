@@ -4,13 +4,14 @@ import { appIconsOf } from "../appIcons";
 import { RateLimiter } from "../ratelimit";
 import { BacSimulation, distributionVolume, type BodyProfile } from "@crew/bac";
 import { territoryTitles } from "@crew/territory";
+import { holdsAlcohol } from "../alcohol";
 import { HttpError, requireUser, type Context } from "../context";
 import { intakeOf } from "../nightWatch";
-import { currentReigns } from "../territory";
+import { currentReigns, currentSeason } from "../territory";
 import { addExtraSections, hiddenItems } from "../profileExtras";
 import { AUDIENCES, audiencesOf, canSee, PRESETS, SECTIONS, seesDates, STATS, STRANGER, type Relation, type Section } from "../profileRules";
 import { assertPublishable } from "../posting";
-import { dayBoundaryOf, nightOf, offsetMinutes } from "../time";
+import { dayBoundaryOf, nightOf } from "../time";
 import { ownNights, personalClock, personalHabits } from "../habits";
 
 const HOUR_MS = 3_600_000;
@@ -100,7 +101,7 @@ async function buildSections(ctx: Context, ownerId: string, relation: Relation, 
       {
         memberId: ownerId,
         ruled: ruled.map((r) => r.venue_id),
-        checkIns: shown.map((c) => ({ venueId: c.venue_id, night: nightOf(c.at, c.time_zone), thisSeason: now - c.at < 31 * 24 * HOUR_MS })),
+        checkIns: shown.map((c) => ({ venueId: c.venue_id, night: nightOf(c.at, c.time_zone), thisSeason: currentSeason(c.at, c.time_zone) === currentSeason(now, c.time_zone) })),
       },
     ]);
     const names = new Map(ruled.map((r) => [r.venue_id, r.name]));
@@ -132,33 +133,13 @@ async function buildSections(ctx: Context, ownerId: string, relation: Relation, 
 
   if (visible("drinks")) {
     const kinds = await ctx.db.query<{ kind: string; n: number }>(
-      "select kind, count(*)::int as n from drinks where user_id = $1 and deleted_at is null group by kind order by n desc limit 3",
+      `select kind, count(*)::int as n from drinks where user_id = $1 and deleted_at is null and ${holdsAlcohol()} group by kind order by n desc limit 3`,
       [ownerId],
     );
-    const total = (await ctx.db.query<{ n: number }>("select count(*)::int as n from drinks where user_id = $1 and deleted_at is null", [ownerId]))[0]!.n;
-    // N-13: habits as plain figures: the usual time of the first drink and the usual pace.
-    const own = await ownNights(ctx, ownerId);
-    const firsts: number[] = [];
-    const paces: number[] = [];
-    for (const { times } of own.nights) {
-      if (!times.length) continue;
-      const first = times[0]!;
-      const local = new Date(first + offsetMinutes(first, own.timeZone) * 60_000);
-      firsts.push(((local.getUTCHours() - 12 + 24) % 24) * 60 + local.getUTCMinutes());
-      const span = (times[times.length - 1]! - first) / HOUR_MS;
-      if (times.length >= 2 && span >= 0.5) paces.push(times.length / span);
-    }
-    const mean = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null);
-    const firstMean = mean(firsts);
-    const paceMean = mean(paces);
-    out.drinks = {
-      total,
-      favourites: kinds.map((k) => ({ kind: k.kind, count: k.n })),
-      usualFirstDrink: firstMean === null ? null : Math.round(firstMean),
-      usualPacePerHour: paceMean === null ? null : Math.round(paceMean * 10) / 10,
-      // N-13: when the night usually ends, on the owner's own night clock.
-      usualLeaving: (await personalHabits(ctx, ownerId, await personalClock(ctx, ownerId))).usualLeaving,
-    };
+    const total = (await ctx.db.query<{ n: number }>(`select count(*)::int as n from drinks where user_id = $1 and deleted_at is null and ${holdsAlcohol()}`, [ownerId]))[0]!.n;
+    // N-13: the same habits as the owner's own statistics, on their own night clock.
+    const { usualFirstDrink, usualPacePerHour, usualLeaving } = await personalHabits(ctx, ownerId, await personalClock(ctx, ownerId));
+    out.drinks = { total, favourites: kinds.map((k) => ({ kind: k.kind, count: k.n })), usualFirstDrink, usualPacePerHour, usualLeaving };
   }
 
   if (visible("records") && (relation.me || recordsPublic())) {

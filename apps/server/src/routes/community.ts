@@ -8,6 +8,7 @@ import { crewTimeZone, currentSeason } from "../territory";
 import { venueFacts } from "../hours";
 import { nightOf, offsetMinutes } from "../time";
 import { newId } from "../crypto";
+import { MIN_FAVOURITE_NIGHTS } from "../stats";
 import { seasonBounds } from "@crew/territory";
 import { unlink } from "node:fs/promises";
 import { assertCanPost, assertPublishable } from "../posting";
@@ -72,7 +73,8 @@ async function friendIds(ctx: Context, userId: string): Promise<Set<string>> {
 /** COM-06: strangers see presence a day late, rounded, and only once this many people are behind it. */
 const PRESENCE_MIN_USERS = 5;
 const PRESENCE_DELAY_MS = 24 * 3_600_000;
-const presenceCount = (n: number): number => (n < PRESENCE_MIN_USERS ? 0 : Math.round(n / 5) * 5);
+/** Hidden is not zero: below the threshold there is no figure. */
+const presenceCount = (n: number): number | null => (n < PRESENCE_MIN_USERS ? null : Math.round(n / 5) * 5);
 
 export function communityRoutes(app: FastifyInstance, ctx: Context): void {
   const writes = new RateLimiter(60, 60 * 60_000, ctx.now);
@@ -267,7 +269,7 @@ export function communityRoutes(app: FastifyInstance, ctx: Context): void {
         friendsGoing: eventFriends.filter((f) => f.event_id === e.id && friends.has(f.user_id)).length,
         mine: e.mine > 0,
       })),
-      regulars: regulars.map((r, i) => ({ ...r, legend: i === 0 })),
+      regulars: regulars.map((r, i) => ({ ...r, legend: i === 0 && r.nights >= MIN_FAVOURITE_NIGHTS && r.nights > (regulars[1]?.nights ?? 0) })),
     };
   };
   app.get<{ Params: { id: string } }>("/v1/places/:id", async (request) => {
@@ -519,7 +521,7 @@ export function communityRoutes(app: FastifyInstance, ctx: Context): void {
         pint,
         strict,
         tags: tags.slice(0, 3),
-        score: (rating ?? 3) * 10 + Math.min(checkIns, 50),
+        score: (rating ?? 3) * 10 + Math.min(checkIns ?? 0, 50),
       });
     }
     out.sort((a, b) => b.score - a.score || a.distanceM - b.distanceM);

@@ -235,6 +235,50 @@ describe("messaging delivery service (MSG-01, MSG-02)", () => {
     expect((await post()).statusCode).toBe(403);
   });
 
+  describe("who hears about a message (MSG-04)", () => {
+    async function openCrewChat() {
+      const { users } = await crew("jade", "malik");
+      const [jade, malik] = users as [User, User];
+      await phone(jade);
+      await phone(malik);
+      const conv = (await conversations(jade)).conversations[0]!;
+      await app.inject({ method: "POST", url: `/v1/conversations/${conv.id}/init`, headers: jade.auth });
+      const post = async (extra: object = {}) => {
+        const res = await app.inject({ method: "POST", url: `/v1/conversations/${conv.id}/messages`, headers: jade.auth, payload: { kind: "application", epoch: 0, data: toBase64(enc("x")), ...extra } });
+        expect(res.statusCode).toBe(201);
+      };
+      const chatRows = async (user: User) =>
+        ((await app.inject({ method: "GET", url: "/v1/notifications", headers: user.auth })).json() as { items: { kind: string; count: number }[] }).items.filter((i) => i.kind === "chatMessage");
+      return { jade, malik, conv, post, chatRows };
+    }
+
+    it("notifies for a message, not for a silent one (read receipt, reaction, edit)", async () => {
+      const { malik, post, chatRows } = await openCrewChat();
+      await post({ silent: true });
+      expect(await chatRows(malik)).toEqual([]);
+      // Phones that do not send the flag yet keep today's behaviour.
+      await post();
+      await post({ silent: true });
+      expect(await chatRows(malik)).toMatchObject([{ count: 1 }]);
+    });
+
+    it("leaves out whoever muted the conversation, until they unmute it", async () => {
+      const { jade, malik, conv, post, chatRows } = await openCrewChat();
+      const mute = (user: User, muted: boolean) => app.inject({ method: "PUT", url: `/v1/conversations/${conv.id}/mute`, headers: user.auth, payload: { muted } });
+      const muted = async (user: User) => ((await conversations(user)).conversations[0] as unknown as { muted: boolean }).muted;
+      expect((await mute(malik, true)).statusCode).toBe(200);
+      expect((await mute(malik, true)).statusCode).toBe(200);
+      expect([await muted(malik), await muted(jade)]).toEqual([true, false]);
+      await post();
+      expect(await chatRows(malik)).toEqual([]);
+      await mute(malik, false);
+      expect(await muted(malik)).toBe(false);
+      await post();
+      expect(await chatRows(malik)).toHaveLength(1);
+      expect((await mute(await account("eve"), true)).statusCode).toBe(404);
+    });
+  });
+
   it("opens a direct chat only between friends", async () => {
     const a = await account("jade");
     const b = await account("noor");

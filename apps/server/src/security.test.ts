@@ -1,11 +1,13 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import type { AddressInfo } from "node:net";
 import type { FastifyInstance } from "fastify";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "./app";
-import { SESSION_IDLE_MS } from "./context";
+import { REVOKED_KEPT_MS, SESSION_IDLE_MS, type Context } from "./context";
 import { Sealer } from "./crypto";
 import { connectPglite, migrate, type Db } from "./db";
 import { LiveHub } from "./live";
+import { sweepNotifications } from "./notifications/producers";
 
 // Regression tests for the server security audit of 2026-10-28: each case is one hole, closed.
 
@@ -13,13 +15,15 @@ const MIN = 60_000;
 const ZINC = { lat: 48.8566, lng: 2.3522 };
 let clock = Date.UTC(2026, 10, 7, 21, 0);
 let db: Db;
+let ctx: Context;
 let app: FastifyInstance;
 
 beforeEach(async () => {
   clock = Date.UTC(2026, 10, 7, 21, 0);
   db = await connectPglite();
   await migrate(db);
-  app = await buildApp({ db, sealer: new Sealer(randomBytes(32).toString("base64")), live: new LiveHub(), now: () => clock, publicUrl: "https://crew.test", hashSecret: "s" });
+  ctx = { db, sealer: new Sealer(randomBytes(32).toString("base64")), live: new LiveHub(), now: () => clock, publicUrl: "https://crew.test", hashSecret: "s" };
+  app = await buildApp(ctx);
 });
 afterEach(async () => {
   await app.close();
@@ -189,6 +193,83 @@ describe("sessions", () => {
     expect((await app.inject({ method: "GET", url: "/v1/me", headers: first.auth })).statusCode).toBe(200);
     clock += SESSION_IDLE_MS + MIN;
     expect((await app.inject({ method: "GET", url: "/v1/me", headers: first.auth })).statusCode).toBe(401);
+  });
+});
+
+describe("sessions signed out from elsewhere (SEC-07)", () => {
+  const PASSWORD = "correct horse battery";
+  const me = async (token: string) => {
+    const res = await app.inject({ method: "GET", url: "/v1/me", headers: { authorization: `Bearer ${token}` } });
+    return { status: res.statusCode, error: (res.json() as { error?: string }).error };
+  };
+  const signIn = async () => ((await app.inject({ method: "POST", url: "/v1/sessions/password", payload: { login: "jade", password: PASSWORD } })).json() as { token: string }).token;
+  /** The phone's end of the live channel, over a real connection: only that shows the close code it gets. */
+  async function phoneSocket(token: string) {
+    if (!app.server.listening) await app.listen({ port: 0, host: "127.0.0.1" });
+    const heard: string[] = [];
+    const ws = new WebSocket(`ws://127.0.0.1:${(app.server.address() as AddressInfo).port}/v1/live?token=${token}`);
+    const closed = new Promise<{ code: number; reason: string }>((resolve) => ws.addEventListener("close", (event) => resolve({ code: event.code, reason: event.reason })));
+    const greeted = new Promise<void>((resolve) =>
+      ws.addEventListener("message", (event) => {
+        heard.push(String(event.data));
+        resolve();
+      }),
+    );
+    return { heard, closed, ready: Promise.race([greeted, closed]) };
+  }
+  const signOutOther = async (owner: User) => {
+    const { sessions } = (await app.inject({ method: "GET", url: "/v1/sessions", headers: owner.auth })).json() as { sessions: { id: string; current: boolean }[] };
+    const other = sessions.find((s) => !s.current)!;
+    expect((await app.inject({ method: "DELETE", url: `/v1/sessions/${other.id}`, headers: owner.auth })).statusCode).toBe(204);
+  };
+
+  it("tells a phone signed out from another one so for 90 days, then forgets it", async () => {
+    const jade = await account("jade", PASSWORD);
+    const lost = await signIn();
+    await signOutOther(jade);
+    expect(await me(lost)).toEqual({ status: 401, error: "session_revoked" });
+    // Same answer where nobody needs an account, and the phone that did it is left alone.
+    const open = await app.inject({ method: "GET", url: "/v1/info", headers: { authorization: `Bearer ${lost}` } });
+    expect(open.json()).toMatchObject({ error: "session_revoked" });
+    expect((await app.inject({ method: "GET", url: "/v1/me", headers: jade.auth })).statusCode).toBe(200);
+    expect(JSON.stringify(await db.query("select * from revoked_sessions"))).not.toContain(lost);
+
+    clock += REVOKED_KEPT_MS - MIN;
+    expect((await me(lost)).error).toBe("session_revoked");
+    clock += MIN;
+    expect((await me(lost)).error).toBe("unauthenticated");
+    await sweepNotifications(ctx);
+    expect(await db.query("select 1 from revoked_sessions")).toHaveLength(0);
+  });
+
+  it("says the same after a new password, and nothing special to an expired, unknown or signed-out phone", async () => {
+    const jade = await account("jade", PASSWORD);
+    const [other, left] = [await signIn(), await signIn()];
+    expect((await app.inject({ method: "DELETE", url: "/v1/sessions/current", headers: { authorization: `Bearer ${left}` } })).statusCode).toBe(204);
+    const change = { email: "jade@crew.test", password: "an even better one", currentPassword: PASSWORD };
+    expect((await app.inject({ method: "PUT", url: "/v1/me/credentials", headers: jade.auth, payload: change })).statusCode).toBe(200);
+    expect((await me(other)).error).toBe("session_revoked");
+    expect((await me(left)).error).toBe("unauthenticated");
+    expect((await me("never-a-token")).error).toBe("unauthenticated");
+    clock += SESSION_IDLE_MS + MIN;
+    expect((await me(jade.auth.authorization.slice(7))).error).toBe("unauthenticated");
+  });
+
+  it("closes the live channel of the phone signed out, at once and with its own code", async () => {
+    const jade = await account("jade", PASSWORD);
+    const lost = await signIn();
+    const mine = await phoneSocket(jade.auth.authorization.slice(7));
+    const theirs = await phoneSocket(lost);
+    await Promise.all([mine.ready, theirs.ready]);
+    await signOutOther(jade);
+    expect(await theirs.closed).toEqual({ code: 4403, reason: "session_revoked" });
+    expect(ctx.live.connectedCount()).toBe(1);
+    ctx.live.notify([jade.id], { type: "friends.changed" });
+    await expect.poll(() => mine.heard.length).toBe(2);
+    expect(theirs.heard).toEqual([JSON.stringify({ type: "hello" })]);
+
+    expect(await (await phoneSocket(lost)).closed).toEqual({ code: 4403, reason: "session_revoked" });
+    expect(await (await phoneSocket("never-a-token")).closed).toEqual({ code: 4401, reason: "unauthenticated" });
   });
 });
 

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { HttpError, requireUser, type Context } from "../context";
+import { seenAlive } from "../partyLife";
 import { assertCanPost } from "../posting";
 import { RateLimiter } from "../ratelimit";
 
@@ -100,6 +101,7 @@ export function photoRoutes(app: FastifyInstance, ctx: Context): void {
       bytes,
       ctx.now(),
     ]);
+    await seenAlive(ctx, user.id);
     const members = await ctx.db.query<{ user_id: string }>("select user_id from party_members where party_id = $1 and response = 'going'", [request.params.id]);
     ctx.live.notify(members.map((m) => m.user_id), { type: "party.changed", partyId: request.params.id });
     return reply.status(201).send({ id: input.id });

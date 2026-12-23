@@ -6,6 +6,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { bearer, HttpError, requireUser, type Context } from "../context";
 import { notifyChatMessage } from "../notifications/producers";
+import { seenAlive } from "../partyLife";
 import { RateLimiter } from "../ratelimit";
 import { hashToken } from "../crypto";
 import type { Db } from "../db";
@@ -260,14 +261,15 @@ export function chatRoutes(app: FastifyInstance, ctx: Context): void {
     await ensureConversations(ctx, user.id);
     await purge(ctx);
     const rows = await ctx.db.query<
-      ConversationRow & { crew_name: string | null; party_name: string | null; party_crew: string | null; starts_at: number | null; other_name: string | null; last_seq: number | null; last_at: number | null; in_group: boolean }
+      ConversationRow & { crew_name: string | null; party_name: string | null; party_crew: string | null; starts_at: number | null; other_name: string | null; last_seq: number | null; last_at: number | null; in_group: boolean; muted: boolean }
     >(
       `select c.id, c.kind, c.crew_id, c.party_id, c.user_a, c.user_b, c.epoch, c.init_device, c.init_at, c.disappear_seconds, c.created_at,
               cr.name as crew_name, p.name as party_name, p.crew_id as party_crew, p.starts_at,
               u.display_name as other_name,
               (select max(seq)::int from chat_messages x where x.conversation_id = c.id and x.kind = 'application') as last_seq,
               (select max(created_at) from chat_messages x where x.conversation_id = c.id and x.kind = 'application') as last_at,
-              exists (select 1 from conversation_devices d where d.conversation_id = c.id and d.device_id = $2) as in_group
+              exists (select 1 from conversation_devices d where d.conversation_id = c.id and d.device_id = $2) as in_group,
+              exists (select 1 from conversation_mutes q where q.conversation_id = c.id and q.user_id = $1) as muted
        from conversations c
        left join crews cr on cr.id = c.crew_id
        left join parties p on p.id = c.party_id
@@ -293,6 +295,7 @@ export function chatRoutes(app: FastifyInstance, ctx: Context): void {
         inGroup: r.in_group,
         lastSeq: r.last_seq ?? 0,
         lastAt: r.last_at,
+        muted: r.muted,
         members: await conversationMembers(ctx.db, r),
       });
     }
@@ -397,6 +400,8 @@ export function chatRoutes(app: FastifyInstance, ctx: Context): void {
         adds: z.array(z.object({ deviceId: uuid, keyPackageRef: z.string().max(100) })).max(200).default([]),
         removes: z.array(uuid).max(200).default([]),
         welcome: b64(2_000_000).optional(),
+        /** The phone says it holds no new message (a read receipt, a reaction, an edit): it notifies nobody. */
+        silent: z.boolean().optional(),
       })
       .parse(request.body);
     const inGroup = await ctx.db.query("select 1 from conversation_devices where conversation_id = $1 and device_id = $2", [conversation.id, device.id]);
@@ -440,7 +445,11 @@ export function chatRoutes(app: FastifyInstance, ctx: Context): void {
       return row.seq;
     });
     notify(ctx, members, { type: input.kind === "commit" ? "chat.roster" : "chat.message", conversationId: conversation.id });
-    if (input.kind === "application") await notifyChatMessage(ctx, conversation, members, user.id);
+    // N-29: `silent` messages are the app's own; anything else, someone typed.
+    if (input.kind === "application" && !input.silent) {
+      await seenAlive(ctx, user.id);
+      await notifyChatMessage(ctx, conversation, members, user.id);
+    }
     return reply.status(201).send({ seq });
   });
 
@@ -514,6 +523,16 @@ export function chatRoutes(app: FastifyInstance, ctx: Context): void {
     await ctx.db.query("update conversations set disappear_seconds = $2 where id = $1", [conversation.id, input.disappearSeconds]);
     notify(ctx, members, { type: "chat.roster", conversationId: conversation.id });
     return { disappearSeconds: input.disappearSeconds };
+  });
+
+  /** MSG-12: this person hears nothing more from the conversation, on any of their phones. */
+  app.put<{ Params: { id: string } }>("/v1/conversations/:id/mute", async (request) => {
+    const user = requireUser(request);
+    const { conversation } = await conversationFor(ctx, request.params.id, user.id);
+    const { muted } = z.object({ muted: z.boolean() }).parse(request.body);
+    if (muted) await ctx.db.query("insert into conversation_mutes (user_id, conversation_id) values ($1, $2) on conflict do nothing", [user.id, conversation.id]);
+    else await ctx.db.query("delete from conversation_mutes where user_id = $1 and conversation_id = $2", [user.id, conversation.id]);
+    return { muted };
   });
 
   /** MSG-10: only "someone is typing", never what; each person can switch it off. */

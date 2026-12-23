@@ -172,6 +172,87 @@ describe("every mutation (SYNC-08)", () => {
   });
 });
 
+describe("deleted for good (SYNC-05)", () => {
+  async function secondPhone(auth: Auth): Promise<Auth> {
+    const { code } = (await app.inject({ method: "POST", url: "/v1/sessions/transfer-code", headers: auth })).json() as { code: string };
+    const { token } = (await app.inject({ method: "POST", url: "/v1/sessions/claim", payload: { code } })).json() as { token: string };
+    return { authorization: `Bearer ${token}` };
+  }
+  const entries = () => {
+    const ids = { drink: randomUUID(), water: randomUUID(), custom: randomUUID() };
+    return {
+      add: [
+        { kind: "drink.add", drink: drink(ids.drink) },
+        { kind: "water.add", water: { id: ids.water, at: clock - 60_000 } },
+        { kind: "customDrink.set", drink: custom(ids.custom) },
+      ],
+      remove: [
+        { kind: "drink.remove", drink: { id: ids.drink } },
+        { kind: "water.remove", water: { id: ids.water } },
+        { kind: "customDrink.remove", drink: { id: ids.custom } },
+      ],
+    };
+  };
+  const all = async (auth: Auth, mutations: unknown[]) => {
+    const answers: string[] = [];
+    for (const m of mutations) {
+      const { status, reason } = await send(auth, randomUUID(), m);
+      answers.push(reason ?? status);
+    }
+    return answers;
+  };
+  /** What a sync shows of my drinks, water and custom drinks: how many are there, not deleted. */
+  const left = async (auth: Auth) => {
+    const data = await sync(auth);
+    return ["drinks", "water", "customDrinks"].map((list) => (data[list] as { deleted?: boolean }[]).filter((x) => !x.deleted).length);
+  };
+
+  it("never brings back what one phone deleted because another still had a copy", async () => {
+    const iphone = await account("jade");
+    const pixel = await secondPhone(iphone);
+    const { add, remove } = entries();
+    await all(iphone, add);
+    await all(pixel, remove);
+    expect(await all(iphone, add)).toEqual(["erased", "erased", "erased"]);
+    // Nor by deleting its own copy, then taking that back.
+    expect(await all(iphone, remove)).toEqual(["accepted", "accepted", "accepted"]);
+    expect(await all(iphone, add)).toEqual(["erased", "erased", "erased"]);
+    expect(await left(pixel)).toEqual([0, 0, 0]);
+  });
+
+  it("keeps the undo of the phone that deleted, whichever session sends it", async () => {
+    const iphone = await account("jade");
+    const { add, remove } = entries();
+    await all(iphone, add);
+    await all(iphone, remove);
+    expect(await all(iphone, add)).toEqual(["accepted", "accepted", "accepted"]);
+    expect(await left(iphone)).toEqual([1, 1, 1]);
+
+    // The session ended between the two: the envelope still names the phone.
+    const sealed = async (auth: Auth, seq: number, mutation: unknown) => {
+      const key = randomUUID();
+      const envelope = { installId: "install-jade-1", bootId: "boot-1", seq, ageMs: 0, prevHash: "", hash: eventHash("", key, mutation), nonce: null };
+      const res = await app.inject({ method: "POST", url: "/v1/mutations", headers: auth, payload: { mutations: [{ key, mutation, envelope }] } });
+      return (res.json() as { results: { status: string }[] }).results[0]!.status;
+    };
+    expect(await sealed(iphone, 1, remove[0])).toBe("accepted");
+    expect(await sealed(await secondPhone(iphone), 2, add[0])).toBe("accepted");
+    expect(await left(iphone)).toEqual([1, 1, 1]);
+  });
+
+  it("undoes nothing once the whole kind was erased", async () => {
+    const iphone = await account("jade");
+    const { add, remove } = entries();
+    await all(iphone, add);
+    await all(iphone, remove);
+    for (const category of ["drinks", "water", "customDrinks"]) {
+      expect((await app.inject({ method: "DELETE", url: `/v1/me/data/${category}`, headers: iphone })).statusCode).toBe(204);
+    }
+    expect(await all(iphone, add)).toEqual(["erased", "erased", "erased"]);
+    expect(await left(iphone)).toEqual([0, 0, 0]);
+  });
+});
+
 describe("offline replay protection (AC-12)", () => {
   async function nonces(auth: Auth) {
     return ((await app.inject({ method: "POST", url: "/v1/nonces", headers: auth })).json() as { nonces: { nonce: string }[] }).nonces;

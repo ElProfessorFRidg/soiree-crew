@@ -2,6 +2,14 @@
 
 const DAY_MS = 86_400_000;
 
+/**
+ * The evidence a figure needs before it speaks of a habit, a favourite or a usual evening. Below it
+ * the figure is null: one night says nothing about the next.
+ */
+export const MIN_HABIT_NIGHTS = 3;
+export const MIN_FAVOURITE_NIGHTS = 3;
+export const MIN_WEEKDAY_NIGHTS = 4;
+
 function dateOf(night: string): Date {
   return new Date(`${night}T12:00:00Z`);
 }

@@ -46,8 +46,12 @@ export function syncRoutes(app: FastifyInstance, ctx: Context): void {
     ]);
     const profile = await ctx.db.query<{ sealed: string }>("select sealed from body_profiles where user_id = $1 and updated_at > $2", [user.id, since]);
 
+    const account = await ctx.db.query<{ health_withdrawn_at: number | null }>("select health_withdrawn_at from users where id = $1", [user.id]);
+
     return {
       serverTime,
+      /** SEC-08, whatever the cursor: a body profile whose consent is not later than this must go. */
+      healthWithdrawnAt: account[0]?.health_withdrawn_at ?? null,
       drinks: drinks.map((row) => {
         if (row.deleted_at !== null) return { id: row.id, deleted: true };
         const body = ctx.sealer.open<SealedDrink>(row.sealed);

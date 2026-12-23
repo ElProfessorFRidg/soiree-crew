@@ -1,26 +1,37 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { holdsAlcohol } from "../alcohol";
 import { assertCrewMember, HttpError, requireUser, type Context } from "../context";
 import { priceChange, spendPerVisit } from "../hours";
-import { anniversary, byMonth, byWeekday, calendarNights, crewStreak, milestoneMoments, milestones, nightsBetween, outings, type Moment } from "../stats";
-import { ownNights, personalClock, personalHabits, sharingPeople } from "../habits";
+import { nightsPerPerson, nightsTogether, partiesTogether, type NightTogether } from "../nights";
+import { anniversary, byMonth, byWeekday, calendarNights, crewStreak, milestoneMoments, milestones, MIN_FAVOURITE_NIGHTS, MIN_HABIT_NIGHTS, MIN_WEEKDAY_NIGHTS, nightsBetween, outings, usualTime, type Moment } from "../stats";
+import { LATE_HOME_MS, ownNights, personalClock, personalHabits, sharingPeople } from "../habits";
 import { crewTimeZone, currentSeason } from "../territory";
 import { GAME_WINNER_BADGE, gameWins } from "./games";
-import { lastChampions } from "./leaderboards";
+import { lastChampions, nightsEach } from "./leaderboards";
 import { dayBoundaryOf, nightOf, offsetMinutes } from "../time";
 import { seasonBounds } from "@crew/territory";
 
 /** RANK-09: drinking-based boards follow the same flag as the main leaderboard. */
 const drinkingBoards = () => (process.env.DRINKING_LEADERBOARD ?? "on") !== "off";
 
-/** Minutes after noon, local, so a 1 am first drink sorts after 11 pm. */
-function minutesAfterNoon(at: number, timeZone: string): number {
-  const local = new Date(at + offsetMinutes(at, timeZone) * 60_000);
-  return (((local.getUTCHours() - 12 + 24) % 24) * 60 + local.getUTCMinutes()) % (24 * 60);
+/** The evenings a place was visited, busiest first. A check-in counts people, not evenings. */
+function eveningsByVenue(visits: readonly { venue_id: string; name: string; at: number }[], keyOf: (at: number) => string): { venueId: string; name: string; evenings: number }[] {
+  const venues = new Map<string, { name: string; keys: Set<string> }>();
+  for (const v of visits) {
+    const entry = venues.get(v.venue_id) ?? { name: v.name, keys: new Set<string>() };
+    entry.keys.add(keyOf(Number(v.at)));
+    venues.set(v.venue_id, entry);
+  }
+  return [...venues].map(([venueId, v]) => ({ venueId, name: v.name, evenings: v.keys.size })).sort((a, b) => b.evenings - a.evenings || a.name.localeCompare(b.name));
 }
 
-const average = (values: number[]) => (values.length ? Math.round(values.reduce((s, v) => s + v, 0) / values.length) : null);
+/** The one entry ahead of all the others, or nothing: a tie has no favourite. */
+function ahead<T>(sorted: readonly T[], value: (item: T) => number): T | null {
+  const [first, second] = sorted;
+  return first !== undefined && (second === undefined || value(first) > value(second)) ? first : null;
+}
 
 /**
  * JOY-08: milestones (nights together, anniversaries) and the crew's first venue conquered:
@@ -52,17 +63,15 @@ async function crewMoments(ctx: Context, crewId: string, nights: string[], creat
 const CALENDAR_WEEKS = 26;
 const HOUR_MS = 3_600_000;
 
-type TogetherParty = { id: string; starts_at: number; going: number };
-
 /**
  * N-16: narrows a crew's nights together to one venue (a member checked in there, publicly) and/or
- * one person (they were going). The person must be me or someone whose nights I may see (PROF-01).
+ * one person (they were there). The person must be me or someone whose nights I may see (PROF-01).
  */
 async function filterCrewNights(
   ctx: Context,
-  q: { crewId: string; viewerId: string; timeZone: string; boundary: number; venueId: string | undefined; userId: string | undefined },
-  parties: TogetherParty[],
-): Promise<{ together: TogetherParty[]; options: { venues: { id: string; name: string }[]; people: { userId: string; name: string }[] } }> {
+  q: { crewId: string; viewerId: string; keyOf: (at: number) => string; venueId: string | undefined; userId: string | undefined },
+  nights: NightTogether[],
+): Promise<{ together: NightTogether[]; options: { venues: { id: string; name: string }[]; people: { userId: string; name: string }[] } }> {
   const venues = await ctx.db.query<{ id: string; name: string }>(
     `select distinct v.id, v.name from venues v join check_ins c on c.venue_id = v.id and c.verdict = 'accepted' and c.private = false
      join crew_members m on m.crew_id = $1 and m.user_id = c.user_id
@@ -70,7 +79,7 @@ async function filterCrewNights(
     [q.crewId],
   );
   const people = await sharingPeople(ctx, q.viewerId, q.crewId);
-  let together = parties;
+  let together = nights;
   if (q.venueId) {
     if (!venues.some((v) => v.id === q.venueId)) throw new HttpError(404, "not_found");
     const visits = await ctx.db.query<{ at: number; party_id: string | null }>(
@@ -78,20 +87,14 @@ async function filterCrewNights(
        where c.venue_id = $2 and c.verdict = 'accepted' and c.private = false`,
       [q.crewId, q.venueId],
     );
-    const nights = new Set(visits.map((v) => nightOf(v.at, q.timeZone, q.boundary)));
+    const visited = new Set(visits.map((v) => q.keyOf(v.at)));
     const linked = new Set(visits.map((v) => v.party_id));
-    together = together.filter((p) => linked.has(p.id) || nights.has(nightOf(p.starts_at, q.timeZone, q.boundary)));
+    // One evening of a trip at this bar says nothing about its other evenings.
+    together = together.filter((n) => visited.has(n.key) || (!n.trip && linked.has(n.partyId)));
   }
   if (q.userId) {
     if (q.userId !== q.viewerId && !people.some((p) => p.userId === q.userId)) throw new HttpError(403, "not_visible");
-    const going = together.length
-      ? await ctx.db.query<{ party_id: string }>("select party_id from party_members where user_id = $1 and response = 'going' and party_id = any($2::uuid[])", [
-          q.userId,
-          together.map((p) => p.id),
-        ])
-      : [];
-    const theirs = new Set(going.map((g) => g.party_id));
-    together = together.filter((p) => theirs.has(p.id));
+    together = together.filter((n) => n.people.has(q.userId!));
   }
   return { together, options: { venues, people } };
 }
@@ -101,8 +104,11 @@ async function filterCrewNights(
  * (a drink, a check-in) to its last (a drink, leaving a venue, getting home). Nights with nothing
  * logged are left out rather than guessed.
  */
-async function crewHoursOut(ctx: Context, parties: TogetherParty[]): Promise<{ total: number; perNight: number | null; nights: number }> {
-  const ids = parties.map((p) => p.id);
+async function crewHoursOut(ctx: Context, nights: readonly NightTogether[], keyOf: (at: number) => string): Promise<{ total: number; perNight: number | null; nights: number }> {
+  const ids = [...new Set(nights.map((n) => n.partyId))];
+  // On a trip, only the evenings asked for.
+  const evenings = new Set(nights.filter((n) => n.trip).map((n) => `${n.partyId}|${n.key}`));
+  const trips = new Set(nights.filter((n) => n.trip).map((n) => n.partyId));
   if (!ids.length) return { total: 0, perNight: null, nights: 0 };
   const rows = await ctx.db.query<{ party_id: string; at: number; until: number }>(
     `select d.party_id, d.consumed_at as at, d.consumed_at as until from drinks d
@@ -117,6 +123,7 @@ async function crewHoursOut(ctx: Context, parties: TogetherParty[]): Promise<{ t
     [ids],
   );
   const spans = outings(rows.map((r) => ({ key: r.party_id, from: Number(r.at), to: Number(r.until) })))
+    .filter((s) => !trips.has(s.key) || evenings.has(`${s.key}|${keyOf(s.first)}`))
     .map((s) => (s.last - s.first) / HOUR_MS)
     .filter((h) => h > 0);
   const total = spans.reduce((s, h) => s + h, 0);
@@ -136,27 +143,22 @@ export function statsRoutes(app: FastifyInstance, ctx: Context): void {
     const now = ctx.now();
     const tonight = nightOf(now, timeZone, boundary);
 
-    // A night out together: a party that started, with at least two members going.
-    const parties = await ctx.db.query<{ id: string; starts_at: number; going: number }>(
-      `select p.id, p.starts_at, (select count(*)::int from party_members m where m.party_id = p.id and m.response = 'going') as going
-       from parties p where p.crew_id = $1 and p.starts_at <= $2`,
-      [crewId, now],
-    );
-    const allTogether = parties.filter((p) => p.going >= 2);
+    const keyOf = (at: number) => nightOf(at, timeZone, boundary);
+    const allTogether = nightsTogether(await partiesTogether(ctx.db, crewId, now), keyOf);
     // JOY-06, JOY-08: the streak and milestones belong to the whole crew, whatever the filter.
-    const allNights = [...new Set(allTogether.map((p) => nightOf(p.starts_at, timeZone, boundary)))];
-    const filtered = await filterCrewNights(ctx, { crewId, viewerId: user.id, timeZone, boundary, venueId: filter.venueId, userId: filter.userId }, allTogether);
-    const together = filtered.together;
-    const nights = [...new Set(together.map((p) => nightOf(p.starts_at, timeZone, boundary)))];
-    const hoursOut = await crewHoursOut(ctx, together);
+    const allNights = [...new Set(allTogether.map((n) => n.key))];
+    const filtered = await filterCrewNights(ctx, { crewId, viewerId: user.id, keyOf, venueId: filter.venueId, userId: filter.userId }, allTogether);
+    const nights = [...new Set(filtered.together.map((n) => n.key))];
+    const hoursOut = await crewHoursOut(ctx, filtered.together, keyOf);
     const crew = (await ctx.db.query<{ created_at: number; leaderboard_enabled: boolean }>("select created_at, leaderboard_enabled from crews where id = $1", [crewId]))[0]!;
 
-    const topVenues = await ctx.db.query<{ venue_id: string; name: string; visits: number }>(
-      `select c.venue_id, v.name, count(*)::int as visits from check_ins c join venues v on v.id = c.venue_id and v.crew_id = $1 and v.kind <> 'home'
+    const visits = await ctx.db.query<{ venue_id: string; name: string; at: number }>(
+      `select c.venue_id, v.name, c.at from check_ins c join venues v on v.id = c.venue_id and v.crew_id = $1 and v.kind <> 'home'
        join crew_members m on m.crew_id = $1 and m.user_id = c.user_id
-       where c.verdict = 'accepted' and c.private = false and ($2::uuid is null or c.user_id = $2) group by c.venue_id, v.name order by visits desc limit 5`,
+       where c.verdict = 'accepted' and c.private = false and ($2::uuid is null or c.user_id = $2)`,
       [crewId, filter.userId ?? null],
     );
+    const topVenues = eveningsByVenue(visits, keyOf).slice(0, 5);
 
     // RANK-05: members who stay on the board; each metric counts only what was earned in this crew.
     const members = await ctx.db.query<{ user_id: string; display_name: string }>(
@@ -174,16 +176,18 @@ export function statsRoutes(app: FastifyInstance, ctx: Context): void {
     );
     const ids = members.map((m) => m.user_id);
     const going = ids.length
-      ? await ctx.db.query<{ user_id: string; party_id: string; designated_driver: boolean; home_safe_at: number | null }>(
-          `select m.user_id, m.party_id, m.designated_driver, m.home_safe_at from party_members m join parties p on p.id = m.party_id
+      ? await ctx.db.query<{ user_id: string; party_id: string; designated_driver: boolean; trip: boolean; home_at: number | null }>(
+          `select m.user_id, m.party_id, m.designated_driver, p.kind = 'trip' as trip,
+                  case when m.home_safe_at between p.starts_at and coalesce(p.closed_at, p.ends_at) + $4 then m.home_safe_at end as home_at from party_members m join parties p on p.id = m.party_id
            where p.crew_id = $1 and m.response = 'going' and m.user_id = any($2::uuid[]) and p.starts_at <= $3`,
-          [crewId, ids, now],
+          [crewId, ids, now, LATE_HOME_MS],
         )
       : [];
+    const nightsOf = await nightsEach(ctx, crewId, ids, timeZone);
     const partyIds = [...new Set(going.map((g) => g.party_id))];
     const drinks = partyIds.length
       ? await ctx.db.query<{ user_id: string; party_id: string; consumed_at: number }>(
-          "select user_id, party_id, consumed_at from drinks where party_id = any($1::uuid[]) and deleted_at is null and kind <> 'soft'",
+          `select user_id, party_id, consumed_at from drinks where party_id = any($1::uuid[]) and deleted_at is null and ${holdsAlcohol()}`,
           [partyIds],
         )
       : [];
@@ -203,26 +207,30 @@ export function statsRoutes(app: FastifyInstance, ctx: Context): void {
       ? { nights: await lastChampions(ctx, crewId, user.id, "nights"), games: await lastChampions(ctx, crewId, user.id, "games") }
       : null;
 
+    // RANK-05: the median on the night's own clock, once three nights say something.
+    const usual = (times: number[]) => (times.length >= MIN_HABIT_NIGHTS ? usualTime(times, (at) => offsetMinutes(at, timeZone), boundary) : null);
     const boards = members.map((m) => {
       const mine = going.filter((g) => g.user_id === m.user_id);
-      const firsts = mine
+      // A trip has several evenings and one "home safe": it says nothing about a usual one.
+      const single = mine.filter((g) => !g.trip);
+      const firsts = single
         .map((g) => drinks.filter((d) => d.user_id === m.user_id && d.party_id === g.party_id).map((d) => d.consumed_at))
         .filter((list) => list.length)
-        .map((list) => minutesAfterNoon(Math.min(...list), timeZone));
-      const homes = mine.filter((g) => g.home_safe_at !== null).map((g) => minutesAfterNoon(g.home_safe_at!, timeZone));
+        .map((list) => Math.min(...list.map(Number)));
+      const homes = single.flatMap((g) => (g.home_at === null ? [] : [Number(g.home_at)]));
       const myDrinks = drinks.filter((d) => d.user_id === m.user_id).length;
       const myWater = water.filter((w) => w.user_id === m.user_id).length;
       const drove = mine.filter((g) => g.designated_driver && !drinks.some((d) => d.user_id === m.user_id && d.party_id === g.party_id)).length;
       return {
         userId: m.user_id,
         name: m.display_name,
-        nights: mine.length,
+        nights: nightsOf.get(m.user_id) ?? 0,
         venuesRuled: reigns.find((r) => r.user_id === m.user_id)?.n ?? 0,
-        lastHome: average(homes),
+        lastHome: usual(homes),
         soberDriver: drove,
         gamesWon: wins.get(m.user_id) ?? 0,
         ...(drinkingBoards() && crew.leaderboard_enabled
-          ? { firstDrink: average(firsts), hydration: myDrinks >= 5 ? Math.round((myWater / myDrinks) * 100) / 100 : null }
+          ? { firstDrink: usual(firsts), hydration: myDrinks >= 5 ? Math.round((myWater / myDrinks) * 100) / 100 : null }
           : {}),
       };
     });
@@ -232,7 +240,7 @@ export function statsRoutes(app: FastifyInstance, ctx: Context): void {
       totalNights: nights.length,
       weekdays: byWeekday(nights),
       months: byMonth(nights, tonight),
-      topVenues: topVenues.map((v) => ({ venueId: v.venue_id, name: v.name, visits: v.visits })),
+      topVenues: topVenues.map((v) => ({ venueId: v.venueId, name: v.name, visits: v.evenings })),
       streak: crewStreak(allNights, tonight),
       milestones: milestones(allNights.length),
       anniversary: anniversary(nightOf(crew.created_at, timeZone), tonight),
@@ -337,29 +345,39 @@ export function statsRoutes(app: FastifyInstance, ctx: Context): void {
     const from = seasonBounds(period === "month" ? key : `${key}-01`, offset).start;
     const to = period === "month" ? seasonBounds(key, offset).end : seasonBounds(`${Number(key) + 1}-01`, offset).start;
 
-    const parties = await ctx.db.query<{ id: string; name: string; starts_at: number; going: number }>(
-      `select p.id, p.name, p.starts_at, (select count(*)::int from party_members m where m.party_id = p.id and m.response = 'going') as going
-       from parties p where p.crew_id = $1 and p.starts_at >= $2 and p.starts_at < $3 and p.starts_at <= $4 order by p.starts_at`,
-      [crewId, from, to, now],
-    );
-    const together = parties.filter((p) => p.going >= 2);
-    const nights = [...new Set(together.map((p) => nightOf(p.starts_at, timeZone, boundary)))];
-    const ids = together.map((p) => p.id);
-    const presence = ids.length
-      ? await ctx.db.query<{ user_id: string; display_name: string; n: number; home: number; hidden: boolean }>(
-          // N-37: the story can leave the crew, so people who said no are counted, never named.
-          `select m.user_id, u.display_name, count(*)::int as n, count(m.home_safe_at)::int as home, coalesce(bool_or(p.story_opt_out), false) as hidden
-           from party_members m join users u on u.id = m.user_id left join profiles p on p.user_id = m.user_id
-           where m.party_id = any($1::uuid[]) and m.response = 'going' group by m.user_id, u.display_name order by n desc, u.display_name`,
-          [ids],
+    const keyOf = (at: number) => nightOf(at, timeZone, boundary);
+    const parties = await partiesTogether(ctx.db, crewId, now, from, to);
+    const evenings = nightsTogether(parties, keyOf, from, to);
+    const nights = [...new Set(evenings.map((n) => n.key))];
+    const ids = [...new Set(evenings.map((n) => n.partyId))];
+    const together = parties.filter((p) => ids.includes(p.id));
+    // N-37: the story can leave the crew, so people who said no are counted, never named; nor is anyone
+    // who left, or came along from another crew.
+    const nameable = new Map(
+      (
+        await ctx.db.query<{ user_id: string; display_name: string }>(
+          `select m.user_id, u.display_name from crew_members m join users u on u.id = m.user_id left join profiles p on p.user_id = m.user_id
+           where m.crew_id = $1 and coalesce(p.story_opt_out, false) = false`,
+          [crewId],
         )
-      : [];
-    const venues = await ctx.db.query<{ name: string; visits: number }>(
-      `select v.name, count(*)::int as visits from check_ins c join venues v on v.id = c.venue_id and v.crew_id = $1 and v.kind <> 'home'
+      ).map((m) => [m.user_id, m.display_name]),
+    );
+    // "Always there": three nights at least, and half of them.
+    const regulars = [...nightsPerPerson(evenings)]
+      .filter(([userId, n]) => nameable.has(userId) && n >= MIN_HABIT_NIGHTS && n * 2 >= nights.length)
+      .map(([userId, n]) => ({ userId, name: nameable.get(userId)!, nights: n }))
+      .sort((a, b) => b.nights - a.nights || a.name.localeCompare(b.name));
+    const homeSafe = ids.length
+      ? (await ctx.db.query<{ n: number }>("select count(*)::int as n from party_members where party_id = any($1::uuid[]) and response = 'going' and home_safe_at is not null", [ids]))[0]!.n
+      : 0;
+    const visits = await ctx.db.query<{ venue_id: string; name: string; at: number }>(
+      `select c.venue_id, v.name, c.at from check_ins c join venues v on v.id = c.venue_id and v.crew_id = $1 and v.kind <> 'home'
        join crew_members m on m.crew_id = $1 and m.user_id = c.user_id
-       where c.verdict = 'accepted' and c.private = false and c.at >= $2 and c.at < $3 group by v.name order by visits desc, v.name`,
+       where c.verdict = 'accepted' and c.private = false and c.at >= $2 and c.at < $3`,
       [crewId, from, to],
     );
+    const venues = eveningsByVenue(visits, keyOf);
+    const favourite = ahead(venues, (v) => v.evenings);
     const quote = ids.length
       ? (
           await ctx.db.query<{ text: string; said_by: string | null; votes: number }>(
@@ -374,15 +392,15 @@ export function statsRoutes(app: FastifyInstance, ctx: Context): void {
     const totals = showDrinks
       ? (
           await ctx.db.query<{ drinks: number; water: number }>(
-            `select (select count(*)::int from drinks where party_id = any($1::uuid[]) and deleted_at is null and kind <> 'soft') as drinks,
-                    (select count(*)::int from water where party_id = any($1::uuid[]) and deleted_at is null) as water`,
-            [ids],
+            `select (select count(*)::int from drinks where party_id = any($1::uuid[]) and deleted_at is null and consumed_at >= $2 and consumed_at < $3 and ${holdsAlcohol()}) as drinks,
+                    (select count(*)::int from water where party_id = any($1::uuid[]) and deleted_at is null and at >= $2 and at < $3) as water`,
+            [ids, from, to],
           )
         )[0]
       : undefined;
     const weekdays = byWeekday(nights);
-    const busiest = weekdays.indexOf(Math.max(...weekdays));
-    const biggest = [...together].sort((a, b) => b.going - a.going || a.starts_at - b.starts_at)[0];
+    const busiest = nights.length >= MIN_WEEKDAY_NIGHTS ? ahead(weekdays.map((n, day) => ({ n, day })).sort((a, b) => b.n - a.n), (d) => d.n) : null;
+    const biggest = together.length > 1 ? ahead([...together].sort((a, b) => b.people.size - a.people.size), (p) => p.people.size) : null;
     const nameOf = async (id: string | null) =>
       id ? ((await ctx.db.query<{ display_name: string }>("select display_name from users where id = $1", [id]))[0]?.display_name ?? null) : null;
     return {
@@ -391,11 +409,11 @@ export function statsRoutes(app: FastifyInstance, ctx: Context): void {
       nights: nights.length,
       parties: together.length,
       venuesVisited: venues.length,
-      topVenue: venues[0] ? { name: venues[0].name, visits: venues[0].visits } : null,
-      regulars: presence.filter((p) => !p.hidden).slice(0, 3).map((p) => ({ userId: p.user_id, name: p.display_name, nights: p.n })),
-      homeSafe: presence.reduce((sum, p) => sum + p.home, 0),
-      busiestWeekday: nights.length ? busiest + 1 : null,
-      biggestNight: biggest ? { name: biggest.name, at: biggest.starts_at, people: biggest.going } : null,
+      topVenue: favourite && favourite.evenings >= MIN_FAVOURITE_NIGHTS ? { name: favourite.name, visits: favourite.evenings } : null,
+      regulars: regulars.slice(0, 3),
+      homeSafe,
+      busiestWeekday: busiest ? busiest.day + 1 : null,
+      biggestNight: biggest ? { name: biggest.name, at: biggest.startsAt, people: biggest.people.size } : null,
       quote: quote ? { text: quote.text, saidBy: await nameOf(quote.said_by), votes: quote.votes } : null,
       ...(totals ? { drinks: totals.drinks, water: totals.water } : {}),
     };
@@ -487,30 +505,36 @@ export function statsRoutes(app: FastifyInstance, ctx: Context): void {
       const night = nightOf(c.at, timeZone, boundary);
       nights.set(night, (nights.get(night) ?? new Set()).add(c.user_id));
     }
-    // Drinks logged while someone was checked in here, per person and night. A check-in left open ends
-    // at the next one, maybe days later, so a stay is capped at 12 hours.
-    const stayDrinks = await ctx.db.query<{ check_in_id: string; kind: string }>(
-      `select c.id as check_in_id, d.kind from check_ins c
-       join drinks d on d.user_id = c.user_id and d.deleted_at is null and d.consumed_at between c.at and least(coalesce(c.ended_at, c.last_proof_at), c.at + 43200000)
+    // Drinks logged while someone was checked in here. Left open, a stay ends with its party; closed by the
+    // next check-in, maybe days later, it still lasts twelve hours at most.
+    const stayDrinks = await ctx.db.query<{ check_in_id: string; kind: string; alcoholic: boolean }>(
+      `select c.id as check_in_id, d.kind, ${holdsAlcohol("d")} as alcoholic from check_ins c left join parties p on p.id = c.party_id
+       join drinks d on d.user_id = c.user_id and d.deleted_at is null
+         and d.consumed_at between c.at and least(coalesce(c.ended_at, p.closed_at, p.ends_at, c.at + 43200000), c.at + 43200000)
        where c.venue_id = $1 and c.verdict = 'accepted' and c.private = false`,
       [request.params.id],
     );
-    const stays = new Map<string, string[]>(checkIns.map((c) => [c.id, []]));
-    for (const d of stayDrinks) stays.get(d.check_in_id)?.push(d.kind);
-    const stayKinds = [...stays.values()];
-    const perStay = stayKinds.map((kinds) => kinds.filter((kind) => kind !== "soft").length);
+    // A stay with nothing logged says nothing about what people drink here, and two do not make an average.
+    const stays = new Map<string, { kinds: string[]; drinks: number }>();
+    for (const d of stayDrinks) {
+      const stay = stays.get(d.check_in_id) ?? { kinds: [], drinks: 0 };
+      stay.kinds.push(d.kind);
+      if (d.alcoholic) stay.drinks += 1;
+      stays.set(d.check_in_id, stay);
+    }
+    const known = stays.size >= MIN_HABIT_NIGHTS ? [...stays.values()] : [];
     // N-12: average spend per visit, the drinks of each stay at the crew's prices here.
     const priceRows = await ctx.db.query<{ kind: string; amount: number; currency: string }>(
       "select kind, amount, currency from venue_prices where venue_id = $1 and at > $2",
       [request.params.id, ctx.now() - 180 * 86_400_000],
     );
-    const averageSpend = spendPerVisit(stayKinds, priceRows);
+    const averageSpend = spendPerVisit(known.map((stay) => stay.kinds), priceRows);
     const best = [...nights.entries()].sort((a, b) => b[1].size - a[1].size).slice(0, 3);
     return {
       visits: checkIns.length,
       nights: nights.size,
       people: new Set(checkIns.map((c) => c.user_id)).size,
-      averageDrinks: perStay.length ? Math.round((perStay.reduce((s, v) => s + v, 0) / perStay.length) * 10) / 10 : null,
+      averageDrinks: known.length ? Math.round((known.reduce((sum, stay) => sum + stay.drinks, 0) / known.length) * 10) / 10 : null,
       averageSpend,
       bestNights: best.map(([night, people]) => ({ night, people: people.size })),
     };

@@ -22,6 +22,10 @@ export const KINDS = {
   gathering: { channel: "plans", safety: false, canWait: false, category: null },
   /** QOL-17: a crew mate just launched a party. */
   partyStarted: { channel: "plans", safety: false, canWait: false, category: null },
+  /** O-40: a party someone said yes to takes place at another time. */
+  partyMoved: { channel: "plans", safety: false, canWait: true, category: null },
+  /** O-40: a party someone said yes to is called off. */
+  partyCancelled: { channel: "plans", safety: false, canWait: true, category: null },
   /** N-03: "I'm going out, who's in?" */
   outCall: { channel: "plans", safety: false, canWait: false, category: "outCall" },
   /** N-18: someone logged a round that includes you. */

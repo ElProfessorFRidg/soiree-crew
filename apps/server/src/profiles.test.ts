@@ -244,7 +244,48 @@ describe("solo nights count on the profile (trust outside a crew party)", () => 
     expect(own.nights).toMatchObject({ total: 1, last30Days: 1, withCrew: 0, solo: 1 });
     expect(own.records.biggestNight).toBe(7);
     expect(own.drinks.total).toBe(7);
-    expect(own.drinks.usualFirstDrink).not.toBeNull();
+    // One evening is not a habit.
+    expect(own.drinks.usualFirstDrink).toBeNull();
+  });
+
+  it("leaves what holds no alcohol out of the total and the favourites (PROF-02)", async () => {
+    const { owner } = await setup();
+    const log = async (kind: string, abv: number, id = randomUUID(), mutation = "drink.add") => {
+      const drink = { id, presetId: `m-${kind}`, kind, volumeMl: 330, abv, consumedAt: clock - HOUR, loggedAt: clock - HOUR, withFood: false };
+      await app.inject({ method: "POST", url: "/v1/mutations", headers: owner.auth, payload: { mutations: [{ key: randomUUID(), mutation: { kind: mutation, drink } }] } });
+      return id;
+    };
+    const pint = await log("pint", 0.05);
+    await log("soft", 0);
+    // A 0.0 beer picked in the catalogue is a "custom" drink.
+    await log("custom", 0);
+    const drinks = async () => (await view(owner, owner.id)).sections.drinks as { total: number; favourites: { kind: string; count: number }[] };
+    expect(await drinks()).toMatchObject({ total: 1, favourites: [{ kind: "pint", count: 1 }] });
+    await log("pint", 0, pint, "drink.edit");
+    expect(await drinks()).toMatchObject({ total: 0, favourites: [] });
+  });
+
+  it("gives the season's titles, not those of the last 31 days (TER-06)", async () => {
+    const { owner, crewId } = await setup();
+    const visit = async (at: number) => {
+      const venueId = randomUUID();
+      await db.query("insert into venues (id, crew_id, name, kind, lat, lng, created_by, created_at) values ($1, $2, 'Bar', 'bar', 48.85, 2.35, $3, $4)", [venueId, crewId, owner.id, at]);
+      await db.query(
+        `insert into check_ins (id, user_id, venue_id, at, last_proof_at, verdict, risk, signals, config_version, fix_hash, created_at)
+         values ($1, $2, $3, $4, $4, 'accepted', 0, '[]', 1, 'h', $4)`,
+        [randomUUID(), owner.id, venueId, at],
+      );
+    };
+    const titles = async () => {
+      const profile = (await view(owner, owner.id)).sections.titles as { kind: string }[];
+      const ranking = (await app.inject({ method: "GET", url: `/v1/crews/${crewId}/titles`, headers: owner.auth })).json() as { rows: { userId: string; titles: { kind: string }[] }[] };
+      return [profile, ranking.rows.find((r) => r.userId === owner.id)!.titles].map((list) => list.map((t) => t.kind).includes("nomad"));
+    };
+    // Late October is within 31 days of 7 November, and another season.
+    for (let i = 0; i < 12; i++) await visit(Date.UTC(2026, 9, 20 + (i % 8), 20) + i * 60_000);
+    expect(await titles()).toEqual([false, false]);
+    for (let i = 0; i < 12; i++) await visit(Date.UTC(2026, 10, 2 + (i % 4), 20) + i * 60_000);
+    expect(await titles()).toEqual([true, true]);
   });
 
   it("tells a crew night from a solo one", async () => {

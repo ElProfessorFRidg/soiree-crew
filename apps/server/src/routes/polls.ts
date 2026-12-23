@@ -29,6 +29,11 @@ async function notifyCrew(ctx: Context, crewId: string): Promise<void> {
   );
 }
 
+/** Answers and choices are for the nights still ahead, or under way. */
+function assertAhead(slot: { ends_at: number }, now: number): void {
+  if (slot.ends_at <= now) throw new HttpError(409, "poll_over");
+}
+
 async function pollForMember(ctx: Context, pollId: string, userId: string) {
   const poll = (
     await ctx.db.query<{ id: string; crew_id: string; created_by: string; title: string; closed_at: number | null }>(
@@ -73,22 +78,27 @@ export function pollRoutes(app: FastifyInstance, ctx: Context): void {
     return reply.status(201).send({ id: input.id });
   });
 
-  /** Open polls and the ones closed in the last week, with every answer. */
+  /** Polls with a night still to come and the ones closed in the last week, with the answers of current members. */
   app.get<{ Params: { id: string } }>("/v1/crews/:id/polls", async (request) => {
     const user = requireUser(request);
     await assertCrewMember(ctx, request.params.id, user.id);
     const polls = await ctx.db.query<{
       id: string;
       created_by: string;
+      created_by_name: string;
       title: string;
       place: string;
       plan: string;
       created_at: number;
       closed_at: number | null;
       party_id: string | null;
+      party_starts_at: number | null;
     }>(
-      "select id, created_by, title, place, plan, created_at, closed_at, party_id from polls where crew_id = $1 and (closed_at is null or closed_at > $2) order by created_at desc",
-      [request.params.id, ctx.now() - 7 * DAY_MS],
+      `select o.id, o.created_by, u.display_name as created_by_name, o.title, o.place, o.plan, o.created_at, o.closed_at, o.party_id, p.starts_at as party_starts_at
+       from polls o join users u on u.id = o.created_by left join parties p on p.id = o.party_id
+       where o.crew_id = $1 and (o.closed_at > $2 or (o.closed_at is null and exists (select 1 from poll_slots s where s.poll_id = o.id and s.ends_at > $3)))
+       order by o.created_at desc`,
+      [request.params.id, ctx.now() - 7 * DAY_MS, ctx.now()],
     );
     const ids = polls.map((p) => p.id);
     const slots = ids.length
@@ -98,20 +108,24 @@ export function pollRoutes(app: FastifyInstance, ctx: Context): void {
         )
       : [];
     const votes = slots.length
-      ? await ctx.db.query<{ slot_id: string; user_id: string; answer: string }>("select slot_id, user_id, answer from poll_votes where slot_id = any($1::uuid[])", [
-          slots.map((s) => s.id),
-        ])
+      ? await ctx.db.query<{ slot_id: string; user_id: string; answer: string }>(
+          `select v.slot_id, v.user_id, v.answer from poll_votes v join crew_members m on m.crew_id = $2 and m.user_id = v.user_id
+           where v.slot_id = any($1::uuid[])`,
+          [slots.map((s) => s.id), request.params.id],
+        )
       : [];
     return {
       polls: polls.map((p) => ({
         id: p.id,
         createdBy: p.created_by,
+        createdByName: p.created_by_name,
         title: p.title,
         place: p.place,
         plan: p.plan,
         createdAt: p.created_at,
         closedAt: p.closed_at,
         partyId: p.party_id,
+        partyStartsAt: p.party_starts_at,
         slots: slots
           .filter((s) => s.poll_id === p.id)
           .map((s) => ({
@@ -130,10 +144,14 @@ export function pollRoutes(app: FastifyInstance, ctx: Context): void {
     const { poll } = await pollForMember(ctx, request.params.id, user.id);
     if (poll.closed_at !== null) throw new HttpError(409, "conflict");
     const input = z.object({ votes: z.record(uuid, z.enum(["yes", "maybe", "no"])) }).parse(request.body);
-    const slotIds = new Set((await ctx.db.query<{ id: string }>("select id from poll_slots where poll_id = $1", [poll.id])).map((s) => s.id));
+    const slots = new Map((await ctx.db.query<{ id: string; ends_at: number }>("select id, ends_at from poll_slots where poll_id = $1", [poll.id])).map((s) => [s.id, s]));
     const now = ctx.now();
+    for (const slotId of Object.keys(input.votes)) {
+      const slot = slots.get(slotId);
+      if (!slot) throw new HttpError(400, "invalid");
+      assertAhead(slot, now);
+    }
     for (const [slotId, answer] of Object.entries(input.votes)) {
-      if (!slotIds.has(slotId)) throw new HttpError(400, "invalid");
       await ctx.db.query(
         "insert into poll_votes (slot_id, user_id, answer, at) values ($1, $2, $3, $4) on conflict (slot_id, user_id) do update set answer = $3, at = $4",
         [slotId, user.id, answer, now],
@@ -158,6 +176,7 @@ export function pollRoutes(app: FastifyInstance, ctx: Context): void {
     )[0];
     if (!slot) throw new HttpError(404, "not_found");
     const now = ctx.now();
+    assertAhead(slot, now);
     await ctx.db.transaction(async (tx) => {
       await tx.query(
         "insert into parties (id, crew_id, name, mood, kind, starts_at, ends_at, created_by, created_at) values ($1, $2, $3, 'party', 'party', $4, $5, $6, $7)",

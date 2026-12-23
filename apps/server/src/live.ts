@@ -1,7 +1,12 @@
 /** A connected device: anything with a send method, so tests can use a fake. */
 export interface LiveSocket {
   send(data: string): void;
+  close?(code: number, reason: string): void;
 }
+
+/** Close codes of the live channel. With either, trying the same token again is no use. */
+export const LIVE_UNAUTHENTICATED = 4401;
+export const LIVE_SESSION_REVOKED = 4403;
 
 export type LiveEvent =
   | { type: "party.changed"; partyId: string }
@@ -40,22 +45,39 @@ export type LiveEvent =
  * it is allowed to see through the normal endpoints, so access rules live in one place.
  */
 export class LiveHub {
-  private readonly sockets = new Map<string, Set<LiveSocket>>();
+  /** Per account, each socket with the token hash of the session it was opened with. */
+  private readonly sockets = new Map<string, Map<LiveSocket, string | null>>();
 
-  add(userId: string, socket: LiveSocket): () => void {
-    const set = this.sockets.get(userId) ?? new Set<LiveSocket>();
-    set.add(socket);
-    this.sockets.set(userId, set);
+  add(userId: string, socket: LiveSocket, sessionHash: string | null = null): () => void {
+    const mine = this.sockets.get(userId) ?? new Map<LiveSocket, string | null>();
+    mine.set(socket, sessionHash);
+    this.sockets.set(userId, mine);
     return () => {
-      set.delete(socket);
-      if (set.size === 0) this.sockets.delete(userId);
+      mine.delete(socket);
+      if (mine.size === 0 && this.sockets.get(userId) === mine) this.sockets.delete(userId);
     };
+  }
+
+  /** SEC-07: sessions ended from elsewhere hear nothing more, even if their phone never answers the close. */
+  revoke(userId: string, sessionHashes: ReadonlySet<string>): void {
+    const mine = this.sockets.get(userId);
+    if (!mine) return;
+    for (const [socket, hash] of mine) {
+      if (hash === null || !sessionHashes.has(hash)) continue;
+      mine.delete(socket);
+      try {
+        socket.close?.(LIVE_SESSION_REVOKED, "session_revoked");
+      } catch {
+        // Already closing.
+      }
+    }
+    if (mine.size === 0) this.sockets.delete(userId);
   }
 
   notify(userIds: Iterable<string>, event: LiveEvent): void {
     const payload = JSON.stringify(event);
     for (const userId of userIds) {
-      for (const socket of this.sockets.get(userId) ?? []) {
+      for (const socket of this.sockets.get(userId)?.keys() ?? []) {
         try {
           socket.send(payload);
         } catch {
@@ -67,7 +89,7 @@ export class LiveHub {
 
   connectedCount(): number {
     let count = 0;
-    for (const set of this.sockets.values()) count += set.size;
+    for (const mine of this.sockets.values()) count += mine.size;
     return count;
   }
 }
