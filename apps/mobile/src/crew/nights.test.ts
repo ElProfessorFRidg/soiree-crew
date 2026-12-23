@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Party } from "@/server/crewData";
-import { birthdayParty, inviteTonight, partyOn, splitParties, whoIsOutText } from "./nights";
+import { birthdayParty, declineKey, inviteTonight, partyOn, placeOnMap, placeToShow, splitParties, whoIsOutText } from "./nights";
 
 const HOUR = 3_600_000;
 const now = new Date(2026, 11, 22, 18, 0).getTime();
@@ -70,6 +70,36 @@ describe("the party of a birthday", () => {
     expect(birthdayParty([saturday], "coloc", jade)?.id).toBe("sat");
     expect(birthdayParty([saturday], "coloc", { name: "Tom", date: "2026-12-25" })).toBeNull();
     expect(birthdayParty([saturday], "coloc", { name: "Jade", date: "2027-01-15" })).toBeNull();
+  });
+});
+
+describe("saying no", () => {
+  const at = (day: number, hour: number) => new Date(2026, 5, day, hour).getTime();
+
+  it("says tonight only of a party of tonight", () => {
+    expect(declineKey({ startsAt: at(20, 21) }, at(20, 18))).toBe("crew.declined");
+    // After midnight it is still the same night.
+    expect(declineKey({ startsAt: at(21, 1) }, at(20, 23))).toBe("crew.declined");
+    expect(declineKey({ startsAt: at(20, 21) }, at(21, 2))).toBe("crew.declined");
+    expect(declineKey({ startsAt: at(26, 21) }, at(20, 18))).toBe("crew.declinedLater");
+  });
+});
+
+describe("where a party is", () => {
+  it("is not said twice when the name says it already", () => {
+    expect(placeToShow({ name: "Soirée du vendredi, Le Zinc", place: "Le Zinc" })).toBeNull();
+    expect(placeToShow({ name: "Raclette", place: " Chez Ana " })).toBe("Chez Ana");
+    expect(placeToShow({ name: "Raclette", place: "" })).toBeNull();
+    // A server that does not know places yet.
+    expect(placeToShow({ name: "Raclette" })).toBeNull();
+  });
+
+  it("is found on the crew's map whatever the case, and never guessed", () => {
+    const venues = [{ name: "Le Zinc" }, { name: "Chez Bob" }];
+    expect(placeOnMap("le zinc ", venues)).toBe(venues[0]);
+    expect(placeOnMap("Zinc", venues)).toBeNull();
+    expect(placeOnMap("", venues)).toBeNull();
+    expect(placeOnMap("Le Zinc", undefined)).toBeNull();
   });
 });
 

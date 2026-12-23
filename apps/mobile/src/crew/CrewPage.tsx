@@ -23,10 +23,13 @@ import { WhoIsGoing } from "@/party/WhoIsGoing";
 import { CrewCard } from "./CrewCard";
 import { crewErrorMessage } from "./invite";
 import { moodIcon } from "./moods";
+import { declineKey, placeToShow } from "./nights";
 import { RadarSection } from "./RadarSection";
 
+/** When, and where once someone said it. */
 export function partyWhen(party: Party, i18n: Translator, hourCycle: "h12" | "h23"): string {
-  return formatDayTime(party.startsAt, i18n, hourCycle);
+  const where = placeToShow(party);
+  return `${formatDayTime(party.startsAt, i18n, hourCycle)}${where ? ` · ${where}` : ""}`;
 }
 
 /** MSG-01: every unread message across conversations, muted ones left out; for the chat button's badge. */
@@ -45,7 +48,7 @@ export function DeclinedParty({ party, from }: { party: Party; from?: string }) 
   const i18n = useT();
   const theme = useTheme();
   const hourCycle = useAppStore((state) => state.preferences.hourCycle);
-  const when = `${partyWhen(party, i18n, hourCycle)} · ${i18n.t("crew.declined")}`;
+  const when = `${partyWhen(party, i18n, hourCycle)} · ${i18n.t(declineKey(party, Date.now()))}`;
   return (
     <View style={styles.declined}>
       <Icon name={moodIcon(party.mood)} color={theme.textMuted} />

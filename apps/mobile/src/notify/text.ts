@@ -23,7 +23,6 @@ export function itemText(i18n: Translator, item: InboxItem, hourCycle: "h12" | "
     const all = { ...params, poll: text(item.params.poll), when: formatDayTime(at, i18n, hourCycle), time: formatClock(at, i18n.language, hourCycle) };
     // Someone who already said yes is not asked again; someone who has not answered still is.
     if (item.kind === "partyPlanned" && item.params.going) return i18n.t("notify.partyPlanned.dated", all);
-    if (item.kind === "partySoon" && !item.params.going) return i18n.t("notify.partySoon.ask", all);
     const v = typeof item.params.v === "number" && item.params.v >= 1 && item.params.v <= 4 ? item.params.v : 1;
     return i18n.t(`notify.${item.kind}.item.v${v}` as MessageKey, all);
   }

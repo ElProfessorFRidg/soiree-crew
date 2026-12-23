@@ -78,6 +78,8 @@ export interface Party {
   /** N-29: minutes without a sign of life before the party is told. */
   quietAfterMinutes?: number;
   createdBy?: string;
+  /** Where it is, in the words of whoever planned it; empty or missing when nobody said. */
+  place?: string;
   /** My first sign of being there, null for none yet. Missing on servers that also cannot move, cancel or reopen a party. */
   myArrivedAt?: number | null;
   /** Who said yes, and who of them is there now. */
@@ -256,6 +258,7 @@ export interface NewParty {
   kind: "party" | "trip";
   startsAt: number;
   endsAt: number;
+  place: string;
 }
 
 export async function createParty(input: NewParty): Promise<void> {
@@ -389,9 +392,9 @@ export async function reopenParty(partyId: string): Promise<void> {
 }
 
 /** A party not started yet takes place at another time. */
-export async function moveParty(partyId: string, times: { startsAt: number; endsAt: number }): Promise<void> {
-  await api(`/v1/parties/${partyId}/settings`, { method: "PATCH", body: times });
-  patchParty(partyId, times);
+export async function moveParty(partyId: string, plan: { startsAt: number; endsAt: number; place: string }): Promise<void> {
+  await api(`/v1/parties/${partyId}/settings`, { method: "PATCH", body: plan });
+  patchParty(partyId, plan);
   await refreshParties().catch(() => undefined);
 }
 

@@ -29,9 +29,17 @@ export function splitParties(parties: readonly Party[], now: number): { invitati
 
 /** The party of this evening I have not answered: the one under way first, else the next to start. */
 export function inviteTonight(parties: readonly Party[], now: number): Party | null {
-  const night = (at: number) => new Date(at - NIGHT_ENDS_HOUR * HOUR_MS).toDateString();
-  return splitParties(parties, now).invitations.find((p) => p.myResponse === "invited" && (p.startsAt <= now || night(p.startsAt) === night(now))) ?? null;
+  return splitParties(parties, now).invitations.find((p) => p.myResponse === "invited" && isTonight(p, now)) ?? null;
 }
+
+/** Under way, or starting this evening. */
+function isTonight(party: Pick<Party, "startsAt">, now: number): boolean {
+  const night = (at: number) => new Date(at - NIGHT_ENDS_HOUR * HOUR_MS).toDateString();
+  return party.startsAt <= now || night(party.startsAt) === night(now);
+}
+
+/** "Not tonight" only answers a party of tonight. */
+export const declineKey = (party: Pick<Party, "startsAt">, now: number) => (isTonight(party, now) ? "crew.declined" : "crew.declinedLater");
 
 function daysBetween(night: string, at: number): number {
   const [y, m, d] = night.split("-").map(Number) as [number, number, number];
@@ -43,6 +51,18 @@ function daysBetween(night: string, at: number): number {
 export function partyOn(parties: readonly Party[], crewId: string, day: number): Party | null {
   const evening = new Date(day).toDateString();
   return parties.find((p) => p.crewId === crewId && p.closedAt === null && new Date(p.startsAt - NIGHT_ENDS_HOUR * HOUR_MS).toDateString() === evening) ?? null;
+}
+
+/** Where the party is, unless its name says so already ("Soirée du vendredi, Le Zinc"). */
+export function placeToShow(party: Pick<Party, "name" | "place">): string | null {
+  const place = party.place?.trim();
+  return place && !party.name.toLocaleLowerCase().includes(place.toLocaleLowerCase()) ? place : null;
+}
+
+/** The crew's own place of that name: the only case where the way there is known. */
+export function placeOnMap<T extends { name: string }>(place: string | undefined, venues: readonly T[] | undefined): T | null {
+  const wanted = place?.trim().toLocaleLowerCase();
+  return (wanted && venues?.find((v) => v.name.trim().toLocaleLowerCase() === wanted)) || null;
 }
 
 /** QOL-21: the party this crew already planned for a birthday: that night's, or one close to it in their name. */

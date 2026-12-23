@@ -6,7 +6,7 @@ import { assertPublishable } from "../posting";
 import { inCompany, intakeOf, isQuiet, PRE_PARTY_MS, sweepParty, tellUnwell, watchOf } from "../nightWatch";
 import { notifyPlanChanged, notifyRecapReady } from "../notifications/producers";
 import { closeEnded, HOME_WINDOW_MS, keepGoing, MAX_PARTY_MS, MAX_TRIP_MS, OPEN_CHECK_IN_MS, reopenParty, signOfLife, tellNewEnds, WAS_THERE } from "../partyLife";
-import { partySchema, responseSchema } from "../schemas";
+import { partyPlace, partySchema, responseSchema } from "../schemas";
 import { notifyNewParty } from "../plans";
 
 const HOUR_MS = 3_600_000;
@@ -25,6 +25,7 @@ interface PartyRow {
   ends_at: number;
   closed_at: number | null;
   created_by: string;
+  place: string;
   open_venue_id: string | null;
   quiet_after_minutes: number;
 }
@@ -41,6 +42,7 @@ function partyView(row: PartyRow, now: number) {
     closedAt: row.closed_at,
     quietAfterMinutes: row.quiet_after_minutes,
     createdBy: row.created_by,
+    place: row.place,
     live: row.closed_at === null && row.starts_at <= now && row.ends_at >= now,
     // COM-05: the place where the hosts opened the party to join requests, if they did.
     openVenueId: row.open_venue_id ?? null,
@@ -87,17 +89,17 @@ export function partyRoutes(app: FastifyInstance, ctx: Context): void {
     const user = requireUser(request);
     const input = partySchema.parse(request.body);
     await assertCrewMember(ctx, input.crewId, user.id);
-    // COM-08: the party name is read by the whole crew.
-    await assertPublishable(ctx, user.id, [input.name]);
+    // COM-08: the party name and place are read by the whole crew.
+    await assertPublishable(ctx, user.id, [input.name, input.place]);
     if (!spanFits(input.kind, input.startsAt, input.endsAt)) throw new HttpError(400, "invalid_dates");
     const now = ctx.now();
     const existing = await ctx.db.query("select 1 from parties where id = $1", [input.id]);
     if (existing.length) throw new HttpError(409, "exists");
     await ctx.db.transaction(async (tx) => {
       await tx.query(
-        `insert into parties (id, crew_id, name, mood, kind, starts_at, ends_at, created_by, created_at)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-        [input.id, input.crewId, input.name, input.mood, input.kind, input.startsAt, input.endsAt, user.id, now],
+        `insert into parties (id, crew_id, name, mood, kind, starts_at, ends_at, created_by, created_at, place)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        [input.id, input.crewId, input.name, input.mood, input.kind, input.startsAt, input.endsAt, user.id, now, input.place],
       );
       // The whole crew is invited; the creator is going.
       await tx.query(
@@ -284,13 +286,13 @@ export function partyRoutes(app: FastifyInstance, ctx: Context): void {
 
   /**
    * N-29: how long without a sign of life before the party is told. O-40: a party that has not started
-   * yet can be moved. The creator or an admin does both.
+   * yet can be moved, in time and place. The creator or an admin does all of it.
    */
   app.patch<{ Params: { id: string } }>("/v1/parties/:id/settings", async (request) => {
     const user = requireUser(request);
     const party = await loadPartyToRun(ctx, request.params.id, user.id);
     const input = z
-      .object({ quietAfterMinutes: z.number().int().min(15).max(240).optional(), startsAt: z.number().int().positive().optional(), endsAt: z.number().int().positive().optional() })
+      .object({ quietAfterMinutes: z.number().int().min(15).max(240).optional(), startsAt: z.number().int().positive().optional(), endsAt: z.number().int().positive().optional(), place: partyPlace.optional() })
       .refine((v) => Object.values(v).some((value) => value !== undefined))
       .parse(request.body);
     const now = ctx.now();
@@ -304,6 +306,12 @@ export function partyRoutes(app: FastifyInstance, ctx: Context): void {
       // An invitation nobody has answered yet must not go on giving the old time.
       await ctx.db.query("update notifications set params = jsonb_set(params::jsonb, '{startsAt}', to_jsonb($2::bigint))::text where party_id = $1 and kind = 'partyPlanned'", [party.id, startsAt]);
     }
+    const place = input.place ?? party.place;
+    if (place !== party.place) {
+      if (party.closed_at !== null) throw new HttpError(409, "party_closed");
+      await assertPublishable(ctx, user.id, [place]);
+      await ctx.db.query("update parties set place = $2 where id = $1", [party.id, place]);
+    }
     const quietAfterMinutes = input.quietAfterMinutes ?? party.quiet_after_minutes;
     if (input.quietAfterMinutes !== undefined) {
       await ctx.db.query("update parties set quiet_after_minutes = $2 where id = $1", [party.id, quietAfterMinutes]);
@@ -313,7 +321,7 @@ export function partyRoutes(app: FastifyInstance, ctx: Context): void {
     const members = await ctx.db.query<{ user_id: string }>("select user_id from party_members where party_id = $1 and response <> 'declined'", [party.id]);
     ctx.live.notify(members.map((m) => m.user_id), { type: "party.changed", partyId: party.id });
     if (moves) await notifyPlanChanged(ctx, "partyMoved", party, user.id, await goingTo(ctx, party.id), startsAt);
-    return { quietAfterMinutes, startsAt, endsAt };
+    return { quietAfterMinutes, startsAt, endsAt, place };
   });
 
   /** O-40: a party that has not started yet is called off for everyone. A night that took place stays. */

@@ -2,11 +2,11 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Field } from "@/crew/Field";
+import { PlaceField } from "@/crew/PlaceField";
 import { useT } from "@/i18n";
 import { formatClock } from "@/i18n/format";
 import { haptic } from "@/motion/haptics";
 import { createPoll, fetchUsualNights, type UsualNights } from "@/server/pollData";
-import { refreshVenues, useVenueData } from "@/server/venueData";
 import { useDraft } from "@/state/drafts";
 import { useFormId } from "@/state/formId";
 import { newId, useAppStore } from "@/state/store";
@@ -18,8 +18,6 @@ import { showToast } from "@/ui/Toast";
 import { showFailure } from "@/server/errors";
 
 const MAX_SLOTS = 10;
-/** The crew's bars offered under "Where", so nobody types a name the app already has. */
-const KNOWN_BARS = 4;
 const STARTS = [19, 20, 21, 22] as const;
 /** A night out lasts until 2 am unless the poll says otherwise. */
 const LENGTH_HOURS = 6;
@@ -32,8 +30,6 @@ export default function NewPollScreen() {
   const [usual, setUsual] = useState<UsualNights | null>(null);
   const [title, setTitle, clearTitle] = useDraft(`new-poll:${crewId}:title`);
   const [place, setPlace, clearPlace] = useDraft(`new-poll:${crewId}:place`);
-  const known = useVenueData((state) => state.byCrew[crewId]?.venues);
-  const bars = (known ?? []).filter((v) => v.kind !== "home" && v.name !== place.trim()).slice(0, KNOWN_BARS);
   const [plan, setPlan] = useState("");
   const [start, setStart] = useState<(typeof STARTS)[number]>(21);
   const [nights, setNights] = useState<string[]>([]);
@@ -45,7 +41,6 @@ export default function NewPollScreen() {
     void fetchUsualNights(crewId)
       .then(setUsual)
       .catch(() => undefined);
-    if (!useVenueData.getState().byCrew[crewId]) void refreshVenues(crewId).catch(() => undefined);
   }, [crewId]);
 
   const toggle = (night: string) => {
@@ -83,14 +78,7 @@ export default function NewPollScreen() {
       footer={<Button label={i18n.t("polls.send")} height={56} disabled={!ready} loading={busy} onPress={submit} />}
     >
       <Field label={i18n.t("polls.titleLabel")} placeholder={i18n.t("polls.titlePlaceholder")} value={title} onChangeText={setTitle} maxLength={60} />
-      <Field label={i18n.t("polls.place")} value={place} onChangeText={setPlace} maxLength={80} />
-      {bars.length ? (
-        <View style={styles.chips}>
-          {bars.map((v) => (
-            <Chip key={v.id} label={v.name} onPress={() => setPlace(v.name)} />
-          ))}
-        </View>
-      ) : null}
+      <PlaceField crewId={crewId} value={place} onChange={setPlace} />
       <Field label={i18n.t("polls.plan")} value={plan} onChangeText={setPlan} maxLength={200} />
 
       <Text variant="label">{i18n.t("polls.nights")}</Text>

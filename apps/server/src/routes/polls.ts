@@ -38,8 +38,8 @@ function assertAhead(slot: { ends_at: number }, now: number): void {
 
 async function pollForMember(ctx: Context, pollId: string, userId: string) {
   const poll = (
-    await ctx.db.query<{ id: string; crew_id: string; created_by: string; title: string; closed_at: number | null }>(
-      "select id, crew_id, created_by, title, closed_at from polls where id = $1",
+    await ctx.db.query<{ id: string; crew_id: string; created_by: string; title: string; place: string; closed_at: number | null }>(
+      "select id, crew_id, created_by, title, place, closed_at from polls where id = $1",
       [uuid.parse(pollId)],
     )
   )[0];
@@ -184,8 +184,8 @@ export function pollRoutes(app: FastifyInstance, ctx: Context): void {
     assertAhead(slot, now);
     await ctx.db.transaction(async (tx) => {
       await tx.query(
-        "insert into parties (id, crew_id, name, mood, kind, starts_at, ends_at, created_by, created_at) values ($1, $2, $3, 'party', 'party', $4, $5, $6, $7)",
-        [partyId, poll.crew_id, poll.title, slot.starts_at, slot.ends_at, user.id, now],
+        "insert into parties (id, crew_id, name, mood, kind, starts_at, ends_at, created_by, created_at, place) values ($1, $2, $3, 'party', 'party', $4, $5, $6, $7, $8)",
+        [partyId, poll.crew_id, poll.title, slot.starts_at, slot.ends_at, user.id, now, poll.place],
       );
       await tx.query(
         `insert into party_members (party_id, user_id, response)

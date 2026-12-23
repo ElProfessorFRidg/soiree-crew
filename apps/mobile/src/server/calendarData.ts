@@ -70,6 +70,13 @@ export async function refreshCalendarReminders(): Promise<void> {
   await scheduleComeback().catch(() => undefined);
 }
 
+/** "Rappel avant une soirée": one switch for the server's question and the phone's own reminder. */
+export function setPartyReminder(on: boolean): void {
+  if (useAppStore.getState().partyReminderOn === on) return;
+  useAppStore.setState({ partyReminderOn: on });
+  void refreshCalendarReminders();
+}
+
 let watching = false;
 /** Parties change through the socket and pull-to-refresh: reminders follow without a screen asking. */
 export function watchCalendarReminders(): void {

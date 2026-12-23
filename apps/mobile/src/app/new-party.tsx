@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Field } from "@/crew/Field";
 import { moodIcon } from "@/crew/moods";
-import { partyOn } from "@/crew/nights";
+import { partyOn, placeOnMap } from "@/crew/nights";
+import { PlaceField } from "@/crew/PlaceField";
 import { useT } from "@/i18n";
 import { formatClock } from "@/i18n/format";
 import { addDays, atMinutes, pickedMinutes, shiftStart, slotLimits, slotOf, slotTimes, STEP_MIN, TRIP_END_MIN, TRIP_MAX_DAYS, type PartySlot } from "@/party/times";
@@ -48,6 +49,7 @@ export default function NewPartyScreen() {
   const [crewId, setCrewId] = useState(opensOn?.id ?? "");
   const [mood, setMood] = useState<PartyMood>(() => ((MOODS as readonly string[]).includes(params.mood ?? "") ? (params.mood as PartyMood) : "party"));
   const [name, setName, clearName] = useDraft("new-party:name", params.name ?? "");
+  const [place, setPlace, clearPlace] = useDraft(moving ? `move-party:${moving.id}:place` : "new-party:place", moving?.place ?? "");
   const [slot, setSlot] = useState<PartySlot>(() => {
     if (moving) return slotOf(moving);
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(params.date ?? "");
@@ -91,8 +93,14 @@ export default function NewPartyScreen() {
 
   const weekday = new Intl.DateTimeFormat(i18n.locale, { weekday: "long" }).format(day);
   // Tonight, the bar I am in says more than the one we usually go to.
-  const here = useVenueData((state) => (day === nightBase && state.openCheckIn ? state.byCrew[crewId]?.venues.find((v) => v.id === state.openCheckIn?.venueId)?.name : undefined));
-  const venueName = here ?? habits?.venue?.name;
+  const venues = useVenueData((state) => state.byCrew[crewId]?.venues);
+  const openCheckIn = useVenueData((state) => state.openCheckIn);
+  const here = day === nightBase && openCheckIn ? venues?.find((v) => v.id === openCheckIn.venueId)?.name : undefined;
+  // A name of one's own says nothing about our usual bar: the place is then only what is written.
+  const assumed = moving ? undefined : (here ?? (name.trim() ? undefined : habits?.venue?.name));
+  // The name and the place agree, and a free text ("chez Ana") never ends up inside a sentence.
+  const venueName = place.trim() ? placeOnMap(place, venues?.filter((v) => v.kind !== "home"))?.name : assumed;
+  const where = place.trim() || (assumed ?? "");
   const autoName = venueName ? i18n.t("newParty.autoNameAt", { weekday, venue: venueName }) : i18n.t("newParty.autoName", { weekday });
   const already = useCrewData((state) => (moving ? null : partyOn(state.parties, crewId, day)));
   const { startsAt, endsAt } = slotTimes(slot);
@@ -111,17 +119,19 @@ export default function NewPartyScreen() {
 
   const save = async () => {
     if (moving) {
-      await moveParty(moving.id, { startsAt, endsAt });
+      await moveParty(moving.id, { startsAt, endsAt, place: where });
       haptic.confirmed();
+      clearPlace();
       if (router.canGoBack()) router.back();
       else router.replace("/(tabs)/crew");
       return;
     }
-    await createParty({ id: partyId, crewId, name: name.trim() || autoName, mood, kind, startsAt, endsAt });
+    await createParty({ id: partyId, crewId, name: name.trim() || autoName, mood, kind, startsAt, endsAt, place: where });
     // N-03: the call becomes the party, and everyone who said "in" is going.
     if (params.outCallId) await linkCallToParty(params.outCallId, partyId).catch(() => undefined);
     haptic.confirmed();
     clearName();
+    clearPlace();
     router.replace({ pathname: "/live", params: { id: partyId } });
   };
 
@@ -193,6 +203,8 @@ export default function NewPartyScreen() {
         />
         </>
       )}
+
+      <PlaceField crewId={crewId} value={place} assumed={assumed} onChange={setPlace} />
 
       <Panel>
         <Text variant="label">{i18n.t("newParty.day")}</Text>

@@ -105,6 +105,8 @@ export interface AppState {
   remindersMutedUntil: number | null;
   /** Nudges to launch a party already started, and the weekend comeback nudge. */
   nudgesOn: boolean;
+  /** The reminder an hour before a party I go to; follows the "partySoon" switch of the notification settings. */
+  partyReminderOn: boolean;
   /** "Rappel quand t'es de sortie": background location, off until switched on (location/outing.ts). */
   outingNudgeOn: boolean;
   /** "Me détecter avec mon crew": a coarse position to the server at night, off until switched on. */
@@ -237,6 +239,7 @@ export const useAppStore = create<AppState>()(
       nudgeDismissedAt: null,
       remindersMutedUntil: null,
       nudgesOn: true,
+      partyReminderOn: true,
       outingNudgeOn: false,
       crewDetectOn: false,
       driveAlertOn: null,

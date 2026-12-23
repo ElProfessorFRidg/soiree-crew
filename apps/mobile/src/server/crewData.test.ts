@@ -96,7 +96,7 @@ describe("a crew I am no longer in", () => {
 });
 
 describe("creating a party again after a lost answer", () => {
-  const input = { id: "p", crewId: "c", name: "Samedi", mood: "party", kind: "party", startsAt: 1, endsAt: 2 } as const;
+  const input = { id: "p", crewId: "c", name: "Samedi", mood: "party", kind: "party", startsAt: 1, endsAt: 2, place: "" } as const;
   it("finds it already there", async () => {
     http.fail.set("POST /v1/parties", new ApiError({ kind: "http", code: "exists" } as never));
     await expect(createParty(input)).resolves.toBeUndefined();
@@ -169,12 +169,12 @@ describe("a party its creator changes (O-40)", () => {
   beforeEach(() => useCrewData.setState({ parties: [{ ...party("a"), startsAt: 1, endsAt: 2 }, party("b")] }));
 
   it("moves on the phone once the server took it, not before", async () => {
-    await moveParty("a", { startsAt: 10, endsAt: 20 });
+    await moveParty("a", { startsAt: 10, endsAt: 20, place: "Le Zinc" });
     expect(http.calls).toContain("PATCH /v1/parties/a/settings");
-    expect(useCrewData.getState().parties[0]).toMatchObject({ startsAt: 10, endsAt: 20 });
+    expect(useCrewData.getState().parties[0]).toMatchObject({ startsAt: 10, endsAt: 20, place: "Le Zinc" });
     http.fail.set("PATCH /v1/parties/a/settings", offline);
-    await expect(moveParty("a", { startsAt: 30, endsAt: 40 })).rejects.toBe(offline);
-    expect(useCrewData.getState().parties[0]).toMatchObject({ startsAt: 10, endsAt: 20 });
+    await expect(moveParty("a", { startsAt: 30, endsAt: 40, place: "Ailleurs" })).rejects.toBe(offline);
+    expect(useCrewData.getState().parties[0]).toMatchObject({ startsAt: 10, endsAt: 20, place: "Le Zinc" });
   });
 
   it("goes away once cancelled, and stays when the server says no", async () => {

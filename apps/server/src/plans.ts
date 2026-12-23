@@ -66,13 +66,16 @@ export async function notifyNewParty(ctx: Context, party: Party): Promise<void> 
   }
 }
 
-/** The sweeper, every minute: a party planned a while ago is about to start. Once per person and start time. */
+/**
+ * The sweeper, every minute: a party planned a while ago is about to start, and someone has not answered.
+ * Once per person and start time. Whoever said yes is reminded by their own phone, which needs no network.
+ */
 export async function sweepPartySoon(ctx: Context): Promise<void> {
   const now = ctx.now();
-  const rows = await ctx.db.query<Party & { user_id: string; response: string }>(
-    `select p.id, p.crew_id, p.name, p.starts_at, p.ends_at, p.created_by, m.user_id, m.response
+  const rows = await ctx.db.query<Party & { user_id: string }>(
+    `select p.id, p.crew_id, p.name, p.starts_at, p.ends_at, p.created_by, m.user_id
      from parties p join party_members m on m.party_id = p.id
-     where p.closed_at is null and p.starts_at > $1 and p.starts_at <= $2 and p.created_at < p.starts_at - $3::bigint and m.response <> 'declined'`,
+     where p.closed_at is null and p.starts_at > $1 and p.starts_at <= $2 and p.created_at < p.starts_at - $3::bigint and m.response = 'invited'`,
     [now, now + REMIND_AHEAD_MS, FRESH_PLAN_MS],
   );
   for (const row of rows) {
@@ -82,7 +85,7 @@ export async function sweepPartySoon(ctx: Context): Promise<void> {
       partyId: row.id,
       crewId: row.crew_id,
       refId: row.id,
-      params: { party: row.name, startsAt: row.starts_at, v: variant(), ...(row.response === "going" ? { going: true } : {}) },
+      params: { party: row.name, startsAt: row.starts_at, v: variant() },
     });
   }
 }

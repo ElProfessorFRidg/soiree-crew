@@ -14,7 +14,7 @@ vi.mock("expo-notifications", () => ({
   setNotificationHandler: () => undefined,
   setNotificationCategoryAsync: async () => undefined,
   getPermissionsAsync: async () => ({ granted: true }),
-  getAllScheduledNotificationsAsync: async () => [],
+  getAllScheduledNotificationsAsync: async () => [...scheduled.keys()].map((identifier) => ({ identifier })),
   dismissNotificationAsync: async () => undefined,
   cancelScheduledNotificationAsync: async (id: string) => void scheduled.delete(id),
   scheduleNotificationAsync: async ({ identifier, content, trigger }: { identifier: string; content: { body: string; data?: { url?: string } }; trigger: { date: Date } | null }) => {
@@ -227,6 +227,15 @@ describe("a party I said yes to (N-06)", () => {
     expect(scheduled.get("party-soon-p")).toBe(start + 120 * MIN);
     await plan({ startsAt: start + 270 * MIN });
     expect(scheduled.get("party-soon-p")).toBe(start + 210 * MIN);
+  });
+
+  it("says where once it is known, and stays quiet when the reminder is switched off", async () => {
+    await plan({ place: "Le Zinc" });
+    expect(bodies.get("party-soon-p")).toContain("Le Zinc");
+    useAppStore.setState({ partyReminderOn: false });
+    await plan({ place: "Le Zinc" });
+    expect(scheduled.has("party-soon-p")).toBe(false);
+    useAppStore.setState({ partyReminderOn: true });
   });
 
   it("names whoever invited me when the crew is not mine, and nobody rather than a blank", async () => {

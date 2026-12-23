@@ -114,7 +114,7 @@ describe("calendar feed (N-06)", () => {
     const [jade, malik, stranger] = [await account("jade"), await account("malik"), await account("stranger")];
     const crewId = await crewOf(jade, malik);
     const partyId = randomUUID();
-    await app.inject({ method: "POST", url: "/v1/parties", headers: jade.auth, payload: { id: partyId, crewId, name: "Samedi, enfin", mood: "party", kind: "party", startsAt: clock + 3_600_000, endsAt: clock + 6 * 3_600_000 } });
+    await app.inject({ method: "POST", url: "/v1/parties", headers: jade.auth, payload: { id: partyId, crewId, name: "Samedi, enfin", mood: "party", kind: "party", startsAt: clock + 3_600_000, endsAt: clock + 6 * 3_600_000, place: "Chez Jade" } });
     await app.inject({ method: "PUT", url: "/v1/status", headers: jade.auth, payload: { night: "2026-11-11", status: "going_out", fromMinute: 1260, place: "Le Zinc" } });
     await app.inject({ method: "PUT", url: "/v1/status", headers: malik.auth, payload: { night: "2026-11-12", status: "going_out", place: "Chez Malik" } });
 
@@ -128,6 +128,7 @@ describe("calendar feed (N-06)", () => {
     expect(feed.statusCode).toBe(200);
     expect(feed.headers["content-type"]).toContain("text/calendar");
     const body = feed.body;
+    expect(body).toContain("LOCATION:Chez Jade");
     expect(body.startsWith("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n")).toBe(true);
     expect(body.endsWith("END:VCALENDAR\r\n")).toBe(true);
     expect(body).toContain(`UID:party-${partyId}@soiree-crew`);

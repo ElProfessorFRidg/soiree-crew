@@ -26,7 +26,7 @@ export const KINDS = {
   pollOpened: { channel: "plans", safety: false, canWait: true, category: null },
   /** O-36: a crew mate set a party for later, or a poll found its date. */
   partyPlanned: { channel: "plans", safety: false, canWait: true, category: null },
-  /** O-36: a party planned a while ago starts in a couple of hours. */
+  /** O-36: a party planned a while ago starts in a couple of hours, and this person has not answered. */
   partySoon: { channel: "plans", safety: false, canWait: false, category: null },
   /** O-40: a party someone said yes to takes place at another time. */
   partyMoved: { channel: "plans", safety: false, canWait: true, category: null },

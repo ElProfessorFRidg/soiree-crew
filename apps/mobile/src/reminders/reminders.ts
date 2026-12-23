@@ -432,11 +432,11 @@ async function cancelStale(prefix: string, keep: ReadonlySet<string>): Promise<v
  * party being cancelled or closed, takes its reminder away. Local only: no push involved.
  */
 export async function schedulePartyReminders(
-  parties: readonly { id: string; name: string; mood: string; crewName: string; guest?: { invitedBy: string | null }; startsAt: number; closedAt: number | null; myResponse: string }[],
+  parties: readonly { id: string; name: string; mood: string; crewName: string; place?: string; guest?: { invitedBy: string | null }; startsAt: number; closedAt: number | null; myResponse: string }[],
 ): Promise<void> {
   if (!supported) return;
   const now = Date.now();
-  const upcoming = parties.filter((p) => p.myResponse === "going" && p.closedAt === null && p.startsAt - PARTY_LEAD_MS > now);
+  const upcoming = parties.filter((p) => useAppStore.getState().partyReminderOn && p.myResponse === "going" && p.closedAt === null && p.startsAt - PARTY_LEAD_MS > now);
   const keep = new Set(upcoming.map((p) => `${PARTY_PREFIX}${p.id}`));
   await cancelStale(PARTY_PREFIX, keep);
   const { preferences, nudgesOn, launchedParties, drinks, remindersMutedUntil } = useAppStore.getState();
@@ -472,7 +472,7 @@ export async function schedulePartyReminders(
     const crew = p.crewName || p.guest?.invitedBy;
     await Notifications.scheduleNotificationAsync({
       identifier: `${PARTY_PREFIX}${p.id}`,
-      content: { title: i18n.t("reminders.partySoonTitle", { party: name, time }), body: crew ? i18n.t(variantKey("reminders.partySoonBody", p.id), { crew }) : i18n.t("reminders.partySoonAlone"), data: { url: `/live?id=${p.id}` } },
+      content: { title: i18n.t("reminders.partySoonTitle", { party: name, time }), body: p.place ? i18n.t("reminders.partySoonPlace", { place: p.place }) : crew ? i18n.t(variantKey("reminders.partySoonBody", p.id), { crew }) : i18n.t("reminders.partySoonAlone"), data: { url: `/live?id=${p.id}` } },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(p.startsAt - PARTY_LEAD_MS) },
     }).catch(() => undefined);
   }

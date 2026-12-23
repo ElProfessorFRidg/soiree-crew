@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Field } from "@/crew/Field";
 import { useT } from "@/i18n";
@@ -13,7 +13,6 @@ import { ApiError } from "@/server/api";
 import { ProfileLoadState } from "@/profile/ProfileLoadState";
 import { useProfile } from "@/profile/useProfile";
 import { setReviewAudience } from "@/server/placeData";
-import { Button } from "@/ui/Button";
 import { Chip, Panel, Segmented, Switch } from "@/ui/controls";
 import { Screen } from "@/ui/Screen";
 import { Text } from "@/ui/Text";
@@ -34,8 +33,27 @@ export default function EditProfileScreen() {
   const country = draft?.context === context ? draft.country : profile?.sections.identity?.country ?? "";
   const setBio = (value: string) => setDraft({ context, bio: value, country });
   const setCountry = (value: string) => setDraft({ context, bio, country: value });
-  const [busy, setBusy] = useState(false);
   const offline = showFailure(i18n);
+  // Everything on this page saves as it changes, these two when one is done writing, or leaves without closing the keyboard.
+  const saveText = () => {
+    const known = profile?.sections.identity;
+    if (!known || draft?.context !== context) return;
+    const next = { bio: draft.bio.trim(), country: draft.country.trim() };
+    if (next.bio === known.bio && next.country === known.country) return;
+    setProfile((p) => (p?.sections.identity ? { ...p, sections: { ...p.sections, identity: { ...p.sections.identity, ...next } } } : p));
+    void saveProfile(next)
+      .then(() => showToast({ message: i18n.t("common.saved") }))
+      .catch((error: unknown) => {
+        // The words stay in the field, and are sent again the next time.
+        setProfile((p) => (p?.sections.identity ? { ...p, sections: { ...p.sections, identity: { ...p.sections.identity, bio: known.bio, country: known.country } } } : p));
+        offline(error);
+      });
+  };
+  const leaving = useRef(saveText);
+  useEffect(() => {
+    leaving.current = saveText;
+  });
+  useEffect(() => () => leaving.current(), []);
 
   if (!profile?.audiences) return <Screen back title={i18n.t("people.edit")} withToasts onRefresh={connected ? refresh : undefined}>
     <ProfileLoadState connected={connected} loading={loading} error={error ?? (profile ? new ApiError({ kind: "http", status: 502, code: "api_response_incompatible" }) : null)} onRetry={refresh} />
@@ -70,21 +88,8 @@ export default function EditProfileScreen() {
         shown={profile.sections.identity?.photoShown ?? false}
         onShown={(photoShown) => setProfile((p) => (p?.sections.identity ? { ...p, sections: { ...p.sections, identity: { ...p.sections.identity, photoShown } } } : p))}
       />
-      <Field label={i18n.t("people.bio")} placeholder={i18n.t("people.bioPlaceholder")} value={bio} onChangeText={setBio} maxLength={160} multiline />
-      <Field label={i18n.t("people.country")} placeholder={i18n.t("people.countryPlaceholder")} value={country} onChangeText={setCountry} maxLength={60} />
-      <Button
-        label={i18n.t("common.save")}
-        variant="secondary"
-        height={48}
-        loading={busy}
-        onPress={() => {
-          setBusy(true);
-          void saveProfile({ bio: bio.trim(), country: country.trim() })
-            .then(() => showToast({ message: i18n.t("common.saved") }))
-            .catch(offline)
-            .finally(() => setBusy(false));
-        }}
-      />
+      <Field label={i18n.t("people.bio")} placeholder={i18n.t("people.bioPlaceholder")} value={bio} onChangeText={setBio} onBlur={saveText} maxLength={160} multiline />
+      <Field label={i18n.t("people.country")} placeholder={i18n.t("people.countryPlaceholder")} value={country} onChangeText={setCountry} onBlur={saveText} maxLength={60} autoComplete="country" returnKeyType="done" />
 
       <BirthdayEditor
         initial={profile.sections.birthday}

@@ -51,10 +51,11 @@ async function party(user: User, crewId: string, startsAt: number, name = "Samed
   expect(res.statusCode).toBe(201);
   return id;
 }
-async function poll(user: User, crewId: string, title = "Le Nouvel An") {
+const placeOf = async (user: User, id: string) => ((await app.inject({ method: "GET", url: "/v1/parties", headers: user.auth })).json() as { parties: { id: string; place: string }[] }).parties.find((p) => p.id === id)?.place;
+async function poll(user: User, crewId: string, title = "Le Nouvel An", place = "") {
   const slots = [2, 3].map((days) => ({ id: randomUUID(), startsAt: START + days * DAY + 9 * HOUR, endsAt: START + days * DAY + 15 * HOUR }));
   const id = randomUUID();
-  const res = await app.inject({ method: "POST", url: `/v1/crews/${crewId}/polls`, headers: user.auth, payload: { id, title, slots } });
+  const res = await app.inject({ method: "POST", url: `/v1/crews/${crewId}/polls`, headers: user.auth, payload: { id, title, place, slots } });
   return { id, first: slots[0]!, second: slots[1]!, status: res.statusCode };
 }
 const vote = (user: User, id: string, votes: Record<string, string>) => app.inject({ method: "PUT", url: `/v1/polls/${id}/votes`, headers: user.auth, payload: { votes } });
@@ -109,6 +110,20 @@ describe("a party set for later (O-36)", () => {
     expect((await about(malik, "partyPlanned"))[0]!.readAt).not.toBeNull();
   });
 
+  it("says where it is, keeps the place of the poll it comes from, and lets only its author move it", async () => {
+    const { users, crewId } = await crew("jade", "malik");
+    const [jade, malik] = users as [User, User];
+    const asked = await poll(jade, crewId, "Raclette", "Chez Jade");
+    const { partyId } = (await close(jade, asked.id, asked.first.id)).json() as { partyId: string };
+    expect(await placeOf(malik, partyId)).toBe("Chez Jade");
+    const move = (user: User, place: string) => app.inject({ method: "PATCH", url: `/v1/parties/${partyId}/settings`, headers: user.auth, payload: { place } });
+    expect((await move(malik, "Ailleurs")).statusCode).toBe(403);
+    expect((await move(jade, "  Le Zinc ")).statusCode).toBe(200);
+    expect(await placeOf(malik, partyId)).toBe("Le Zinc");
+    // An older app says nothing of a place: none is made up.
+    expect(await placeOf(malik, await party(jade, crewId, START + 4 * DAY))).toBe("");
+  });
+
   it("stops ringing the crew for someone who plans without end", async () => {
     const { users, crewId } = await crew("jade", "malik");
     for (let i = 1; i <= 9; i++) await party(users[0]!, crewId, START + i * DAY, `Soirée ${i}`);
@@ -126,8 +141,9 @@ describe("a party set for later (O-36)", () => {
     clock = START + DAY - 2 * HOUR;
     await sweepPartySoon(ctx);
     await sweepPartySoon(ctx);
-    expect(await about(jade, "partySoon")).toMatchObject([{ params: { going: true, party: "Samedi au Zinc" } }]);
-    expect((await about(malik, "partySoon"))[0]!.params.going).toBeUndefined();
+    // Jade said yes: her own phone reminds her.
+    expect(await about(jade, "partySoon")).toHaveLength(0);
+    expect(await about(malik, "partySoon")).toMatchObject([{ params: { party: "Samedi au Zinc" } }]);
     expect(await about(ines, "partySoon")).toHaveLength(0);
   });
 

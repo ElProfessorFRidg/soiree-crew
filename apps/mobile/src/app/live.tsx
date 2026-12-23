@@ -12,7 +12,7 @@ import { easings } from "@/motion/easing";
 import { haptic } from "@/motion/haptics";
 import { PartyAnswer } from "@/party/PartyAnswer";
 import { ApiError } from "@/server/api";
-import { cancelParty, closeParty, refreshLiveParty, reopenParty, setPartyStatus, setQuietAfter, useCrewData, type LiveMember } from "@/server/crewData";
+import { cancelParty, closeParty, refreshLiveParty, reopenParty, setPartyStatus, setQuietAfter, useCrewData, type LiveMember, type Party } from "@/server/crewData";
 import { mapUrl } from "@/party/NightAlerts";
 import { paceTrend, planActions, silenceMs } from "@/party/rules";
 import { Stepper } from "@/ui/Stepper";
@@ -33,6 +33,10 @@ import { startSharing, stopSharing, useLiveShare } from "@/location/liveShare";
 import { showFailure } from "@/server/errors";
 import { confirmAction } from "@/ui/confirm";
 import { OpenPartyPanel } from "@/crew/OpenParty";
+import { placeOnMap } from "@/crew/nights";
+import { refreshVenues, useVenueData } from "@/server/venueData";
+import { Icon } from "@/ui/Icon";
+import { DirectionsButton } from "@/venues/DirectionsButton";
 import { ReportPanel } from "@/moderation/ReportPanel";
 import { OpenSettingsButton } from "@/system/OpenSettingsButton";
 
@@ -189,6 +193,25 @@ function QuietSetting({ partyId, minutes }: { partyId: string; minutes: number }
   );
 }
 
+/** Where it is; the way there too, as long as I have not arrived and the crew has the place on its map. */
+function PartyPlace({ party }: { party: Party }) {
+  const theme = useTheme();
+  const venue = useVenueData((state) => placeOnMap(party.place, state.byCrew[party.crewId]?.venues));
+  useEffect(() => {
+    // Someone invited from outside the crew has no map of it: the words stay.
+    if (!party.guest && !useVenueData.getState().byCrew[party.crewId]) void refreshVenues(party.crewId).catch(() => undefined);
+  }, [party.crewId, party.guest]);
+  return (
+    <>
+      <View style={styles.place}>
+        <Icon name="pin" size={18} color={theme.textMuted} />
+        <Text style={styles.flex}>{party.place}</Text>
+      </View>
+      {venue && !party.myArrivedAt ? <DirectionsButton lat={venue.lat} lng={venue.lng} label={venue.name} /> : null}
+    </>
+  );
+}
+
 export default function LiveScreen() {
   const i18n = useT();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -267,6 +290,7 @@ export default function LiveScreen() {
   return (
     <Screen back brand title={party?.name || live?.party.name || i18n.t("live.title")} withToasts>
       {party && party.startsAt > now ? <Text variant="h3">{formatDayTime(party.startsAt, i18n, hourCycle)}</Text> : null}
+      {party?.place && !ended ? <PartyPlace party={party} /> : null}
       {live && stage === "on" ? <Text variant="small">{i18n.t("live.updated", { time: formatClock(live.fetchedAt, i18n.language, hourCycle) })}</Text> : null}
       {party && !ended ? <PartyAnswer party={party} title={party.name || i18n.t("live.title")} /> : null}
       <View>
@@ -342,6 +366,7 @@ const styles = StyleSheet.create({
   member: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 64, paddingVertical: 10, borderBottomWidth: 1 },
   tags: { flexDirection: "row", flexWrap: "wrap", gap: 6, alignItems: "center", marginTop: 4 },
   bac: { alignItems: "flex-end", gap: 2 },
+  place: { flexDirection: "row", alignItems: "center", gap: 8 },
   switchRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48 },
   feed: { gap: 8 },
   feedRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 32 },
