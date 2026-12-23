@@ -5839,6 +5839,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51327967508.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• Short Straw is a mousetrap under every finger: they snap one after the other, and the last one is for you",
+      "date": "2026-12-23T12:17:40Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51326523318.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Face-off is two fists that hit each other: the loser ends flat, with their name on it",
@@ -6008,18 +6017,17 @@
       "appID": "app.soireecrew.mobile.preview",
       "tintColor": "F4B33D",
       "notify": false
-    },
-    {
-      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51269916756.1",
-      "title": "Soirée Crew Preview 0.2.89 · OTA",
-      "caption": "• Count nearby prices in the money of the place, and ask before deleting words",
-      "date": "2026-12-23T07:00:45Z",
-      "appID": "app.soireecrew.mobile.preview",
-      "tintColor": "F4B33D",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-ipad-51327967508.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T12:17:40Z",
+      "notes": "• Short Straw is a mousetrap under every finger: they snap one after the other, and the last one is for you"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-ipad-51326523318.1",
       "channel": "preview",
