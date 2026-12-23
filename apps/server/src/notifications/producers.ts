@@ -61,6 +61,24 @@ export async function notifyPlanChanged(
   });
 }
 
+type Night = { id: string; crew_id: string; name: string };
+
+/** N-41: the people at the party can join before it starts. */
+export async function notifyMissionsOpen(ctx: Context, party: Night, userId: string): Promise<void> {
+  await notifyLater(ctx, await stillThere(ctx, party.id), { kind: "missionsOpen", actorId: userId, partyId: party.id, crewId: party.crew_id, refId: party.id, collapseKey: `missions:${party.id}`, params: { name: await nameOf(ctx, userId) } });
+}
+
+/** N-41: only the target can say whether it is true. */
+export async function notifyMissionClaim(ctx: Context, party: Night, userId: string, targetId: string): Promise<void> {
+  await notifyLater(ctx, [targetId], { kind: "missionClaim", actorId: userId, partyId: party.id, crewId: party.crew_id, refId: party.id, collapseKey: `claim:${party.id}`, params: { name: await nameOf(ctx, userId) } });
+}
+
+/** N-43: whoever said yes and is not home hears where everyone is going; so does someone still on their way. */
+export async function notifyMoveOn(ctx: Context, party: Night, userId: string, stop: { id: string; name: string }): Promise<void> {
+  const rows = await ctx.db.query<{ user_id: string }>("select user_id from party_members where party_id = $1 and response = 'going' and home_safe_at is null", [party.id]);
+  await notifyLater(ctx, rows.map((m) => m.user_id), { kind: "moveOn", actorId: userId, partyId: party.id, crewId: party.crew_id, refId: party.id, collapseKey: `move:${party.id}`, params: { name: await nameOf(ctx, userId), venue: stop.name } });
+}
+
 /** N-03: the crew hears about a "who's in?" call; the reply buttons answer it (QOL-03). */
 export async function notifyOutCall(ctx: Context, crewId: string, callId: string, userId: string): Promise<void> {
   await notifyLater(ctx, await crewMembers(ctx, crewId), { kind: "outCall", actorId: userId, crewId, refId: callId, params: { name: await nameOf(ctx, userId) } });

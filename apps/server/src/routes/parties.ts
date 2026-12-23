@@ -8,6 +8,9 @@ import { notifyPlanChanged, notifyRecapReady } from "../notifications/producers"
 import { closeEnded, HOME_WINDOW_MS, keepGoing, MAX_PARTY_MS, MAX_TRIP_MS, OPEN_CHECK_IN_MS, reopenParty, signOfLife, tellNewEnds, WAS_THERE } from "../partyLife";
 import { partyPlace, partySchema, responseSchema } from "../schemas";
 import { notifyNewParty } from "../plans";
+import { betSummary } from "./bets";
+import { missionSummary } from "./missions";
+import { stopsOf } from "./stops";
 
 const HOUR_MS = 3_600_000;
 /** QOL-10: the last known position shown with a low battery stays this long. */
@@ -652,7 +655,9 @@ export function partyRoutes(app: FastifyInstance, ctx: Context): void {
       };
     });
 
-    return { party: partyView(party, now), members: view, serverTime: now };
+    // N-41 to N-43: enough for the party screen to show them without asking three more times.
+    const night = { missions: await missionSummary(ctx, party.id, user.id), bets: await betSummary(ctx, party, user.id), stops: await stopsOf(ctx, party.id) };
+    return { party: partyView(party, now), members: view, night, serverTime: now };
   });
 
   /** O-40: the creator or an admin can close early; a closed party takes no new drinks. */

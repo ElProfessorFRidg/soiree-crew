@@ -332,6 +332,14 @@ export function accountRoutes(app: FastifyInstance, ctx: Context): void {
        join game_results r on r.id = gm.result_id where gm.user_id = $1 order by r.played_at`,
     );
 
+    const missions = await all(
+      "select r.party_id, r.started_at, r.ended_at, p.hits, p.out_at, (r.winner_id = $1) as won from mission_players p join mission_rounds r on r.id = p.round_id where p.user_id = $1 order by p.joined_at",
+    );
+    const bets = await all(
+      `select b.party_id, b.question, b.stake, b.created_at, (b.created_by = $1) as mine, b.outcome, b.settled_at, k.side as picked from party_bets b
+       left join party_bet_picks k on k.bet_id = b.id and k.user_id = $1 where b.created_by = $1 or k.user_id = $1 order by b.created_at`,
+    );
+    const partyStops = await all("select id, party_id, name, at, created_at from party_stops where created_by = $1 order by at");
     const reviews = await all("select r.id, v.name as venue, r.ratings, r.text, r.audience, r.visited_at, r.created_at, r.updated_at from place_reviews r join venues v on v.id = r.venue_id where r.user_id = $1 order by r.created_at");
     const photos = await all("select id, party_id, width, height, bytes, created_at from photos where user_id = $1 order by created_at");
     const profilePhoto = (await all("select id, bytes, updated_at, shown from profile_photos where user_id = $1"))[0] ?? null;
@@ -361,6 +369,9 @@ export function accountRoutes(app: FastifyInstance, ctx: Context): void {
       friendships,
       blocks,
       games,
+      missions,
+      bets,
+      partyStops,
       reviews,
       photos,
       profilePhoto,
