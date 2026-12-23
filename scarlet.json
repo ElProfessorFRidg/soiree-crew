@@ -13,16 +13,16 @@
       "description": "• Les 15 jeux ont été entièrement redessinés : une bombe qui porte ton prénom, une vraie roue, une fusée, deux portes, un coffre par personne, un carnet à dessin. Tes tables, tes réglages et tes records restent.\n• Dessine vite en ligne : le code te fait entrer tout seul, la feuille reste grande au-dessus du clavier, et tu reprends ta partie si l'app se ferme.\n• Une soirée, c'est une soirée : verres, eau et rappels repartent de zéro à chaque nouvelle soirée. Si tu ne notes pas ton eau, l'app ne dit plus que tu n'en as pas bu.\n• Le lendemain a son propre écran, l'eau d'abord, avec ta dernière soirée à portée de main.\n• Tu te reconnectes sur un autre téléphone : tu vois ce qui est revenu, et rien ne t'est demandé deux fois.\n• La carte des bars s'ouvre là où tu es, avec Plans d'Apple à partir d'iOS 18.\n• Une soirée peut être déplacée, annulée ou rouverte pendant 30 minutes, et elle a un lieu avec l'itinéraire.\n• Ta photo de profil peut être vue par ton crew et tes amis, seulement si tu dis oui.\n• L'alerte de silence attend plus longtemps quand quelqu'un de réveillé est avec toi, et « Je suis rentré·e » répond toujours depuis l'écran verrouillé.",
       "bundleID": "app.soireecrew.mobile",
       "screenshots": [
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.64%2Bbuild.380/iphone/01-party.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.64%2Bbuild.380/iphone/08-add-drink.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.64%2Bbuild.380/iphone/09-curve.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.64%2Bbuild.380/iphone/03-games.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.64%2Bbuild.380/iphone/07-my-stats.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.64%2Bbuild.380/iphone/12-history.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.64%2Bbuild.380/iphone/11-leaderboard.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.64%2Bbuild.380/iphone/04-bars.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.64%2Bbuild.380/iphone/05-me.png",
-        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.64%2Bbuild.380/iphone/10-limits.png"
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.92%2Bbuild.465/iphone/01-party.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.92%2Bbuild.465/iphone/08-add-drink.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.92%2Bbuild.465/iphone/09-curve.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.92%2Bbuild.465/iphone/03-games.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.92%2Bbuild.465/iphone/07-my-stats.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.92%2Bbuild.465/iphone/12-history.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.92%2Bbuild.465/iphone/11-leaderboard.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.92%2Bbuild.465/iphone/04-bars.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.92%2Bbuild.465/iphone/05-me.png",
+        "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.92%2Bbuild.465/iphone/10-limits.png"
       ]
     },
     {
