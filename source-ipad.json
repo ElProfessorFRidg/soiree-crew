@@ -5839,6 +5839,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51350117293.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• Fix what an independent review of the redrawn games found: secrets that stayed open, a phone that overheated, names out of order",
+      "date": "2026-12-23T14:10:03Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51346300252.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Clear out the old game screens that nothing uses any more",
@@ -6008,18 +6017,17 @@
       "appID": "app.soireecrew.mobile.preview",
       "tintColor": "F4B33D",
       "notify": false
-    },
-    {
-      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51288288988.1",
-      "title": "Soirée Crew Preview 0.2.89 · OTA",
-      "caption": "• Write more lines for coming back, going out and quiet mornings",
-      "date": "2026-12-23T08:49:01Z",
-      "appID": "app.soireecrew.mobile.preview",
-      "tintColor": "F4B33D",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-ipad-51350117293.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T14:10:03Z",
+      "notes": "• Fix what an independent review of the redrawn games found: secrets that stayed open, a phone that overheated, names out of order"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-ipad-51346300252.1",
       "channel": "preview",
