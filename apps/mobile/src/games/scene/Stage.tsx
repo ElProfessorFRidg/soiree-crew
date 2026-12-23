@@ -58,7 +58,12 @@ interface StageProps {
   scene: Scene;
   shell: ShellActions;
   gameId: GameId;
+  /** The name of the game by default. */
+  title?: string;
   status: string | null;
+  /** See the header. */
+  alone?: boolean;
+  bare?: boolean;
   /** While somebody plays against the clock nobody reads the rules. */
   helpHidden?: boolean;
   tones: Pick<GroundTones, "wall">;
@@ -79,7 +84,7 @@ interface StageProps {
 }
 
 /** Frame of the games that are one drawing: a ground in somebody's colour, the drawing, the dock, the header on top. */
-export function Stage({ scene, shell, gameId, status, helpHidden = false, tones, dockColour, from, snap = false, dockKey, dock, spoken, children, front }: StageProps) {
+export function Stage({ scene, shell, gameId, title, status, alone, bare, helpHidden = false, tones, dockColour, from, snap = false, dockKey, dock, spoken, children, front }: StageProps) {
   const g = useGameT();
   const { frame, calm, drunk } = scene;
   const header = useShellHeader(shell);
@@ -99,7 +104,7 @@ export function Stage({ scene, shell, gameId, status, helpHidden = false, tones,
         </Dock>
       )}
       {front}
-      <SceneHeader top={frame.headTop} title={g.t(`games.${gameId}.name`)} status={status} ink={ink} drunk={drunk} helpHidden={helpHidden} {...header} />
+      <SceneHeader top={frame.headTop} title={title ?? g.t(`games.${gameId}.name`)} status={status} alone={alone} bare={bare} ink={ink} drunk={drunk} helpHidden={helpHidden} {...header} />
     </View>
   );
 }

@@ -55,6 +55,10 @@ export interface SceneHeaderProps {
   ink: SharedValue<readonly number[]>;
   /** Live phases: "?" leaves without moving the others. */
   helpHidden: boolean;
+  /** Nobody is at the table yet: there is no list to open. */
+  alone?: boolean;
+  /** Something else takes the place of the title for a while. */
+  bare?: boolean;
   /** Adaptive levels 2 and 3. */
   drunk: boolean;
   onBack: () => void;
@@ -67,7 +71,7 @@ export interface SceneHeaderProps {
 }
 
 /** Header of a scene: 44 px straight on the drawing, no boxes. */
-export const SceneHeader = memo(function SceneHeader({ top, title, status, ink, helpHidden, drunk, onBack, onHelp, onPlayers, onDrink, home, labels }: SceneHeaderProps) {
+export const SceneHeader = memo(function SceneHeader({ top, title, status, ink, helpHidden, alone = false, bare = false, drunk, onBack, onHelp, onPlayers, onDrink, home, labels }: SceneHeaderProps) {
   const words = (first: string) => (
     <TwoTones ink={ink} spot={1}>
       {(colour) => (
@@ -90,12 +94,12 @@ export const SceneHeader = memo(function SceneHeader({ top, title, status, ink, 
         <TwoTones ink={ink} spot={0}>{(colour) => <Glyph d={BACK} colour={colour} stroked />}</TwoTones>
       </Pressable>
       {home ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={home.label} onPress={home.onPress} style={[styles.words, styles.home]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={home.label} onPress={home.onPress} disabled={bare} style={[styles.words, styles.home, bare && styles.gone]} accessibilityElementsHidden={bare} importantForAccessibility={bare ? "no-hide-descendants" : "auto"}>
           <TwoTones ink={ink} spot={1}>{(colour) => <Glyph d={HOME} colour={colour} size={24} />}</TwoTones>
           {words(home.label)}
         </Pressable>
       ) : (
-        <View style={styles.words} accessible accessibilityRole="header" accessibilityLabel={status ? `${title}, ${status}` : title}>
+        <View style={[styles.words, bare && styles.gone]} accessible accessibilityRole="header" accessibilityLabel={status ? `${title}, ${status}` : title}>
           {words(title)}
         </View>
       )}
@@ -116,9 +120,11 @@ export const SceneHeader = memo(function SceneHeader({ top, title, status, ink, 
           )}
         </TwoTones>
       </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={labels.players} onPress={onPlayers} style={styles.target}>
-        <TwoTones ink={ink} spot={3}>{(colour) => <Glyph d={USERS} colour={colour} />}</TwoTones>
-      </Pressable>
+      {alone ? null : (
+        <Pressable accessibilityRole="button" accessibilityLabel={labels.players} onPress={onPlayers} style={styles.target}>
+          <TwoTones ink={ink} spot={3}>{(colour) => <Glyph d={USERS} colour={colour} />}</TwoTones>
+        </Pressable>
+      )}
       <Pressable accessibilityRole="button" accessibilityLabel={labels.drink} onPress={onDrink} style={[styles.target, drunk && styles.apart]}>
         <TwoTones ink={ink} spot={4}>{(colour) => <Glyph d={CUP} colour={colour} />}</TwoTones>
       </Pressable>

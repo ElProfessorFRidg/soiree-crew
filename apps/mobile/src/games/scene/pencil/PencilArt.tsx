@@ -8,6 +8,7 @@ import type { ShelfObject } from "../EndShelf";
 import { fitSize, textWidth } from "../metrics";
 import { f1, seeded, star, type Point } from "../shapes";
 import { cap, HEAVY, HOLES, nameEnd, PAD, pencilName, TEETH, tip, type SheetSpot } from "./layout";
+import { STUB, stubRoom, type ScoreRow } from "./room";
 import { SPLINTERS } from "./steps";
 
 const { ink, cream } = paint;
@@ -263,6 +264,83 @@ export const Plank = memo(function Plank({ id, text, width: w, height: h }: { id
     P(`M6 ${f1(h - 19)}L${f1(w - 10)} ${f1(h - 20)}L${f1(w - 11)} ${f1(h - 8.5)}L5.4 ${f1(h - 6.6)}Z`, tones.edge),
     T(w / 2, (h - 10) / 2 + size * 0.36, text, "numeral", size, ink, "middle"),
   );
+});
+
+// ---- a room: everybody has their own phone
+
+/** The phone of whoever holds it is away: half a pencil. */
+export const Stub = memo(function Stub({ id, length, thick, name }: { id: string; length: number; thick: number; name: string }) {
+  const end = length * STUB;
+  return picture(end + thick * 0.4, thick, null, shaft(personTones(id), thick, { x: cap(thick) - 2 }, { x: end, teeth: true }), rubber(thick), label(name, thick, stubRoom(length, thick)), splinters(end, thick, -1));
+});
+
+/** A strip of the pad with a few words above the big ones. */
+export const WordStrip = memo(function WordStrip({ top, word, width: w, height: h, room }: { top: string; word: string; width: number; height: number; /** For the words. */ room: number }) {
+  const small = Math.min(17, h * 0.23);
+  const size = fitSize(word, "numeral", h * 0.48, room);
+  return picture(w, h, null, B(7, 8, w - 8, h - 9, 4, SHADOW), B(2, 2, w - 8, h - 9, 4, SHEET, ink, 4), T(16, h * 0.07 + small, top, "bold", small, "#4C5552"), T(16, h * 0.57 + size * 0.355, word, "numeral", size, ink));
+});
+
+const SEPARATORS = " '’-.,&/";
+/** One dash for each letter to find, and the letters given away. */
+export const Letters = memo(function Letters({ mask, width: w, height: h }: { mask: readonly string[]; width: number; height: number }) {
+  const each = Math.min(h * 0.62, (w - 8) / Math.max(1, mask.length), 34);
+  const size = each * 1.22;
+  const from = (w - each * mask.length) / 2;
+  const y = h * 0.5 + size * 0.36;
+  return picture(
+    w,
+    h,
+    null,
+    ...mask.map((char, i) => {
+      const x = from + i * each;
+      if (char === " ") return null;
+      const dash = !SEPARATORS.includes(char) ? B(x + each * 0.09, y + 3, each * 0.82, 4.5, 2, cream) : null;
+      return all(dash, char === "_" ? null : T(x + each / 2, y - 2, char, "numeral", size, cream, "middle"));
+    }),
+  );
+});
+
+/** Stamped across the sheet, for a moment. */
+export const Stamp = memo(function Stamp({ text, width }: { text: string; width: number }) {
+  const size = fitSize(text, "numeral", 56, width - 44);
+  const w = textWidth(text, "numeral", size) + 44;
+  const h = size * 1.4;
+  return pictureAt(1, [-w / 2, -h / 2, w, h], B(-w / 2 + 2.5, -h / 2 + 2.5, w - 5, h - 5, 8, paint.amber, ink, HEAVY), T(0, size * 0.355, text, "numeral", size, ink, "middle"));
+});
+
+/** It comes from outside the screen: no rubber. Place and name on the wood, the points after its point. */
+export const ScorePencil = memo(function ScorePencil({ id, name, place, score, row, names }: { id: string; name: string; place: number; score: number; row: ScoreRow; names: number }) {
+  const { length, thick: t, name: size } = row;
+  const end = length - tip(t);
+  const middle = (at: number) => t * 0.46 + at * 0.355;
+  const digits = t * 0.66;
+  return picture(
+    length + textWidth(String(score), "numeral", digits) + t * 0.4,
+    t,
+    null,
+    shaft(personTones(id), t, { x: -4 }, { x: end + 2 }),
+    G(`translate(${f1(end)} 0)`, point(t)),
+    T(14, middle(t * 0.6), String(place), "numeral", t * 0.6),
+    T(names, middle(size), name, "numeral", size),
+    T(length + t * 0.14, t * 0.5 + digits * 0.355, String(score), "numeral", digits, cream),
+  );
+});
+
+/** While no room is open, somebody has already drawn on the page. */
+const DOODLE: readonly (readonly [colour: string, points: string])[] = [
+  [ink, "72 176 76 140 81 104 85 70"], [ink, "129 177 124 142 119 104 115 71"], [ink, "78 71 100 69 123 70"], [ink, "86 70 85 50 87 44"], [ink, "114 69 115 52 113 44"],
+  [ink, "80 45 91 32 101 20 111 33 121 45 100 44 80 45"], [ink, "94 177 94 164 99 159 105 164 105 177"],
+  ["#C2412E", "80 106 92 108 106 107 119 105"], ["#C2412E", "80 111 95 114 119 111"], ["#C2412E", "79 117 96 119 120 116"], ["#C2412E", "76 142 92 145 110 144 124 141"], ["#C2412E", "76 148 92 151 125 148"],
+  ["#B57A0F", "122 54 146 46 178 36"], ["#B57A0F", "122 58 150 60 184 62"], ["#B57A0F", "78 55 54 47 24 38"], ["#B57A0F", "78 59 50 61 18 65"],
+  ["#2F6F8F", "8 182 20 176 32 183 46 177 60 184 74 178 90 184 106 178 122 185 138 178 154 184 170 177 190 183"],
+];
+const doodle: readonly Stroke[] = DOODLE.map(([colour, points], i) => {
+  const at = points.split(" ").map((n) => Number(n) / 200);
+  return { id: String(i), colour, width: 0.018, points: at.filter((_, j) => j % 2 === 0).map((x, j) => ({ x, y: at[2 * j + 1]! })) };
+});
+export const Doodle = memo(function Doodle({ size }: { size: number }) {
+  return <Drawn strokes={doodle} width={size} height={size} />;
 });
 
 // ---- the tools

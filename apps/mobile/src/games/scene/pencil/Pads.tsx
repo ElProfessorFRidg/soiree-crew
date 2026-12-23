@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 import { scaled } from "@crew/design-tokens";
-import type { DrawingTransport, Picture } from "@crew/games";
+import type { DrawingTransport, Picture, Stroke } from "@crew/games";
 import { haptic } from "@/motion/haptics";
 import { bezier, CURVES } from "../curves";
 import { run } from "../clock";
@@ -16,6 +16,7 @@ import type { Person } from "../safe/Safes";
 import { Lines } from "../secret/Lines";
 import { sentence } from "../sentence";
 import { useClock } from "../useClock";
+import { useMoves } from "../useMoves";
 import type { Scene } from "../useScene";
 import { Words } from "../Words";
 import { InkSheet } from "./InkSheet";
@@ -124,12 +125,15 @@ export const LivePencil = memo(function LivePencil({ person, lying, share, calm 
 
 interface BoardProps {
   scene: Scene;
-  layout: DrawLayout;
+  layout: Pick<DrawLayout, "pad" | "canvas" | "pencil" | "count">;
   person: Person;
   transport: DrawingTransport;
   picture: Picture;
   colour: string;
+  /** A finger may draw. */
   enabled: boolean;
+  /** The clock runs: the last seconds shake the pencil. */
+  running?: boolean;
   label: string;
   /** Seconds left, out of so many. */
   count: number;
@@ -138,15 +142,19 @@ interface BoardProps {
   countLabel: string;
   /** Where the pad and the pencil were while it was shut. */
   from: ReadyLayout | null;
+  /** Nothing was on the table: a new pad comes up, then its pencil. */
+  comes?: boolean;
 }
 
 /** The sheet, open, under a pencil that wears out. */
-export function Board({ scene, layout, person, transport, picture, colour, enabled, label, count, seconds, countLabel, from }: BoardProps) {
-  const { calm, drunk } = scene;
+export function Board({ scene, layout, person, transport, picture, colour, enabled, running = enabled, label, count, seconds, countLabel, from, comes = false }: BoardProps) {
+  const { frame, calm, drunk } = scene;
   const { pad, pencil, canvas } = layout;
-  const enter = useClock(GO, calm || from === null);
+  const enter = useClock(comes ? ARRIVE : GO, calm || (from === null && !comes));
   const [start] = useState(from);
+  const [first] = useState({ pad, pencil });
   const keys = useMemo(() => {
+    if (comes) return { pad: padComes(frame.height - first.pad.y + 40), pencil: pencilComes(frame.width * 1.1, 0) };
     if (!start) return { pad: REST, pencil: REST };
     const [was, held] = [start.pad, start.pencil];
     const s = held.thick / pencil.thick;
@@ -154,36 +162,40 @@ export function Board({ scene, layout, person, transport, picture, colour, enabl
       pad: padGrows({ x: middle(was) - middle(pad), y: was.y + was.height / 2 - pad.y - pad.height / 2, sx: was.width / pad.width, sy: was.height / pad.height }),
       pencil: pencilRises({ x: held.x + held.length / 2 - pencil.x - pencil.length / 2, y: held.y + held.thick / 2 - pencil.y - pencil.thick / 2, r: held.turn, sx: s, sy: s }),
     };
-  }, [start, pad.width, pad.height, pencil.length]);
+  }, [start, first]);
   const shake = useSharedValue(SHAKE);
-  const late = enabled && count <= CRACKS[0] && count > 0;
+  const late = running && count <= CRACKS[0] && count > 0;
   useEffect(() => {
     if (!late) return;
     haptic.holdTick();
     if (!calm) run(shake, SHAKE);
   }, [late ? count : 0]);
-  const cracks = enabled ? CRACKS.filter((at) => count <= Math.ceil(at)).length : 0;
+  const cracks = running ? CRACKS.filter((at) => count <= Math.ceil(at)).length : 0;
+  const sheet = useMoves(pad, calm);
+  const lying = useMoves({ x: pencil.x, y: pencil.y, width: pencil.length, height: pencil.thick }, calm);
+  const inside = useMemo(() => ({ x: canvas.x - pad.x, y: canvas.y - pad.y, width: canvas.width, height: canvas.height }), [canvas, pad]);
   return (
-    <Animated.View entering={from === null ? FadeIn.duration(150) : undefined} style={StyleSheet.absoluteFill} pointerEvents="box-none">
-      <View style={[styles.at, { left: pad.x, top: pad.y }]} pointerEvents="none">
-        <Part clock={enter} keys={keys.pad} style={{ width: pad.width, height: pad.height }}>
-          <PadBody width={pad.width} height={pad.height} />
+    <Animated.View entering={from === null && !comes ? FadeIn.duration(150) : undefined} style={StyleSheet.absoluteFill} pointerEvents="box-none">
+      <Animated.View style={[styles.at, { left: pad.x, top: pad.y, width: pad.width, height: pad.height }, sheet]} pointerEvents="box-none">
+        {/* What is on the sheet moves with it: somebody may have drawn before this phone came. */}
+        <Part clock={enter} keys={keys.pad} style={{ width: pad.width, height: pad.height }} live>
+          <View style={styles.at} pointerEvents="none">
+            <PadBody width={pad.width} height={pad.height} />
+          </View>
+          <InkSheet transport={transport} picture={picture} colour={colour} line={drunk ? 0.022 : 0.016} box={inside} enabled={enabled} label={label} />
+          <View style={styles.at} pointerEvents="none">
+            <Rings width={pad.width} />
+          </View>
         </Part>
-      </View>
-      <InkSheet transport={transport} picture={picture} colour={colour} line={drunk ? 0.022 : 0.016} box={canvas} enabled={enabled} label={label} />
-      <View style={[styles.at, { left: pad.x, top: pad.y }]} pointerEvents="none">
-        <Part clock={enter} keys={keys.pad} style={{ width: pad.width, height: pad.height }}>
-          <Rings width={pad.width} />
-        </Part>
-      </View>
-      <View style={[styles.at, { left: pencil.x, top: pencil.y }]} pointerEvents="none">
+      </Animated.View>
+      <Animated.View style={[styles.at, { left: pencil.x, top: pencil.y, width: pencil.length, height: pencil.thick }, lying]} pointerEvents="none">
         <Part clock={enter} keys={keys.pencil} style={{ width: pencil.length, height: pencil.thick }}>
           <Part clock={shake} keys={SHAKES} style={{ width: pencil.length, height: pencil.thick }}>
             <LivePencil person={person} lying={pencil} share={seconds > 0 ? count / seconds : 0} calm={calm} />
             {cracks > 0 ? <CrackLines x={nameEnd(person.name, pencil.thick) + pencil.thick * 0.02} thick={pencil.thick} count={cracks} /> : null}
           </Part>
         </Part>
-      </View>
+      </Animated.View>
       <Count layout={layout} count={count} label={countLabel} seconds={seconds} />
     </Animated.View>
   );
@@ -204,7 +216,7 @@ export const Count = memo(function Count({ layout, count, seconds, label }: { la
 });
 
 /** The pad as it was a moment ago, without its sheet: it drops under the table. */
-function PadGoes({ clock, layout, at, down, person }: { clock: SharedValue<number>; layout: DrawLayout; at: number; down: number; /** Whose stub goes with it. */ person?: Person }) {
+function PadGoes({ clock, layout, at, down, person }: { clock: SharedValue<number>; layout: Pick<DrawLayout, "pad" | "pencil">; at: number; down: number; /** Whose stub goes with it. */ person?: Person }) {
   const { pad, pencil } = layout;
   const keys = useMemo(() => padFalls(at, down), [at, down]);
   return (
@@ -227,31 +239,27 @@ function PadGoes({ clock, layout, at, down, person }: { clock: SharedValue<numbe
 }
 
 /** Where the torn sheet is while it is still on the pad, seen from where it ends. */
-const onPad = ({ pad }: DrawLayout, spot: SheetSpot) => ({ x: middle(pad) - spot.x, y: pad.y + PAD.top - (HOLES * spot.k + 4) / spot.k - spot.y });
+const onPad = ({ pad }: Pick<DrawLayout, "pad">, spot: SheetSpot) => ({ x: middle(pad) - spot.x, y: pad.y + PAD.top - (HOLES * spot.k + 4) / spot.k - spot.y });
 
-interface FoundProps {
+interface PinnedProps {
   scene: Scene;
-  board: DrawLayout;
-  layout: FoundLayout;
-  picture: Picture;
+  clock: SharedValue<number>;
+  board: Pick<DrawLayout, "pad" | "pencil" | "canvas">;
+  sheet: SheetSpot;
+  strokes: readonly Stroke[];
   drawer: Person;
-  winner: Person;
+  /** Whose pin. */
+  by: Person;
   /** "C'était « un phare »." */
   was: string;
-  title: string;
-  points: string;
 }
 
-/** The sheet is torn off, pinned on the wall, and whoever found it is named under it. */
-export function Found({ scene, board, layout, picture, drawer, winner, was, title, points }: FoundProps) {
+/** The sheet is torn off its pad and pinned on the wall. The pad and what is left of the pencil drop. */
+export function Pinned({ scene, clock, board, sheet, strokes, drawer, by, was }: PinnedProps) {
   const { frame, calm } = scene;
-  const { sheet, board: plank } = layout;
-  const [strokes] = useState(picture.strokes);
-  const clock = useClock(FOUND.length, calm);
-  const keys = useMemo(() => ({ sheet: tears(onPad(board, sheet), 1 / sheet.k), word: wordComes(380), points: wordComes(FOUND.points) }), [board, sheet]);
-  const score = useMemo(() => sentence(points, "title", layout.points.width, layout.points.height, 23 * Math.max(1, frame.scale), 15), [points, layout.points, frame.scale]);
+  const keys = useMemo(() => ({ sheet: tears(onPad(board, sheet), 1 / sheet.k), word: wordComes(380) }), [board, sheet]);
   return (
-    <Animated.View entering={calm ? FadeIn.duration(150) : undefined} exiting={calm ? undefined : pushedOff(frame.width)} style={StyleSheet.absoluteFill} pointerEvents="none">
+    <>
       {calm ? null : <PadGoes clock={clock} layout={board} at={FOUND.falls} down={frame.height} person={drawer} />}
       <View style={[styles.point, { left: sheet.x, top: sheet.y }]}>
         <Part clock={clock} keys={calm ? HUNG : keys.sheet} style={styles.point}>
@@ -263,22 +271,49 @@ export function Found({ scene, board, layout, picture, drawer, winner, was, titl
       </View>
       <View style={[styles.point, { left: sheet.x, top: sheet.y + 12 }]}>
         <Part clock={clock} keys={pinGoesIn} style={styles.point}>
-          <Pin id={winner.id} k={(frame.low || frame.wide ? 0.9 : 1.2) * Math.max(1, frame.scale * 0.8)} />
+          <Pin id={by.id} k={(frame.low || frame.wide ? 0.9 : 1.2) * Math.max(1, frame.scale * 0.8)} />
         </Part>
       </View>
+    </>
+  );
+}
+
+interface FoundProps {
+  scene: Scene;
+  board: DrawLayout;
+  layout: FoundLayout;
+  picture: Picture;
+  drawer: Person;
+  winner: Person;
+  was: string;
+  title: string;
+  points: string;
+}
+
+/** The sheet goes on the wall, and whoever found it is named under it. */
+export function Found({ scene, board, layout, picture, drawer, winner, was, title, points }: FoundProps) {
+  const { frame, calm } = scene;
+  const { sheet, board: plank } = layout;
+  const [strokes] = useState(picture.strokes);
+  const clock = useClock(FOUND.length, calm);
+  const score = useMemo(() => sentence(points, "title", layout.points.width, layout.points.height, 23 * Math.max(1, frame.scale), 15), [points, layout.points, frame.scale]);
+  return (
+    <Animated.View entering={calm ? FadeIn.duration(150) : undefined} exiting={calm ? undefined : pushedOff(frame.width)} style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Pinned scene={scene} clock={clock} board={board} sheet={sheet} strokes={strokes} drawer={drawer} by={winner} was={was} />
       <View style={[styles.at, { left: plank.x, top: plank.y }]}>
         <Part clock={clock} keys={boardLands} style={{ width: plank.width, height: plank.height }}>
           <Plank id={winner.id} text={title} width={plank.width} height={plank.height} />
         </Part>
       </View>
       <View style={[styles.at, { left: layout.points.x, top: layout.points.y }]}>
-        <Part clock={clock} keys={keys.points}>
+        <Part clock={clock} keys={pointsCome}>
           <Lines words={score} width={layout.points.width} />
         </Part>
       </View>
     </Animated.View>
   );
 }
+const pointsCome = wordComes(FOUND.points);
 const HUNG: readonly Key[] = [{ at: 0, r: PINNED }];
 const LEANS: readonly Key[] = [{ at: 0, r: 1.5 }];
 

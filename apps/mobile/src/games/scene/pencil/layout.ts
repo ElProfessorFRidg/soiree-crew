@@ -175,7 +175,7 @@ export interface SheetSpot {
 type Size = { width: number; height: number };
 
 /** The drawing at one scale, as large as the box allows, with a line for the word. */
-function sheetIn(canvas: Size, box: Box, line: number, most = 1): SheetSpot {
+export function sheetIn(canvas: Size, box: Box, line: number, most = 1): SheetSpot {
   const k = Math.max(0.12, Math.min(most, box.width / (canvas.width + 2 * PAD.side), (box.height - line) / (canvas.height + HOLES)));
   const height = (canvas.height + HOLES) * k + line;
   return { x: box.x + box.width / 2, y: box.y + Math.max(0, (box.height - height) * 0.4), k, width: (canvas.width + 2 * PAD.side) * k, height, line };

@@ -112,8 +112,10 @@ export interface Picture {
   /** The last stroke, or everything that was wiped when the sheet is still empty since. */
   undo: () => void;
   wipe: () => void;
-  /** Another turn: nothing comes back. */
+  /** Another turn, on one phone: nothing comes back. */
   clean: () => void;
+  /** The same when the sheet is emptied by somebody else. */
+  forget: () => void;
 }
 
 export function createPicture(transport: DrawingTransport): Picture {
@@ -145,6 +147,9 @@ export function createPicture(transport: DrawingTransport): Picture {
     clean() {
       wiped = [];
       if (strokes.length > 0) transport.send({ type: "clear" });
+    },
+    forget() {
+      wiped = [];
     },
   };
 }

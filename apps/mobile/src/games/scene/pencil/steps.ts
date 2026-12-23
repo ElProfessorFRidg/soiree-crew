@@ -116,3 +116,38 @@ export const titleSlams: readonly Key[] = [
   { at: BROKEN.title + 30, s: 1.24, o: 1, ease: "slam" },
   { at: BROKEN.title + 180, s: 1 },
 ];
+
+// ---- a room
+
+/** This phone has found it: slammed on the foot of the sheet. */
+export const BAND = 240;
+export const bandLands: readonly Key[] = [
+  { at: 0, y: -60, s: 1.5, r: -6, o: 0 },
+  { at: 20, o: 1, ease: "slam" },
+  { at: 180, y: 0, s: 0.97, r: 0, ease: "out" },
+  { at: BAND, s: 1 },
+];
+/** Nearly the word: stamped across the sheet, then gone. */
+export const STAMP = 1_300;
+export const stampFalls: readonly Key[] = [
+  { at: 0, s: 1.4, r: -4, o: 0 },
+  { at: 20, o: 1, ease: "slam" },
+  { at: 150, s: 1 },
+  { at: STAMP - 160, o: 1 },
+  { at: STAMP - 1, o: 0 },
+];
+/** A wrong one: the field says no. */
+export const NO = 180;
+export const saysNo: readonly Key[] = [{ at: 0, x: 0, ease: "out" }, { at: 45, x: 7, ease: "inOut" }, { at: 110, x: -6, ease: "inOut" }, { at: NO, x: 0 }];
+/** Once the sheet hangs: why it is over, then what everybody earns, one after the other. */
+export const REVEAL = { reason: 560, gains: 640, each: 50, length: 1_200 } as const;
+export const gainRises = (i: number): Key[] => {
+  const at = REVEAL.gains + i * REVEAL.each;
+  return [{ at, y: 30, o: 0, ease: "out" }, { at: at + 150, y: -3, o: 1, ease: "inOut" }, { at: at + 200, y: 0 }];
+};
+/** The last ones first: the longest pencil comes in when everybody is looking. */
+export const SCORES = 1_300;
+export const scoreSlides = (i: number, count: number, width: number): Key[] => {
+  const at = 120 + (count - 1 - i) * 70;
+  return [{ at: 0, x: -width }, { at, x: -width, ease: "out" }, { at: at + 340, x: 10, ease: "inOut" }, { at: at + 420, x: 0 }];
+};
