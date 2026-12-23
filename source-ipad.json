@@ -5839,6 +5839,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51317665438.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• The minefield is redrawn: blocks of earth to lift, a mine that blows the field open, and who takes is written down",
+      "date": "2026-12-23T11:18:52Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51315564017.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• The wheel is redrawn: a real wheel that slows down on its pegs, and the chosen slice comes out",
@@ -6008,18 +6017,17 @@
       "appID": "app.soireecrew.mobile.preview",
       "tintColor": "F4B33D",
       "notify": false
-    },
-    {
-      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51257568705.1",
-      "title": "Soirée Crew Preview 0.2.89 · OTA",
-      "caption": "• Make the light theme readable and close the holes left by empty blocks",
-      "date": "2026-12-23T05:44:39Z",
-      "appID": "app.soireecrew.mobile.preview",
-      "tintColor": "F4B33D",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-ipad-51317665438.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T11:18:52Z",
+      "notes": "• The minefield is redrawn: blocks of earth to lift, a mine that blows the field open, and who takes is written down"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-ipad-51315564017.1",
       "channel": "preview",
