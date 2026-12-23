@@ -5839,6 +5839,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51280712852.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• Offer the driver nothing with alcohol, and write evening dares in every language",
+      "date": "2026-12-23T08:04:04Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51276883651.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Greet Thursdays, Saturdays, Halloween and Christmas, and say why a page did not load",
@@ -6008,18 +6017,17 @@
       "appID": "app.soireecrew.mobile.preview",
       "tintColor": "F4B33D",
       "notify": false
-    },
-    {
-      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51196668081.1",
-      "title": "Soirée Crew Preview 0.2.89 · OTA",
-      "caption": "• Count drinks and water per evening, and stop shaming people who do not log water",
-      "date": "2026-12-22T23:28:33Z",
-      "appID": "app.soireecrew.mobile.preview",
-      "tintColor": "F4B33D",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-ipad-51280712852.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T08:04:04Z",
+      "notes": "• Offer the driver nothing with alcohol, and write evening dares in every language"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-ipad-51276883651.1",
       "channel": "preview",
