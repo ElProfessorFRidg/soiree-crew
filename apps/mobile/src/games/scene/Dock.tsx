@@ -172,7 +172,7 @@ interface GridProps {
   title?: string;
   /** Table order, always: nobody has to look for their own name twice. */
   players: readonly { id: string; name: string }[];
-  /** Keeps an empty outlined cell, so that nobody else moves. */
+  /** Whoever cannot be picked keeps their place, in outline, so that nobody else moves. */
   holderId: string;
   grid: GridLayout;
   width: number;
@@ -201,7 +201,14 @@ export const NamePicker = memo(function NamePicker({ title, players, holderId, g
               const tones = personTones(person.id);
               const size = grid.byName ? shared : fitSize(person.name, "numeral", grid.cell * 0.62, free / row.length - 22);
               const grow = grid.byName ? textWidth(person.name, "numeral", shared) + 17 : 1;
-              if (person.id === holderId) return <View key={person.id} style={[styles.pick, styles.empty, { height: grid.cell, flexGrow: grow, borderColor: tones.band }]} />;
+              if (person.id === holderId)
+                return (
+                  <View key={person.id} style={[styles.pick, styles.empty, { height: grid.cell, flexGrow: grow, borderColor: tones.band }]}>
+                    <Text style={{ fontFamily: FONT.numeral, fontSize: size, lineHeight: size * 1.15, color: tones.band }} numberOfLines={1} allowFontScaling={false}>
+                      {person.name}
+                    </Text>
+                  </View>
+                );
               return (
                 <Pressable
                   key={person.id}
@@ -255,5 +262,5 @@ const styles = StyleSheet.create({
   pickRow: { flexDirection: "row" },
   pickEdge: { position: "absolute", left: 0, right: 0, top: DEPTH, borderRadius: 10, backgroundColor: paint.ink },
   pick: { minWidth: 0, borderWidth: 3.5, borderRadius: 10, alignItems: "center", justifyContent: "center", overflow: "hidden" },
-  empty: { flexBasis: 0, opacity: 0.42, backgroundColor: "transparent" },
+  empty: { flexBasis: 0, opacity: 0.5, backgroundColor: "transparent" },
 });

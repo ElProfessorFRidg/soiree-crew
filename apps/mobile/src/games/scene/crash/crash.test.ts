@@ -99,6 +99,8 @@ describe("what the table is told", () => {
     const { state } = play("extreme", { a: 500, b: 900 });
     expect(state.phase).toBe("award");
     expect(crashTold(state).lines).toEqual([]);
+    // The same list each time: a new one is a new bill, and the scene would draw itself for ever.
+    expect(crashTold(state).lines).toBe(crashTold(state).lines);
     const given = crashReducer(state, { type: "award", targetId: "c" }, seededRandom(1));
     expect(crashTold(given).lines.length).toBeGreaterThan(0);
   });

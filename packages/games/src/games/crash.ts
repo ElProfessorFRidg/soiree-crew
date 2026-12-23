@@ -199,8 +199,8 @@ export function crashReducer(state: CrashState, action: CrashAction, rng: Random
       const players = [...state.players, action.player];
       const roster = withPlayer(state.roster, action.player);
       const reopened = state.phase === "end" && state.endReason === "notEnoughPlayers";
-      // Mid-round a newcomer would be "in" without having chosen to be: they start next round.
-      const sittingOut = state.phase === "running" ? [...state.sittingOut, action.player.id] : state.sittingOut;
+      // A newcomer would be "in" without having chosen to be, or caught by a crash they never saw: they start next round.
+      const sittingOut = reopened || state.phase === "idle" ? [] : [...state.sittingOut, action.player.id];
       return { ...state, players, roster, sittingOut, phase: reopened ? "idle" : state.phase, endReason: reopened ? null : state.endReason };
     }
     case "stop":

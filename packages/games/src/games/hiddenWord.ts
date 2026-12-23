@@ -1,7 +1,7 @@
 // O-61 Odd One Out and O-62 Moles share one engine: a secret word passed around one phone, then a vote.
 // Odd One Out: one intruder has no word. Moles: two players get a different, close word and do not know it.
 
-import { addPenalties, withPlayer, type EndReason, type GameLevel, type PenaltyLedger, type PenaltyLine, type Player } from "../core";
+import { addPenalties, inSeatOrder, withPlayer, type EndReason, type GameLevel, type PenaltyLedger, type PenaltyLine, type Player } from "../core";
 import type { WordPair, WordPairContent } from "../content/types";
 import { leveledDeck, type LastSeen, type LeveledItem } from "../deck";
 import { distinctIndices, shuffle, type Random } from "../random";
@@ -168,7 +168,7 @@ function finishRound(state: HiddenWordState, winner: HiddenWordOutcome["winner"]
       if (state.roles[p.id] === "crew") lines.push({ playerId: p.id, sips: HIDDEN_WORD_SIPS.agentsWin[level] });
     }
   }
-  return { ...state, phase: "roundEnd", outcome: { winner }, ledger: addPenalties(state.ledger, lines), lastPenalties: lines };
+  return { ...state, phase: "roundEnd", outcome: { winner }, ledger: addPenalties(state.ledger, lines), lastPenalties: inSeatOrder(state.roster, lines) };
 }
 
 /** Seat of the next player with a card to look at, from `seat` on. Someone who joined during the reveal has none. */
@@ -239,7 +239,7 @@ export function hiddenWordReducer(state: HiddenWordState, action: HiddenWordActi
       if (agents === 0) return { ...finishRound(next, "crew"), lastPenalties: lines };
       if (agents >= crew) {
         const done = finishRound(next, "agents");
-        return { ...done, lastPenalties: [...lines, ...done.lastPenalties] };
+        return { ...done, lastPenalties: inSeatOrder(state.roster, [...lines, ...done.lastPenalties]) };
       }
       return { ...next, phase: "discuss" };
     }

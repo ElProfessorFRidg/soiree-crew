@@ -47,7 +47,9 @@ export interface Told {
   lines: readonly PenaltyLine[];
 }
 
-const NOBODY: Told = { caught: [], firstOut: null, lines: [] };
+/** Always the same one: a new list is a new bill, and every new bill clears the forfeits already drawn. */
+const NO_LINES: readonly PenaltyLine[] = [];
+const NOBODY: Told = { caught: [], firstOut: null, lines: NO_LINES };
 
 /** Who pays, and why. Nothing while somebody still has sips to give: the paper falls once, with everybody on it. */
 export function crashTold(state: CrashState): Told {
@@ -55,6 +57,6 @@ export function crashTold(state: CrashState): Told {
   const caught = stillIn(state).map((p) => p.id);
   const out = Object.entries(state.exits).filter(([id]) => state.players.some((p) => p.id === id));
   const first = out.length > 1 ? out.reduce((a, b) => (b[1].atMs < a[1].atMs ? b : a))[0] : null;
-  const lines = state.phase === "award" ? [] : state.lastPenalties;
+  const lines = state.phase === "award" ? NO_LINES : state.lastPenalties;
   return { caught, firstOut: first && lines.some((l) => l.playerId === first && l.sips === CRASH_FIRST_OUT_SIPS) ? first : null, lines };
 }

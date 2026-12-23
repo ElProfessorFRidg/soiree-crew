@@ -10,6 +10,7 @@ import {
   msToReach,
   multiplierAt,
   stakeAt,
+  stillIn,
   type CrashAction,
   type CrashState,
 } from "./crash";
@@ -109,5 +110,24 @@ describe("Bail Out", () => {
     let state = { ...createCrash({ players: players(2), level: "normal", rounds: 1 }) };
     state = act(state, { type: "start" }, { type: "tick", deltaMs: 600_000 }, { type: "next" });
     expect(state.phase).toBe("end");
+  });
+
+  it("never counts somebody who sits down on the result among those who were caught", () => {
+    const newcomer = { id: "p9", name: "New", noAlcohol: false };
+    let state = act(running(3), { type: "tick", deltaMs: 200 }, { type: "exit", playerId: "p1" }, { type: "exit", playerId: "p2" }, { type: "exit", playerId: "p3" }, { type: "tick", deltaMs: 600_000 });
+    expect(stillIn(state)).toEqual([]);
+    state = act(state, { type: "addPlayer", player: newcomer });
+    expect(stillIn(state)).toEqual([]);
+    state = act(state, { type: "next" });
+    expect(stillIn(state).map((p) => p.id)).toEqual(["p1", "p2", "p3", "p9"]);
+  });
+
+  it("starts again with everybody when the empty chair is taken", () => {
+    let state = act(running(2, "normal", 2), { type: "addPlayer", player: { id: "p9", name: "New", noAlcohol: false } });
+    state = act(state, { type: "removePlayer", playerId: "p1" }, { type: "removePlayer", playerId: "p2" });
+    expect(state.phase).toBe("end");
+    state = act(state, { type: "addPlayer", player: { id: "p8", name: "Newer", noAlcohol: false } });
+    expect(state.phase).toBe("idle");
+    expect(stillIn(state).map((p) => p.id)).toEqual(["p9", "p8"]);
   });
 });

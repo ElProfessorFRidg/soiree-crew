@@ -5,7 +5,7 @@ import { haptic } from "@/motion/haptics";
 import { ThemeProvider } from "@/theme";
 import { useEngine, useGameUi, useWastedIds } from "../hooks";
 import { useGameT } from "../i18n";
-import { DANGER, personTones } from "../scene/colours";
+import { DANGER, paint, personTones } from "../scene/colours";
 import { DockLine, DockLink } from "../scene/Dock";
 import { Duel, Half } from "../scene/faceoff/Duel";
 import { FIST_ON_SHELF, Floor } from "../scene/faceoff/FistArt";
@@ -150,6 +150,7 @@ function FaceScene({ shell, state, dispatch, players, wasted, forfeits, endInput
             scene={scene}
             label={asking ? g.t("games.faceOff.flip") : last ? g.t("end.title") : g.t("games.faceOff.nextRound")}
             step={`${asking ? "flip" : "next"}-${told.leg}`}
+            waiting={asking === revealed}
             onPress={act(() => {
               if (state.phase === "hidden") haptic.select();
               dispatch({ type: state.phase === "hidden" ? "reveal" : "next" });
@@ -166,7 +167,13 @@ function FaceScene({ shell, state, dispatch, players, wasted, forfeits, endInput
     >
       <View style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
         <Floor width={frame.width} height={frame.height} x={layout.middle.x} y={layout.middle.y} across={layout.across} first={ground(0)} second={ground(1)} />
-        <Duel key={step.leg} scene={scene} layout={layout} players={[top, bottom]} hands={state.hands} before={step.before} letter={letter} total={total} down={down} words={revealed ? words : said} />
+        {/* Held upright the arm of the player opposite comes out from under the header: nothing is drawn behind its words. */}
+        <View style={layout.across ? StyleSheet.absoluteFill : [styles.under, { top: frame.head }]}>
+          <View style={{ position: "absolute", left: 0, top: layout.across ? 0 : -frame.head, width: frame.width, height: frame.height }}>
+            <Duel key={step.leg} scene={scene} layout={layout} players={[top, bottom]} hands={state.hands} before={step.before} letter={letter} total={total} down={down} words={revealed ? words : said} />
+          </View>
+        </View>
+        {layout.across ? null : <View style={[styles.lip, { top: frame.head }]} />}
       </View>
       {seen
         ? ([0, 1] as const).map((side) => {
@@ -181,3 +188,8 @@ function FaceScene({ shell, state, dispatch, players, wasted, forfeits, endInput
     </Stage>
   );
 }
+
+const styles = StyleSheet.create({
+  under: { position: "absolute", left: 0, right: 0, bottom: 0, overflow: "hidden" },
+  lip: { position: "absolute", left: 0, right: 0, height: 4, backgroundColor: paint.ink },
+});

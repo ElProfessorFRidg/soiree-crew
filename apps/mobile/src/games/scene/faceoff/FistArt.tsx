@@ -60,7 +60,7 @@ export const Total = memo(function Total({ k, text }: { k: number; text: string 
 /** What is left of it: flat, but whole, and still signed. */
 export const Wreck = memo(function Wreck({ k, id, name }: { k: number; id: string; name: string }) {
   const { band, edge } = personTones(id);
-  const size = fitSize(name, "numeral", 40, 206);
+  const size = name ? fitSize(name, "numeral", 40, 206) : 0;
   const finger = (x: number, y: number, turn: number, w = 58) => G(`translate(${x} ${y}) rotate(${turn})`, B(-w / 2, -17, w, 34, 16, band, ink, 5), P(`M${-w / 2 + 8} 13H${w / 2 - 8}`, null, edge, 5), P(`M${-w / 2 + 12} -8H${-w / 2 + 24}`, null, cream, 4));
   return pictureAt(
     k,
@@ -77,7 +77,7 @@ export const Wreck = memo(function Wreck({ k, id, name }: { k: number; id: strin
     P("M88 -49H112L138 -5Q138 0.500 134 0.500H108Z", edge),
     P("M-124 -64L-86 -54L-48 -66L-8 -55L34 -67L76 -55L122 -65L128 -48L78 -39L34 -51L-8 -39L-48 -50L-86 -38L-130 -47Z", STEEL, ink, 5),
     ...[[-104, -51], [-48, -58], [-8, -47], [34, -59], [100, -53]].map(([x, y]) => C(x!, y!, 3.4, ink)),
-    T(0, -21 + size * 0.36, name, "numeral", size, ink, "middle"),
+    name ? T(0, -21 + size * 0.36, name, "numeral", size, ink, "middle") : null,
   );
 });
 

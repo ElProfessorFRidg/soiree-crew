@@ -126,7 +126,8 @@ export function Duel({ scene, layout, players, hands, before, letter, total, dow
     <Beaten layout={layout} hand={hand} clock={fresh ? clock : null} calm={calm} letter={letter} total={total(hand)} words={words}>
       <View style={wreckAt}>
         <Part clock={clock} keys={fresh ? keys.wreck : REST} style={styles.point}>
-          <Wreck k={k} id={players[side].id} name={players[side].name} />
+          {/* On a small phone the paper lies over the cuff: the words beside the cards say the name. */}
+          <Wreck k={k} id={players[side].id} name={layout.covered ? "" : players[side].name} />
         </Part>
       </View>
     </Beaten>

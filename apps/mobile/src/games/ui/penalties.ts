@@ -43,8 +43,9 @@ export function usePayers(lines: readonly PenaltyLine[], players: readonly Table
   );
 
   useEffect(() => {
-    setDrawn({});
-    setSwapped(new Set());
+    // Nothing to clear is not a change: it must not draw the scene again.
+    setDrawn((now) => (Object.keys(now).length > 0 ? {} : now));
+    setSwapped((now) => (now.size > 0 ? new Set() : now));
     // No-alcohol players get their forfeit at once: it is their default, not a second choice.
     for (const line of lines) {
       const player = players.find((p) => p.id === line.playerId);

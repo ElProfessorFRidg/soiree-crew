@@ -69,4 +69,21 @@ describe("Not Once", () => {
     state = neverEverReducer(state, { type: "stop" });
     expect(state.ledger.p1).toBe(NEVER_EVER_SIPS.normal);
   });
+
+  it("skips nobody when the reader leaves once the card is paid", () => {
+    let state = neverEverReducer(start(), { type: "toggle", playerId: "p3" });
+    state = neverEverReducer(state, { type: "open" });
+    state = neverEverReducer(state, { type: "removePlayer", playerId: "p1" });
+    state = neverEverReducer(state, { type: "next" });
+    expect(state.order.players[state.order.turn]?.id).toBe("p2");
+    state = neverEverReducer(state, { type: "next" });
+    expect(state.order.players[state.order.turn]?.id).toBe("p3");
+  });
+
+  it("lists who pays in the order of the table, whoever owned up first", () => {
+    let state = neverEverReducer(start(), { type: "toggle", playerId: "p4" });
+    state = neverEverReducer(state, { type: "toggle", playerId: "p1" });
+    state = neverEverReducer(state, { type: "open" });
+    expect(state.lastPenalties.map((l) => l.playerId)).toEqual(["p1", "p4"]);
+  });
 });

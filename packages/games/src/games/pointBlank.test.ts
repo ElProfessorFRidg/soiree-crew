@@ -103,4 +103,10 @@ describe("the fingers still to count", () => {
     expect(state.fingers.p2).toBe(3);
     expect(fingersLeft(act(state, { type: "point", playerId: "p2", delta: -1 }))).toBe(1);
   });
+
+  it("lists who pays in the order of the table, whoever was counted first", () => {
+    const point = (playerId: string) => ({ type: "point", playerId, delta: 1 }) as const;
+    const state = act(start("hard"), { type: "next" }, { type: "startRecording" }, point("p4"), point("p2"), point("p4"), { type: "done" });
+    expect(state.lastPenalties.map((l) => l.playerId)).toEqual(["p2", "p4"]);
+  });
 });

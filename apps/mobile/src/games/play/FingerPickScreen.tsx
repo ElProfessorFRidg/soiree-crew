@@ -87,6 +87,8 @@ function FingerScene({ shell, state, dispatch, players, wasted, forfeits, drunk,
 
   // --- the fingers. Every touch has its own number: the one that is chosen is a touch, never a name.
   const known = useRef(new Set<string>());
+  /** Down somewhere else than on the board. */
+  const outside = useRef(new Set<string>());
   /** How many were down just before the last event. */
   const were = useRef(0);
   const [dropped, setDropped] = useState(false);
@@ -94,8 +96,14 @@ function FingerScene({ shell, state, dispatch, players, wasted, forfeits, drunk,
     const now = Date.now();
     were.current = known.current.size;
     const present = new Set<string>();
+    const down = new Set<string>();
     for (const touch of event.nativeEvent.touches ?? []) {
       const id = String(touch.identifier);
+      down.add(id);
+      // Every finger on the glass is in the list, one that rests on the header or on the buttons too: it does not play.
+      const inside = touch.pageY >= frame.head - 2 && touch.pageY <= frame.head + frame.room + 2;
+      if (!known.current.has(id) && !inside) outside.current.add(id);
+      if (outside.current.has(id)) continue;
       const at = { x: touch.locationX, y: touch.locationY + frame.head };
       present.add(id);
       if (known.current.has(id)) dispatch({ type: "move", id, ...at });
@@ -106,6 +114,7 @@ function FingerScene({ shell, state, dispatch, players, wasted, forfeits, drunk,
         dispatch({ type: "down", id, ...at, at: now });
       }
     }
+    for (const id of [...outside.current]) if (!down.has(id)) outside.current.delete(id);
     for (const id of [...known.current]) {
       if (present.has(id)) continue;
       known.current.delete(id);

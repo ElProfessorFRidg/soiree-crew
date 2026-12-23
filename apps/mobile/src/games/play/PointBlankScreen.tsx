@@ -110,7 +110,8 @@ function PointScene({ shell, state, dispatch, players, wasted, forfeits, seconds
   const [covered, setCovered] = useState(false);
   hold.current = (held) => {
     setCovered(held);
-    if (!held) lock.lock(400);
+    if (held) hide();
+    else lock.lock(400);
   };
   const { card, phase, fingers, order, deck } = state;
   const cardId = card?.id ?? "";
@@ -133,7 +134,12 @@ function PointScene({ shell, state, dispatch, players, wasted, forfeits, seconds
   useEffect(() => {
     if (phase === "end") stopCount();
   }, [phase === "end"]);
-  useOnBackground(stopCount);
+  /** Something covers the game, or the app leaves the screen: no count goes on by itself, and a secret card is a fist again. */
+  const hide = () => {
+    stopCount();
+    setSeen(false);
+  };
+  useOnBackground(hide);
   const count = useEvent((n: number) => {
     setBeat(n);
     if (n > 0) {
@@ -155,7 +161,7 @@ function PointScene({ shell, state, dispatch, players, wasted, forfeits, seconds
   const told = card?.secret === true;
   const result = phase === "result";
   const most = Math.max(0, ...Object.values(fingers));
-  const winners = result && !told && most > 0 ? Object.keys(fingers).filter((id) => fingers[id] === most).map(personOf) : [];
+  const winners = result && !told && most > 0 ? people.filter(({ id }) => fingers[id] === most) : [];
   const payers = usePayers(result ? state.lastPenalties : NO_LINES, players, wasted, forfeits);
   const shown = drunk ? SOME : most;
   const jab = useMemo(() => jabsLayout(frame, winners.length, shown, payers.length, drunk), [frame, winners.length, shown, payers.length, drunk]);

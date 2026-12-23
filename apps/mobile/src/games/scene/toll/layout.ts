@@ -63,7 +63,7 @@ export function tollLayout(frame: SceneFrame): TollLayout {
   const u = wide ? 0.72 : low ? 0.9 : Math.min(1.5, big);
   const ground = base - 12;
   const boothY = ground - Math.min(118 * k, road * 0.55);
-  const booth = { x: width - 80 * u, y: boothY, height: Math.max(36, (boothY - horizon) / u - 46) };
+  const booth = { x: width - (low && !wide ? 75 : 80) * u, y: boothY, height: Math.max(36, (boothY - horizon) / u - 46) };
   const pivot = width - 104 * u;
   const pivotY = Math.max(horizon + 40 * u, boothY - 60 * u);
   const lifted = wide ? 0 : paper - 14 * k;

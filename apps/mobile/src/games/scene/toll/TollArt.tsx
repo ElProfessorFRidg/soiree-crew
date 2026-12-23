@@ -91,8 +91,8 @@ export const Booth = memo(function Booth({ u, height: h, customs, label }: { u: 
     P(`M22 0V${f1(-h)}H46V0Z`, customs ? "#2B4C68" : "#A87A26"),
     h < 62 ? null : all(B(-28, -h + 14, 44, 30, 4, GLASS, ink, 4), P(`M-22 ${f1(-h + 40)}L-8 ${f1(-h + 18)}H4L-10 ${f1(-h + 40)}Z`, GLINT)),
     P(box, null, ink, 5),
-    B(-54, -h - 32, 110, 34, 6, customs ? SEA : cream, ink, 5),
-    T(1, -h - 8, label, "title", fitSize(label, "title", 22, 98), customs ? cream : ink, "middle"),
+    B(-46, -h - 32, 102, 34, 6, customs ? SEA : cream, ink, 5),
+    T(5, -h - 8, label, "title", fitSize(label, "title", 22, 90), customs ? cream : ink, "middle"),
   );
 });
 

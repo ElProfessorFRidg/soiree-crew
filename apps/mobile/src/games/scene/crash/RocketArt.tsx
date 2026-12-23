@@ -234,9 +234,11 @@ export const Petals = memo(function Petals({ reach, up, colours }: { reach: numb
     ...Array.from({ length: count }, (_, i) => {
       const colour = all16[i % all16.length]!;
       const turn = (i * 360) / count + 6;
-      const rise = Math.cos((turn * Math.PI) / 180);
-      const length = Math.min(reach * (i % 2 ? 0.66 : 0.94) * (0.94 + random() * 0.08), rise > 0.05 ? up / rise : reach);
+      // It ends a little bigger and turned by a few degrees.
+      const rise = Math.max(...[turn, turn + 6].map((degrees) => Math.cos((degrees * Math.PI) / 180)));
       const w = reach * 0.036;
+      const top = up / 1.05 - 2 * w;
+      const length = Math.min(reach * (i % 2 ? 0.66 : 0.94) * (0.94 + random() * 0.08), rise > 0.05 ? top / rise : reach);
       return G(
         `rotate(${f1(turn)})`,
         P(`M-3 ${f1(-reach * 0.2)}L${f1(-w)} ${f1(-length * 0.84)}A${f1(w)} ${f1(w)} 0 0 1 ${f1(w)} ${f1(-length * 0.84)}L3 ${f1(-reach * 0.2)}Z`, colour, ink, 4),

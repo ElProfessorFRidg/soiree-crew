@@ -5,6 +5,7 @@ import {
   addPenalties,
   addToOrder,
   currentPlayer,
+  inSeatOrder,
   mergePenalties,
   nextTurn,
   removeFromOrder,
@@ -128,7 +129,7 @@ export function pointBlankPenalties(level: GameLevel, fingers: Readonly<Record<s
 }
 
 function settle(state: PointBlankState, lines: PenaltyLine[]): PointBlankState {
-  const merged = mergePenalties(lines);
+  const merged = inSeatOrder(state.order.players, mergePenalties(lines));
   const designations = { ...state.designations };
   for (const [id, n] of Object.entries(state.fingers)) designations[id] = (designations[id] ?? 0) + n;
   return { ...state, phase: "result", ledger: addPenalties(state.ledger, merged), lastPenalties: merged, designations };

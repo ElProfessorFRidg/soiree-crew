@@ -122,7 +122,7 @@ export function rowsLayout(frame: SceneFrame, people: readonly string[], text: s
   const height = Math.min(84 * big, tall());
   const across = (width - 24 - (cols - 1) * 8) / cols;
   const y = top + (room - rows() * (height + gap()) + gap()) / 2;
-  const share = across * (cols === 1 ? 0.5 : 0.44);
+  const share = across * (cols === 1 ? 0.5 : 0.6);
   const names = Math.max(...people.map((name) => textWidth(name, "numeral", nameSize(height, share, name))));
   return {
     question: { x: 18, y: head + 4, words },

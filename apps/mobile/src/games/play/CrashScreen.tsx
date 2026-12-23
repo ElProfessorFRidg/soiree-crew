@@ -317,7 +317,14 @@ function CrashScene({ shell, state, dispatch, players, wasted, forfeits, hold, e
               const spot = layout.tiles.at(i);
               const box = { left: spot.x - (frame.width - Math.min(frame.width, 620)) / 2, top: spot.y - frame.padding + ASK };
               const size = { width: tileWidth(layout.tiles, i, seats), height: layout.tiles.height };
-              if (p.id === giving.playerId) return <View key={p.id} style={[styles.layer, styles.empty, box, size, { borderColor: personTones(p.id).band }]} />;
+              if (p.id === giving.playerId)
+                return (
+                  <View key={p.id} style={[styles.layer, styles.empty, box, size, { borderColor: personTones(p.id).band }]}>
+                    <Text style={{ fontFamily: FONT.numeral, fontSize: fitSize(p.name, "numeral", size.height * 0.5, size.width - 20), color: personTones(p.id).band }} numberOfLines={1} allowFontScaling={false}>
+                      {p.name}
+                    </Text>
+                  </View>
+                );
               return (
                 <View key={p.id} style={[styles.layer, box]}>
                   <PersonBoard id={p.id} name={p.name} {...size} largest={56} centred held={lock.locked} label={p.name} calm={calm} onPress={give} />
@@ -453,7 +460,7 @@ const styles = StyleSheet.create({
   tile: { borderRadius: 12, borderWidth: 3.5, borderColor: paint.ink, alignItems: "center", justifyContent: "center", overflow: "hidden" },
   shade: { position: "absolute", left: 0, right: 0, bottom: 0, height: 8 },
   out: { fontFamily: FONT.bold, color: paint.cream },
-  empty: { borderWidth: 2.5, borderRadius: 12, opacity: 0.42 },
+  empty: { alignItems: "center", justifyContent: "center", borderWidth: 2.5, borderRadius: 12, opacity: 0.5 },
   ask: { fontFamily: FONT.title, color: paint.cream, paddingHorizontal: 16, height: ASK },
   hint: { position: "absolute", left: 18, fontFamily: FONT.title, color: paint.cream },
 });

@@ -28,6 +28,8 @@ export interface FaceLayout {
   /** The half that lost, from the edge: paper, wreck, then the cards and the words. */
   slip: { left: number; width: number; bottom: number; maxHeight: number };
   wreck: number;
+  /** The paper hides the cuff of the wreck. */
+  covered: boolean;
   row: { top: number; height: number };
 }
 
@@ -59,6 +61,7 @@ export function faceLayout(frame: SceneFrame): FaceLayout {
     push,
     slip: { left: (span - slip) / 2, width: slip, bottom: low ? 4 : 7, maxHeight: deep - 40 },
     wreck,
+    covered: low && !across,
     row: { top: deep - wreck - WRECK.tall * k - height, height },
   };
 }

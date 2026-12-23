@@ -96,7 +96,7 @@ export const SceneHeader = memo(function SceneHeader({ top, title, status, ink, 
       {home ? (
         <Pressable accessibilityRole="button" accessibilityLabel={home.label} onPress={home.onPress} disabled={bare} style={[styles.words, styles.home, bare && styles.gone]} accessibilityElementsHidden={bare} importantForAccessibility={bare ? "no-hide-descendants" : "auto"}>
           <TwoTones ink={ink} spot={1}>{(colour) => <Glyph d={HOME} colour={colour} size={24} />}</TwoTones>
-          {words(home.label)}
+          <View style={styles.beside}>{words(home.label)}</View>
         </Pressable>
       ) : (
         <View style={[styles.words, bare && styles.gone]} accessible accessibilityRole="header" accessibilityLabel={status ? `${title}, ${status}` : title}>
@@ -137,6 +137,7 @@ const styles = StyleSheet.create({
   target: { width: TARGET, height: TARGET, alignItems: "center", justifyContent: "center" },
   words: { flex: 1, minWidth: 0, paddingLeft: 4 },
   home: { height: TARGET, flexDirection: "row", alignItems: "center", gap: 8 },
+  beside: { flex: 1, minWidth: 0 },
   title: { fontFamily: FONT.bold, fontSize: 17, lineHeight: 21 },
   status: { fontFamily: FONT.body, fontSize: 15, lineHeight: 19 },
   help: { fontFamily: FONT.bold, fontSize: 27, lineHeight: 34 },

@@ -137,11 +137,7 @@ function SecretScene({ shell, state, dispatch, players, wasted, forfeits, second
   const hit = lastAccused !== null && lastAccused.role !== "crew";
   const ended = phase === "roundEnd";
   const blowKey = judged ? `${round}-${eliminated.length}-${lastAccused.playerId}` : "";
-  const lines = useMemo(() => {
-    const seat = (id: string) => players.findIndex((p) => p.id === id);
-    return [...state.lastPenalties].sort((a, b) => seat(a.playerId) - seat(b.playerId));
-  }, [state.lastPenalties, players]);
-  const payers = usePayers(judged && phase !== "lastGuess" ? lines : NO_LINES, players, wasted, forfeits);
+  const payers = usePayers(judged && phase !== "lastGuess" ? state.lastPenalties : NO_LINES, players, wasted, forfeits);
   const most = frame.wide ? 0 : frame.room * 0.5;
   // The last question takes the room of a slip with one name, so that the safe does not move under the answer.
   const guessed = paperHeight(Math.max(1, payers.length), theSame(payers).same.length, drunk, most);
@@ -244,7 +240,7 @@ function SecretScene({ shell, state, dispatch, players, wasted, forfeits, second
           onPress={act(() => dispatch({ type: "guess", correct: true }), TOLD.lock)}
         />
       );
-    return <MainRow {...row} label={g.t("games.hiddenWord.nextRound")} onPress={act(() => dispatch({ type: "nextRound" }))} payer={only} />;
+    return <MainRow {...row} label={g.t("games.hiddenWord.nextRound")} onPress={act(() => dispatch({ type: "nextRound" }))} />;
   })();
 
   const spoken = card

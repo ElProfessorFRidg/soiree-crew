@@ -3,6 +3,8 @@
 import {
   addPenalties,
   addToOrder,
+  currentPlayer,
+  inSeatOrder,
   nextTurn,
   removeFromOrder,
   withPlayer,
@@ -32,6 +34,8 @@ export interface NeverEverState {
   guilty: string[];
   /** "fallen": those who owned up have paid, the table looks at them before the next card. */
   phase: "card" | "fallen" | "end";
+  /** The reader left once the card was paid: the turn has already gone to the next one. */
+  passed: boolean;
   ledger: PenaltyLedger;
   lastPenalties: PenaltyLine[];
   confessions: Readonly<Record<string, number>>;
@@ -66,6 +70,7 @@ export function createNeverEver(options: {
     card: card ?? null,
     guilty: [],
     phase: enough ? "card" : "end",
+    passed: false,
     ledger: {},
     lastPenalties: [],
     confessions: {},
@@ -74,7 +79,7 @@ export function createNeverEver(options: {
 }
 
 function scoreCard(state: NeverEverState): Pick<NeverEverState, "ledger" | "lastPenalties" | "confessions"> {
-  const lines = state.guilty.map((playerId) => ({ playerId, sips: NEVER_EVER_SIPS[state.level] }));
+  const lines = inSeatOrder(state.order.players, state.guilty.map((playerId) => ({ playerId, sips: NEVER_EVER_SIPS[state.level] })));
   const confessions = { ...state.confessions };
   for (const id of state.guilty) confessions[id] = (confessions[id] ?? 0) + 1;
   return { ledger: addPenalties(state.ledger, lines), lastPenalties: lines, confessions };
@@ -92,23 +97,24 @@ export function neverEverReducer(state: NeverEverState, action: NeverEverAction)
     case "open":
       return state.phase === "card" && state.guilty.length > 0 ? { ...state, ...scoreCard(state), phase: "fallen" } : state;
     case "next": {
-      const scored = { ...state, ...(state.phase === "card" ? scoreCard(state) : null), guilty: [], phase: "card" as const };
+      const scored = { ...state, ...(state.phase === "card" ? scoreCard(state) : null), guilty: [], phase: "card" as const, passed: false };
       const [card, ...deck] = state.deck;
       if (!card) return { ...scored, card: null, phase: "end", endReason: "completed" };
-      return { ...scored, card, deck, order: nextTurn(state.order) };
+      return { ...scored, card, deck, order: state.passed ? state.order : nextTurn(state.order) };
     }
     case "removePlayer": {
       const order = removeFromOrder(state.order, action.playerId);
       const guilty = state.guilty.filter((id) => id !== action.playerId);
       // Those who had already paid for this card do not pay again if somebody sits down in the empty place.
       if (order.players.length < NEVER_EVER_MIN_PLAYERS) return { ...state, order, guilty: state.phase === "card" ? guilty : [], phase: "end", endReason: "notEnoughPlayers" };
-      return { ...state, order, guilty };
+      const passed = state.passed || (state.phase === "fallen" && currentPlayer(state.order)?.id === action.playerId);
+      return { ...state, order, guilty, passed };
     }
     case "addPlayer": {
       if (state.order.players.some((p) => p.id === action.player.id)) return state;
       const order = addToOrder(state.order, action.player);
       const reopened = state.phase === "end" && state.endReason === "notEnoughPlayers" && state.card !== null && order.players.length >= NEVER_EVER_MIN_PLAYERS;
-      return { ...state, order, roster: withPlayer(state.roster, action.player), phase: reopened ? "card" : state.phase, endReason: reopened ? null : state.endReason };
+      return { ...state, order, roster: withPlayer(state.roster, action.player), phase: reopened ? "card" : state.phase, passed: reopened ? false : state.passed, endReason: reopened ? null : state.endReason };
     }
     case "stop":
       return { ...state, ...(state.phase === "card" ? scoreCard(state) : null), guilty: [], phase: "end", endReason: "stopped" };
