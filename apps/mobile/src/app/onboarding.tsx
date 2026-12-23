@@ -68,7 +68,7 @@ function DraftBanner({ onClose }: { onClose: () => void }) {
   return (
     <Animated.View entering={FadeIn.duration(duration.enter)} exiting={FadeOut.duration(duration.toastIn)}>
       <Panel style={styles.banner}>
-        <Icon name="edit" color={theme.amber} />
+        <Icon name="edit" color={theme.amberText} />
         <Text variant="small" style={styles.flex} accessibilityLiveRegion="polite">
           {i18n.t("onboarding.draftRestored")}
         </Text>

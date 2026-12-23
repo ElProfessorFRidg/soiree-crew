@@ -78,7 +78,7 @@ export default function NewPollScreen() {
       <Field label={i18n.t("polls.plan")} value={plan} onChangeText={setPlan} maxLength={200} />
 
       <Text variant="label">{i18n.t("polls.nights")}</Text>
-      <Text variant="small">{i18n.t("polls.nightsHint")}</Text>
+      {usual?.nights.some((n) => n.usually.length) ? <Text variant="small">{i18n.t("polls.nightsHint")}</Text> : null}
       <View style={styles.chips}>
         {(usual?.nights ?? []).map((n) => (
           <Chip key={n.night} label={label(n.night, n.usually.length)} selected={nights.includes(n.night)} onPress={() => toggle(n.night)} />

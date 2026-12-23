@@ -128,7 +128,7 @@ function Reactions({
         <Text
           key={emoji}
           variant="small"
-          color={emoji === mine ? theme.amber : undefined}
+          color={emoji === mine ? theme.amberText : undefined}
         >
           {emoji} {count}
         </Text>
@@ -330,7 +330,7 @@ export default function RecapScreen() {
           replay={replay}
           format={(v) => i18n.number(Math.round(v))}
           size={54}
-          color={theme.amber}
+          color={theme.amberText}
         />
         <Text variant="small">
           {i18n.plural("recap.drinks", recap.figures.drinks)}
@@ -536,7 +536,7 @@ export default function RecapScreen() {
               ]}
             />
             <View style={styles.flex}>
-              <Text color={event.kind === "takeover" ? theme.amber : undefined}>
+              <Text color={event.kind === "takeover" ? theme.amberText : undefined}>
                 {timelineText(event)}
               </Text>
               {recordText(event) ? <Text variant="small">{recordText(event)}</Text> : null}
@@ -591,7 +591,7 @@ export default function RecapScreen() {
               <View key={entry.userId} style={styles.cardRank}>
                 <Text
                   variant="h2"
-                  color={entry.rank === 1 ? theme.amber : undefined}
+                  color={entry.rank === 1 ? theme.amberText : undefined}
                 >
                   {entry.rank}
                 </Text>

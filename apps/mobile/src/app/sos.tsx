@@ -271,7 +271,7 @@ export default function SosScreen() {
             <Text
               variant="h2"
               align="center"
-              color={theme.danger}
+              color={theme.dangerText}
               accessibilityLiveRegion="assertive"
             >
               {i18n.t("sosAlert.failed")}

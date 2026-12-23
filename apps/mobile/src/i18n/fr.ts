@@ -1263,7 +1263,7 @@ export const fr = {
     titles: "Titres",
     venues: "Bars",
     visits: { one: "{count} passage", other: "{count} passages" },
-    lastVisit: "dernier passage le {date}",
+    lastVisit: "le dernier le {date}",
     ruled: "tenu",
     hiddenTag: "caché",
     drinks: "Verres",

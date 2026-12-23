@@ -192,7 +192,7 @@ export function BacChart({ series, now, legalLimit, personalLimit, formatValue, 
     <View style={styles.box} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
       <View style={styles.scrubRow}>
         <Text variant="small">{scrubbed ? formatX(scrubbed.at) : series.peak ? formatX(series.peak.at) : " "}</Text>
-        <Text variant="h3" color={theme.amber}>
+        <Text variant="h3" color={theme.amberText}>
           {scrubbed ? formatValue(points[scrubIndex!]!.value) : series.peak ? formatValue(series.peak.value) : formatValue(0)}
         </Text>
       </View>

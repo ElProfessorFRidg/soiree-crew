@@ -96,7 +96,7 @@ export function ClosingStep({
             <Text variant="small" style={styles.flex}>
               {i18n.t(`journey.short.${item.key}`)}
             </Text>
-            <Text variant="small" color={visibility[item.key] === "me" ? theme.textMuted : theme.amber}>
+            <Text variant="small" color={visibility[item.key] === "me" ? theme.textMuted : theme.amberText}>
               {label(visibility[item.key]!)}
             </Text>
           </View>

@@ -77,7 +77,7 @@ function Honours({ crewId, metric }: { crewId: string; metric: LeaderboardMetric
           </Text>
         ))}
       {months.map((m) => (
-        <Row key={m.season} title={monthName(m.season)} subtitle={won(m.champions)} leading={<Icon name="crown" color={theme.amber} />} />
+        <Row key={m.season} title={monthName(m.season)} subtitle={won(m.champions)} leading={<Icon name="crown" color={theme.amberText} />} />
       ))}
       {weeks.map((w, index) => (
         <Row key={w.from} title={i18n.t("ranking.weekOf", { date: weekOf(w.from) })} subtitle={won(w.champions)} last={index === weeks.length - 1} />
@@ -263,7 +263,7 @@ export default function LeaderboardScreen() {
               <View style={styles.rank}>
                 {row.rank === 1 && row.value > 0 ? (
                   <Animated.View key={leaderChanged} entering={ZoomIn.duration(duration.crownDrop).easing(easings.overshoot)}>
-                    <Icon name="crown" size={22} color={theme.amber} />
+                    <Icon name="crown" size={22} color={theme.amberText} />
                   </Animated.View>
                 ) : (
                   <Numeral size={22} color={theme.textMuted}>
@@ -275,7 +275,7 @@ export default function LeaderboardScreen() {
               <Text variant="h3" style={styles.flex}>
                 {displayName(row)}
               </Text>
-              <Numeral size={30} color={row.userId === me ? theme.amber : theme.text}>
+              <Numeral size={30} color={row.userId === me ? theme.amberText : theme.text}>
                 {shownValue(row.value)}
               </Numeral>
             </View>

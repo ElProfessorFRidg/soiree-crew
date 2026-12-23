@@ -136,7 +136,7 @@ export default function MoneyScreen() {
     <Screen back title={i18n.t("money.title")} withToasts onRefresh={load}>
       {loadError ? (
         <Panel>
-          <Text color={theme.danger}>{i18n.t("crew.offline")}</Text>
+          <Text color={theme.dangerText}>{i18n.t("crew.offline")}</Text>
           <Button label={i18n.t("common.retry")} variant="secondary" height={44} onPress={() => void load()} />
         </Panel>
       ) : null}
@@ -174,7 +174,7 @@ export default function MoneyScreen() {
               />
             </View> : null}
             {line === "waiting" ? null : ratio >= 1 ? (
-              <Text color={theme.danger}>{i18n.t("money.budgetOver")}</Text>
+              <Text color={theme.dangerText}>{i18n.t("money.budgetOver")}</Text>
             ) : ratio >= 0.9 ? (
               <Text color={theme.amberText}>{i18n.t("money.budgetNear")}</Text>
             ) : (

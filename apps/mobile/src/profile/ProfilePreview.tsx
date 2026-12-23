@@ -32,7 +32,7 @@ export function ProfilePreview({ focus, open, name, personId, caption, selected 
         if (!live) return <View key={key} style={[styles.bar, { backgroundColor: theme.surfaceRaised }]} />;
         return open ? (
           <View key={key} style={styles.line}>
-            <Icon name="check" size={14} color={theme.amber} />
+            <Icon name="check" size={14} color={theme.amberText} />
             <Text variant="small" numberOfLines={2} style={styles.flex}>
               {i18n.t(`journey.sample.${key}`)}
             </Text>

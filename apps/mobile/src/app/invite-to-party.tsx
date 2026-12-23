@@ -77,10 +77,10 @@ export default function InviteToPartyScreen() {
               key={party.id}
               title={party.name || i18n.t(`newParty.moods.${party.mood}`)}
               subtitle={`${crewNameOf(party.crewId)}, ${when(party.startsAt)}`}
-              leading={<Icon name={moodIcon(party.mood)} color={theme.amber} />}
+              leading={<Icon name={moodIcon(party.mood)} color={theme.amberText} />}
               trailing={
                 sent.has(party.id) ? (
-                  <Icon name="check" color={theme.ok} />
+                  <Icon name="check" color={theme.okText} />
                 ) : (
                   <Button label={i18n.t("people.inviteSend")} variant="secondary" height={40} loading={sending === party.id} onPress={() => invite(party.id)} />
                 )

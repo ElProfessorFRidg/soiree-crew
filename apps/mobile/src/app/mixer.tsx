@@ -43,7 +43,7 @@ export default function MixerScreen() {
             title={text.recipes[recipe.id as keyof typeof text.recipes].name}
             subtitle={missing.length ? i18n.t("bar.missing", { list: missing.map((m) => text.ingredients[m].toLocaleLowerCase(i18n.locale)).join(", ") }) : i18n.t("bar.haveAll")}
             leading={<View style={[styles.swatch, { backgroundColor: recipe.colour }]} />}
-            trailing={missing.length ? <Tag label={i18n.plural("bar.missingCount", missing.length)} /> : <Icon name="check" color={theme.ok} />}
+            trailing={missing.length ? <Tag label={i18n.plural("bar.missingCount", missing.length)} /> : <Icon name="check" color={theme.okText} />}
             onPress={() => router.push({ pathname: "/recipe", params: { id: recipe.id } })}
             last={index === list.length - 1}
           />

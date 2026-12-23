@@ -95,7 +95,7 @@ export function OpenPartiesSection({ venueId }: { venueId: string }) {
           key={party.id}
           title={party.name || i18n.t(`newParty.moods.${party.mood}`)}
           subtitle={`${when(party.startsAt)}, ${i18n.t("place.hostedBy", { name: party.host })}, ${i18n.plural("place.going", party.going)}`}
-          leading={<Icon name={moodIcon(party.mood)} color={theme.amber} />}
+          leading={<Icon name={moodIcon(party.mood)} color={theme.amberText} />}
           trailing={
             party.mine === "member" || party.mine === "approved" ? (
               <Tag label={i18n.t("place.requestApproved")} tone="ok" />

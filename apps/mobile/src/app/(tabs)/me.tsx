@@ -85,7 +85,7 @@ export default function MeScreen() {
         <Row
           title={i18n.t("account.guestCreate")}
           subtitle={i18n.t("account.guestSignIn")}
-          leading={<Icon name="user" color={theme.amber} />}
+          leading={<Icon name="user" color={theme.amberText} />}
           trailing={<Icon name="chev" color={theme.textMuted} />}
           onPress={() => router.push({ pathname: "/settings", params: { section: "security" } })}
         />
@@ -106,7 +106,7 @@ export default function MeScreen() {
         <Row
           title={i18n.t("people.notices")}
           subtitle={notices.unread ? i18n.plural("people.noticesNew", notices.unread) : undefined}
-          leading={<Icon name="flag" color={notices.unread ? theme.danger : theme.textMuted} />}
+          leading={<Icon name="flag" color={notices.unread ? theme.dangerText : theme.textMuted} />}
           trailing={<Icon name="chev" color={theme.textMuted} />}
           onPress={() => router.push("/notices")}
         />

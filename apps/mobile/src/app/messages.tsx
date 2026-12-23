@@ -134,7 +134,7 @@ export default function MessagesScreen() {
             <Row
               title={i18n.plural("chat.heldCount", held.length)}
               subtitle={firstHeld ? i18n.t("chat.heldFor", { name: conversationTitle(firstHeld, name) }) : undefined}
-              leading={<Icon name="clock" color={theme.amber} />}
+              leading={<Icon name="clock" color={theme.amberText} />}
               trailing={<Button label={i18n.t("chat.see")} variant="secondary" height={40} onPress={() => router.push("/chat/backup")} />}
               last
             />

@@ -81,10 +81,10 @@ export default function CheersScreen() {
       ) : null}
       <View style={styles.stage}>
         <Animated.View style={left}>
-          <Icon name="glass" size={110} color={theme.amber} strokeWidth={1.6} />
+          <Icon name="glass" size={110} color={theme.amberText} strokeWidth={1.6} />
         </Animated.View>
         <Animated.View style={right}>
-          <Icon name="glass" size={110} color={theme.amber} strokeWidth={1.6} />
+          <Icon name="glass" size={110} color={theme.amberText} strokeWidth={1.6} />
         </Animated.View>
       </View>
       <Animated.View style={popStyle}>

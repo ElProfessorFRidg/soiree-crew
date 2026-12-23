@@ -4,7 +4,7 @@ import { Linking, StyleSheet, View } from "react-native";
 import Animated, { LinearTransition } from "react-native-reanimated";
 import { duration } from "@crew/design-tokens";
 import { breathRatio, countryRules, formatBacValue } from "@crew/units";
-import { bacColor } from "@/drinks/display";
+import { bacTextColor } from "@/drinks/display";
 import { useT, type Translator } from "@/i18n";
 import { useCrewNames } from "@/crew/names";
 import { formatClock, formatDayTime, formatDuration } from "@/i18n/format";
@@ -99,7 +99,7 @@ function MemberRow({ member, me, crewId, stage, seesLevels }: { member: LiveMemb
         seesLevels && member.drinks > 0 ? <Text variant="small">{i18n.t("live.noBac")}</Text> : null
       ) : (
         <View style={styles.bac}>
-          <Numeral size={30} color={bacColor(member.bac, rules.limitBlood)}>
+          <Numeral size={30} color={bacTextColor(member.bac, rules.limitBlood, theme)}>
             {formatBacValue(member.bac, preferences.bacUnit, breathRatio(rules), i18n.locale)}
           </Numeral>
           {member.trend === "rising" ? <Text variant="tab">{i18n.t("live.rising")}</Text> : member.trend === "falling" ? <Text variant="tab">{i18n.t("live.falling")}</Text> : null}

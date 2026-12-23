@@ -40,7 +40,7 @@ function Takeover({ venue }: { venue: string }) {
     <View style={styles.takeover}>
       <Animated.View pointerEvents="none" style={[styles.wash, { width, height: width, borderRadius: width / 2, backgroundColor: theme.amber }, washStyle]} />
       <Animated.View entering={ZoomIn.duration(duration.crownDrop).easing(easings.overshoot)}>
-        <Icon name="crown" size={72} color={theme.amber} strokeWidth={2.4} />
+        <Icon name="crown" size={72} color={theme.amberText} strokeWidth={2.4} />
       </Animated.View>
       <Text variant="h1" align="center" accessibilityLiveRegion="assertive">
         {i18n.t("checkin.takeover", { venue })}
@@ -129,7 +129,7 @@ export default function CheckInScreen() {
         <Panel>
           {(["checkin.stepLocation", "checkin.stepCrew", "checkin.stepServer"] as const).slice(0, steps).map((key) => (
             <Animated.View key={key} entering={FadeIn.duration(duration.enter)} style={styles.step}>
-              <Icon name={phase === "done" ? "check" : "clock"} size={18} color={phase === "done" ? theme.ok : theme.textMuted} />
+              <Icon name={phase === "done" ? "check" : "clock"} size={18} color={phase === "done" ? theme.okText : theme.textMuted} />
               <Text>{i18n.t(key)}</Text>
             </Animated.View>
           ))}
@@ -144,7 +144,7 @@ export default function CheckInScreen() {
         </Panel>
       ) : null}
 
-      {message ? <Text color={theme.danger}>{message}</Text> : null}
+      {message ? <Text color={theme.dangerText}>{message}</Text> : null}
       {message && blocked ? <OpenSettingsButton /> : null}
 
       {phase === "idle" && !alreadyHere ? (

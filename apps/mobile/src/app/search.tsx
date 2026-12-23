@@ -127,7 +127,7 @@ export default function SearchScreen() {
       />
       {/* JOY-07: the crew's word for cheers gets an answer (EASTER_EGGS.md). */}
       {["tchin", "tchin tchin", "cheers", "salud", "prost", "santé", "sante", "saude", "saúde", "cin cin", "na zdorovie", "за здоровье"].includes(query.trim().toLowerCase()) ? (
-        <Text variant="h2" align="center" color={theme.amber}>
+        <Text variant="h2" align="center" color={theme.amberText}>
           {i18n.t("search.eggCheers")}
         </Text>
       ) : null}
@@ -174,7 +174,7 @@ export default function SearchScreen() {
                   title={hit.title}
                   subtitle={group === "drinks" ? i18n.t("search.tapToAdd") : undefined}
                   leading={group === "people" ? <Avatar personId={hit.id} name={hit.title} size={32} /> : <Icon name={icon} color={theme.textMuted} />}
-                  trailing={group === "drinks" ? <Icon name="plus" color={theme.amber} /> : <Icon name="chev" color={theme.textMuted} />}
+                  trailing={group === "drinks" ? <Icon name="plus" color={theme.amberText} /> : <Icon name="chev" color={theme.textMuted} />}
                   onPress={() => open(hit)}
                   last={index === list.length - 1}
                 />

@@ -81,7 +81,7 @@ export default function NotificationSettingsScreen() {
                         {i18n.t(`notify.kinds.${k.kind}`)}
                       </Text>
                       {k.safety ? (
-                        <Icon name="check" color={theme.ok} />
+                        <Icon name="check" color={theme.okText} />
                       ) : (
                         <Switch value={k.on} onValueChange={(on) => toggle(k.kind, on)} accessibilityLabel={i18n.t(`notify.kinds.${k.kind}`)} />
                       )}

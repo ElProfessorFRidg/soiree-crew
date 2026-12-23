@@ -171,7 +171,7 @@ export default function HistoryScreen() {
       })}
       {tonightWater.length > 0 ? (
         <View style={styles.groupHeader}>
-          <Icon name="drop" color={theme.water} />
+          <Icon name="drop" color={theme.waterText} />
           <Text variant="h3" style={styles.flex}>
             {i18n.plural("party.waters", tonightWater.length)}
           </Text>

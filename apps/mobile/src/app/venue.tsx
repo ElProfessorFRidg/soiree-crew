@@ -190,7 +190,7 @@ export default function VenueScreen() {
             subtitle={i18n.plural("venue.nights", row.nights)}
             leading={
               <View style={styles.rank}>
-                {row.userId === page.bossId ? <Icon name="crown" size={18} color={theme.amber} /> : <Text variant="h3">{index + 1}</Text>}
+                {row.userId === page.bossId ? <Icon name="crown" size={18} color={theme.amberText} /> : <Text variant="h3">{index + 1}</Text>}
                 <Avatar personId={row.userId} name={row.name} size={34} />
               </View>
             }

@@ -85,7 +85,7 @@ export default function PollsScreen() {
 
       {loadError ? (
         <Panel>
-          <Text color={theme.danger}>{i18n.t("crew.offline")}</Text>
+          <Text color={theme.dangerText}>{i18n.t("crew.offline")}</Text>
           <Button label={i18n.t("common.retry")} variant="secondary" height={44} onPress={load} />
         </Panel>
       ) : null}
@@ -101,7 +101,7 @@ export default function PollsScreen() {
             {poll.place || poll.plan ? <Text variant="small">{[poll.place, poll.plan].filter(Boolean).join(" · ")}</Text> : null}
             <Text variant="small">{i18n.t("polls.by", { name: nameOf(poll.createdBy, poll.createdByName) })}</Text>
             {poll.closedAt ? (
-              <Text color={theme.ok}>{startsAt ? i18n.t("polls.closedOn", { date: when({ startsAt }) }) : i18n.t("polls.closed")}</Text>
+              <Text color={theme.okText}>{startsAt ? i18n.t("polls.closedOn", { date: when({ startsAt }) }) : i18n.t("polls.closed")}</Text>
             ) : (
               poll.slots.map((slot) => {
                 const answer = slot.answers.find((a) => a.userId === me)?.answer;

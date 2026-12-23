@@ -78,7 +78,7 @@ function NextParty({ crew, upcoming, declined }: { crew: Crew; upcoming: Party[]
       {next ? (
         <Panel>
           <View style={styles.titleRow}>
-            {next.live ? <LiveDot size={10} /> : <Icon name={moodIcon(next.mood)} color={theme.amber} />}
+            {next.live ? <LiveDot size={10} /> : <Icon name={moodIcon(next.mood)} color={theme.amberText} />}
             <View style={styles.flex}>
               <Text variant="h3">{title(next)}</Text>
               <Text variant="small">{partyWhen(next, i18n, hourCycle)}</Text>

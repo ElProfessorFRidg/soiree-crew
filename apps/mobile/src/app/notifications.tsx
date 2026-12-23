@@ -71,7 +71,7 @@ export default function NotificationsScreen() {
                 key={item.id}
                 title={itemText(i18n, item, hourCycle)}
                 subtitle={`${i18n.t(`notify.channels.${channel}`)}, ${when(item.at)}`}
-                leading={<Icon name={CHANNEL_ICONS[channel]} color={fresh ? (channel === "safety" ? theme.danger : theme.amber) : theme.textMuted} />}
+                leading={<Icon name={CHANNEL_ICONS[channel]} color={fresh ? (channel === "safety" ? theme.dangerText : theme.amberText) : theme.textMuted} />}
                 trailing={fresh ? <View style={[styles.dot, { backgroundColor: theme.amber }]} /> : <Icon name="chev" color={theme.textMuted} />}
                 onPress={() => openItem(item)}
                 last={index === items.length - 1}

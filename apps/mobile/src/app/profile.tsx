@@ -196,9 +196,11 @@ export default function ProfileScreen() {
                   {v.lastAt ? `, ${i18n.t("people.lastVisit", { date: date(v.lastAt) })}` : ""}
                 </Text>
               </View>
-              {v.nights && loyaltyTier(v.nights) ? <Tag label={i18n.t(`loyalty.${loyaltyTier(v.nights)!}`)} icon="star" /> : null}
-              {v.ruled ? <Tag label={i18n.t("people.ruled")} tone="amber" icon="crown" /> : null}
-              {v.hidden ? <Tag label={i18n.t("people.hiddenTag")} /> : null}
+              <View style={styles.venueTags}>
+                {v.ruled ? <Tag label={i18n.t("people.ruled")} tone="amber" icon="crown" /> : null}
+                {v.nights && loyaltyTier(v.nights) ? <Tag label={i18n.t(`loyalty.${loyaltyTier(v.nights)!}`)} icon="star" /> : null}
+                {v.hidden ? <Tag label={i18n.t("people.hiddenTag")} /> : null}
+              </View>
             </View>
           ))}
         </Panel>
@@ -346,6 +348,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   tags: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   venue: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48 },
+  venueTags: { alignItems: "flex-end", gap: 6 },
   review: { gap: 6, paddingVertical: 6 },
   photos: { flexDirection: "row", gap: 6 },
   photo: { width: 88, height: 88, borderRadius: 10 },

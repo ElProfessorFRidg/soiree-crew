@@ -61,7 +61,7 @@ export function SosAlertNotice() {
         ) : (
           <>
             <View style={styles.row}>
-              <Icon name="alert" color={theme.danger} />
+              <Icon name="alert" color={theme.dangerText} />
               <Text variant="h3" style={styles.flex} accessibilityLiveRegion="assertive">
                 {i18n.t("sosAlert.failed")}
               </Text>

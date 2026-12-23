@@ -387,7 +387,7 @@ function BacHero({ i18n, live, unit, flipUnit, size: fontSize }: LevelProps & { 
             }
           }}
         >
-          <RollingNumber value={estimate.bac} format={format} size={fontSize} color={theme.amber} />
+          <RollingNumber value={estimate.bac} format={format} size={fontSize} color={theme.amberText} />
         </Pressable>
         {/* Only the unit switches units: a stray tap on the number must not change what it means (ADP-09). */}
         <Pressable
@@ -439,7 +439,7 @@ function DrivingPanels(props: LevelProps) {
     tint = "amber";
     body = (
       <>
-        <Text variant="h2" color={theme.amber}>
+        <Text variant="h2" color={theme.amberText}>
           {i18n.t("party.tooClose")}
         </Text>
         {later ? <Text variant="small">{i18n.t("party.earliestAt", { time: clock(later) })}</Text> : null}
@@ -461,7 +461,7 @@ function DrivingPanels(props: LevelProps) {
   } else {
     tint = "ok";
     body = (
-      <Text variant="h2" color={theme.ok}>
+      <Text variant="h2" color={theme.okText}>
         {i18n.t("party.drivingOk")}
       </Text>
     );
@@ -477,14 +477,14 @@ function DrivingPanels(props: LevelProps) {
             <Text variant="small">{i18n.t("party.around", { time: clock(estimate.backToZeroAt) })}</Text>
           </>
         ) : (
-          <Text variant="h2" color={theme.ok}>
+          <Text variant="h2" color={theme.okText}>
             {i18n.t("party.alreadyZero")}
           </Text>
         )}
       </Panel>
       <Panel tint={tint} style={[styles.flex, styles.drivingPanel]}>
         <View style={styles.titleRow}>
-          <Icon name="car" size={16} color={tint === "ok" ? theme.ok : tint === "amber" ? theme.amber : theme.danger} />
+          <Icon name="car" size={16} color={tint === "ok" ? theme.okText : tint === "amber" ? theme.amberText : theme.dangerText} />
           <Text variant="label">{i18n.t("party.driving")}</Text>
         </View>
         {body}
@@ -565,7 +565,7 @@ function CurrentVenueRow({ i18n }: { i18n: Translator }) {
         <Row
           title={venue.name}
           subtitle={venue.bossName ? i18n.t("bars.boss", { name: venue.bossName }) : i18n.t("bars.noBoss")}
-          leading={<Icon name="crown" color={theme.amber} />}
+          leading={<Icon name="crown" color={theme.amberText} />}
           trailing={<Icon name="chev" color={theme.textMuted} />}
           onPress={() => router.push({ pathname: "/venue", params: { id: venue.id } })}
         />
@@ -741,7 +741,7 @@ function LevelTwo(props: LevelProps) {
   return (
     <>
       <View style={styles.header}>
-        <Numeral size={72} color={theme.amber}>
+        <Numeral size={72} color={theme.amberText}>
           {bacText(live.estimate.bac, unit, live.ratio, i18n).value}
         </Numeral>
         <Text variant="h3">{i18n.t(`units.${unit}`)}</Text>

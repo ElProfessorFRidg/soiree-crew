@@ -39,6 +39,12 @@ export function bacColor(gPerL: number, legalLimit: number): string {
   return palette.bacThreshold.high;
 }
 
+/** The same three bands for a figure written on the theme's ground, readable by day too. */
+export function bacTextColor(gPerL: number, legalLimit: number, theme: { okText: string; amberText: string; dangerText: string }): string {
+  const band = bacColor(gPerL, legalLimit);
+  return band === palette.bacThreshold.low ? theme.okText : band === palette.bacThreshold.mid ? theme.amberText : theme.dangerText;
+}
+
 interface Labelled {
   kind: DrinkKind;
   name?: string;

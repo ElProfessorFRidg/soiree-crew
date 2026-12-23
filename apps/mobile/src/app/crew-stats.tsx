@@ -159,7 +159,7 @@ export default function CrewStatsScreen() {
       {shows.nights ? (
         <>
           <Panel>
-            <Numeral size={48} color={theme.amber}>
+            <Numeral size={48} color={theme.amberText}>
               {i18n.number(stats.streak.current)}
             </Numeral>
             <Text variant="h3">
@@ -265,7 +265,7 @@ export default function CrewStatsScreen() {
           <Text variant="label">{i18n.t("crewStats.hoursOut")}</Text>
           <View style={styles.figures}>
             <View style={styles.flex}>
-              <Numeral size={36} color={theme.amber}>
+              <Numeral size={36} color={theme.amberText}>
                 {i18n.number(
                   stats.hoursOut.total,
                   stats.hoursOut.total < 100 ? 1 : 0,
@@ -275,7 +275,7 @@ export default function CrewStatsScreen() {
             </View>
             {stats.hoursOut.perNight !== null ? (
               <View style={styles.flex}>
-                <Numeral size={36} color={theme.amber}>
+                <Numeral size={36} color={theme.amberText}>
                   {i18n.number(stats.hoursOut.perNight, 1)}
                 </Numeral>
                 <Text variant="small">{i18n.t("crewStats.hoursPerNight")}</Text>

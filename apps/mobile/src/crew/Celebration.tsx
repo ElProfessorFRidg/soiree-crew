@@ -73,7 +73,7 @@ export function Celebration({ crewId, moments, honours }: { crewId: string; mome
       <View style={[styles.backdrop, { backgroundColor: theme.scrim }]}>
         <Confetti replay={1} delayMs={0} />
         <Animated.View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.amber }, style]} accessibilityViewIsModal accessibilityLiveRegion="polite">
-          <Icon name={moment.kind === "firstConquest" ? "crown" : "star"} color={theme.amber} size={40} />
+          <Icon name={moment.kind === "firstConquest" ? "crown" : "star"} color={theme.amberText} size={40} />
           <Text variant="h1" align="center">
             {momentText(moment, i18n)}
           </Text>

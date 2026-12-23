@@ -108,7 +108,7 @@ export function QuickDrawScreen({ session, content, onAgain }: GameScreenProps) 
       {state.phase !== "ready" ? (
         <>
           <View style={styles.timerRow}>
-            <Numeral size={34} color={seconds <= 10 && drawing ? theme.danger : theme.text}>
+            <Numeral size={34} color={seconds <= 10 && drawing ? theme.dangerText : theme.text}>
               {g.t("shell.timeLeft", { seconds })}
             </Numeral>
             <View style={styles.tools}>

@@ -395,7 +395,7 @@ export function AccountForm({
   if (pendingSave) {
     return (
       <Panel>
-        <Text color={theme.danger}>{problem?.message}</Text>
+        <Text color={theme.dangerText}>{problem?.message}</Text>
         <Button label={i18n.t("common.retry")} height={52} loading={busy} disabled={busy} onPress={() => void retryPersist()} />
       </Panel>
     );
@@ -515,9 +515,9 @@ export function AccountForm({
               />
             ) : null}
           </Panel>
-          {problem?.field === "form" ? <Text color={theme.danger}>{problem.message}</Text> : null}
+          {problem?.field === "form" ? <Text color={theme.dangerText}>{problem.message}</Text> : null}
           {gap && started && !problem ? (
-            <Text variant="small" align="center" accessibilityLiveRegion="polite" color={gap === "tooYoung" ? theme.danger : undefined}>
+            <Text variant="small" align="center" accessibilityLiveRegion="polite" color={gap === "tooYoung" ? theme.dangerText : undefined}>
               {gap === "tooYoung" ? i18n.t("journey.birthUnder", { age: minAge }) : i18n.t(`account.gap.${gap}`)}
             </Text>
           ) : null}
@@ -605,7 +605,7 @@ export function AccountForm({
               </>
             )}
           </Panel>
-          {problem?.field === "form" ? <Text color={theme.danger}>{problem.message}</Text> : null}
+          {problem?.field === "form" ? <Text color={theme.dangerText}>{problem.message}</Text> : null}
           <Button label={i18n.t("crew.signIn")} height={56} disabled={!ready} loading={busy} onPress={() => void submit()} />
           <Button
             label={i18n.t("arrival.newAccountInstead")}

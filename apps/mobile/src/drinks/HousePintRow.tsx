@@ -40,7 +40,7 @@ export function HousePintRow({ here }: { here: HousePintHere }) {
       style={[styles.panel, { backgroundColor: theme.surface2 }]}
     >
       <View style={styles.head}>
-        <Icon name="glass:pint" size={24} color={theme.amber} />
+        <Icon name="glass:pint" size={24} color={theme.amberText} />
         <View style={styles.flex}>
           <Text variant="h3">
             {asking ? i18n.t("drinkCatalogue.housePintAsk", { venue: here.venueName }) : i18n.t("drinkCatalogue.housePint", { abv: strengthText(here.abv!, i18n) })}

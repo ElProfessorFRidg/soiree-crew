@@ -1265,7 +1265,7 @@ export const en: Messages = {
     titles: "Titles",
     venues: "Bars",
     visits: { one: "{count} visit", other: "{count} visits" },
-    lastVisit: "last visit {date}",
+    lastVisit: "last one {date}",
     ruled: "held",
     hiddenTag: "hidden",
     drinks: "Drinks",

@@ -406,7 +406,7 @@ export default function BarsScreen() {
         <Panel>
           <Text variant="h2">{i18n.t("bars.title")}</Text>
           {venues.map((venue, index) => <Row key={venue.id} title={venue.name} subtitle={venue.address || (venue.myPoints > 0 ? i18n.plural("bars.myPoints", venue.myPoints) : undefined)} last={index === venues.length - 1}
-            leading={<Icon name="pin" color={theme.amber} />} trailing={<Icon name="chev" color={theme.textMuted} />}
+            leading={<Icon name="pin" color={theme.amberText} />} trailing={<Icon name="chev" color={theme.textMuted} />}
             onPress={() => { setSelectedId(venue.id); setRegion({ center: venue, zoom: Math.max(view.zoom, 15) }); }} />)}
         </Panel>
       ) : null}

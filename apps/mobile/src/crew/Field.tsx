@@ -30,7 +30,7 @@ export const Field = forwardRef<ComponentRef<typeof TextInput>, Props>(function 
         ]}
       />
       {error ? (
-        <Text variant="small" color={theme.danger}>
+        <Text variant="small" color={theme.dangerText}>
           {error}
         </Text>
       ) : hint ? (

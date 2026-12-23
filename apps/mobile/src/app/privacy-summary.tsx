@@ -37,7 +37,7 @@ export default function PrivacySummaryScreen() {
         <Panel tint="amber">
           <Text variant="label">{i18n.t("privacySummary.visible")}</Text>
           {open.map((s, index) => (
-            <Row key={s} title={i18n.t(`people.section.${s}`)} leading={<Icon name="eye" color={theme.amber} />} last={index === open.length - 1} />
+            <Row key={s} title={i18n.t(`people.section.${s}`)} leading={<Icon name="eye" color={theme.amberText} />} last={index === open.length - 1} />
           ))}
         </Panel>
       ) : null}

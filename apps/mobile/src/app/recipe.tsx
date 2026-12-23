@@ -71,7 +71,7 @@ export default function RecipeScreen() {
       </View>
       <View style={styles.facts}>
         <View style={styles.fact}>
-          <Numeral size={32} color={theme.amber}>
+          <Numeral size={32} color={theme.amberText}>
             {percent.format(recipeAbv(recipe))}
           </Numeral>
           <Text variant="small">{i18n.t("bar.strength")}</Text>
@@ -122,7 +122,7 @@ export default function RecipeScreen() {
       <Text variant="label">{i18n.t("bar.steps")}</Text>
       {t.steps.map((step, index) => (
         <View key={step} style={styles.step}>
-          <Text variant="h3" color={theme.amber} style={styles.stepNumber}>
+          <Text variant="h3" color={theme.amberText} style={styles.stepNumber}>
             {index + 1}
           </Text>
           <Text style={styles.flex}>{step}</Text>

@@ -18,7 +18,7 @@ import { useGameT } from "./i18n";
 import { useT } from "@/i18n";
 import { useGamesStore } from "./store";
 import { refreshCrewCards } from "./crewCards";
-import { useCrewData } from "@/server/crewData";
+import { useDefaultCrew } from "@/server/defaultCrew";
 import { GameIcon } from "./ui/GameIcon";
 import { useContentLayout, useScreenSpacing } from "@/ui/layout";
 
@@ -102,7 +102,7 @@ export function CatalogueScreen() {
   const layout = useContentLayout();
   const spacing = useScreenSpacing();
   const i18n = useT();
-  const firstCrew = useCrewData((state) => state.crews[0]?.id);
+  const firstCrew = useDefaultCrew()?.id;
   useEffect(() => {
     // N-33: the crew's approved cards are ready before a game starts, and stay for offline nights.
     if (firstCrew) void refreshCrewCards(firstCrew).catch(() => undefined);
