@@ -2733,6 +2733,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51242268829.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• Give the live night, the morning after and the figures their real state\n• Trust company and presence before raising a silence alert",
+      "date": "2026-12-23T04:04:08Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51236454287.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Document the return flow and guard the screen routes\n• Give the server one rule for who is there, home, quiet or gone\n• Settle shared money once and only count who was really there",
@@ -2928,20 +2937,17 @@
       "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.73-preview.48%2Bbuild.395/soiree-crew-unsigned.ipa",
       "appID": "app.soireecrew.mobile.preview",
       "notify": false
-    },
-    {
-      "identifier": "preview-0.2.74-396",
-      "title": "Soirée Crew Preview 0.2.74 (396)",
-      "caption": "• Bump react-native-qrcode-svg\n• Bump the other-patches group with 4 updates (#47)",
-      "date": "2026-11-30T06:24:14Z",
-      "tintColor": "F4B33D",
-      "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.74-preview.49%2Bbuild.396/iphone/banner.png",
-      "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.74-preview.49%2Bbuild.396/soiree-crew-unsigned.ipa",
-      "appID": "app.soireecrew.mobile.preview",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-iphone-51242268829.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T04:04:08Z",
+      "notes": "• Give the live night, the morning after and the figures their real state\n• Trust company and presence before raising a silence alert"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-iphone-51236454287.1",
       "channel": "preview",
