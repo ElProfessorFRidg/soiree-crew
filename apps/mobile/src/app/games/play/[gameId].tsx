@@ -1,4 +1,4 @@
-import { Redirect, useLocalSearchParams } from "expo-router";
+import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { useMemo } from "react";
 import { contentFor } from "@crew/games";
 import { GameUiProvider } from "@/games/GameUiProvider";
@@ -25,7 +25,9 @@ export default function GamePlayRoute() {
   return (
     <GameUiProvider>
       {/* A new session id remounts the game: "Play again" starts from a clean state. */}
-      <Game key={session.id} session={session} content={content} onAgain={() => startSession(session.gameId)} />
+      <Game key={session.id} session={session} content={content} onAgain={(next) => {
+          if (!startSession(session.gameId, next)) router.replace({ pathname: "/games/[gameId]", params: { gameId: session.gameId } });
+        }} />
     </GameUiProvider>
   );
 }

@@ -6,17 +6,17 @@ import type { GameMessages } from "./types";
 export const en: GameMessages = {
   crewCards: {
     kind: {
-      neverEver: "Never have I ever",
+      neverEver: "Not Once",
       pointBlank: "Point Blank",
       verdict: "The Verdict",
-      truth: "Truth or dare: truth",
-      dare: "Truth or dare: dare",
+      truth: "Spill or Dare: the spill",
+      dare: "Spill or Dare: the dare",
       bigDare: "The Big Deck",
     },
     hint: {
       neverEver: "What follows “Never have I ever...”, like: slept in a bath.",
       pointBlank: "A question where everyone points at someone.",
-      verdict: "What follows “Which of the two...”.",
+      verdict: "What follows “Which of these two...”.",
       truth: "A question for whoever draws the card.",
       dare: "A dare for whoever draws the card.",
       bigDare: "A Big Deck dare for whoever draws the card.",
@@ -97,7 +97,6 @@ export const en: GameMessages = {
   },
   lock: {
     needs: { one: "{count} more player needed, {min} at least.", other: "{count} more players needed, {min} at least." },
-    tooMany: "This game takes {max} players at most.",
     friends: { one: "Opens at {friends} friends in the app: {count} to go.", other: "Opens at {friends} friends in the app: {count} to go." },
   },
   setup: {
@@ -107,6 +106,7 @@ export const en: GameMessages = {
     addPlaceholder: "Name",
     addPlayer: "Add player",
     lastGuests: "Played before",
+    whoPlays: "Who plays",
     fromCrew: "From the crew",
     guest: "no account",
     noAlcohol: "No alcohol",
@@ -155,6 +155,7 @@ export const en: GameMessages = {
     notEnough: "Not enough players left to keep going.",
     standings: "Penalties",
     share: "Share",
+    next: "{next} against {winner}",
     again: "Play again",
     otherGames: "Other games",
     shareTitle: "{game}: the damage",

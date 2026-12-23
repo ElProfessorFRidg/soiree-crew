@@ -5,6 +5,7 @@ import { Platform, Share, StyleSheet, View } from "react-native";
 import { captureRef } from "react-native-view-shot";
 import { palette, radius } from "@crew/design-tokens";
 import {
+  gameById,
   standings,
   type EndReason,
   type PenaltyLedger,
@@ -27,7 +28,9 @@ import {
   recordDuration,
   recordResult,
   toEnginePlayer,
+  useGamesStore,
   type GameSession,
+  type NextGame,
   type TablePlayer,
 } from "../store";
 import { FadeInAfter } from "./motion";
@@ -58,7 +61,7 @@ interface Props {
   ledger: PenaltyLedger;
   endReason: EndReason | null;
   record: GameRecord | null;
-  onAgain: () => void;
+  onAgain: (next?: NextGame) => void;
 }
 
 /** Players shown on the shared image: the podium and a little more, never a long list. */
@@ -104,6 +107,9 @@ export function EndScreen({
       ? g.plural(record.key, record.count, { name: recordName })
       : null;
   const winner = winnerOf(ranking, activeIds);
+  const gone = new Set(players.filter((p) => !activeIds.has(p.id)).map((p) => p.id));
+  const table = useGamesStore((s) => s.table);
+  const challenger = gameById(gameId).maxPlayers === 2 ? table.find((p) => p.id === session.waiting?.find((id) => table.some((x) => x.id === id))) : undefined;
   const finished = endReason === "completed" && activeIds.size >= 2;
 
   useEffect(() => {
@@ -288,7 +294,20 @@ export function EndScreen({
         loading={sharing}
         onPress={() => void share()}
       />
-      <Button label={g.t("end.again")} height={ui.action} onPress={onAgain} />
+      {/* A duel with people waiting: the winner stays, the longest wait comes in. */}
+      {challenger && winner ? (
+        <Button
+          label={g.t("end.next", { next: challenger.name, winner: winner.name })}
+          height={ui.action}
+          onPress={() => onAgain({ seats: [winner.id, challenger.id], gone })}
+        />
+      ) : null}
+      <Button
+        label={g.t("end.again")}
+        variant={challenger && winner ? "secondary" : "primary"}
+        height={challenger && winner ? ui.secondary : ui.action}
+        onPress={() => onAgain({ seats: players.map((p) => p.id), gone })}
+      />
       <Button
         label={g.t("end.otherGames")}
         variant="outline"

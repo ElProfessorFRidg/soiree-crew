@@ -26,6 +26,7 @@ import {
   useGamesStore,
   type TimerSeconds,
 } from "./store";
+import { pickSeat, seatsFor } from "./table";
 import { RuleCards } from "./ui/Rules";
 import { inputText } from "@/ui/inputText";
 import { useScreenSpacing } from "@/ui/layout";
@@ -55,6 +56,9 @@ export function SetupScreen({ gameId }: { gameId: GameId }) {
   useTonightsTable();
 
   const lock = useGameLock(game, table.length);
+  // More people than seats: pick who plays instead of taking anyone off the table.
+  const [picked, setPicked] = useState<string[]>([]);
+  const seated = seatsFor(table, game.maxPlayers, picked);
   const add = () => {
     if (addTablePlayer(name)) {
       haptic.select();
@@ -85,6 +89,17 @@ export function SetupScreen({ gameId }: { gameId: GameId }) {
         />
 
         <RuleCards gameId={gameId} />
+
+        {table.length > game.maxPlayers ? (
+          <>
+            <Text variant="label">{g.t("setup.whoPlays")}</Text>
+            <View style={styles.chips}>
+              {table.map((p) => (
+                <Chip key={p.id} label={p.name} selected={seated.includes(p)} onPress={() => setPicked(pickSeat(seated.map((x) => x.id), p.id))} />
+              ))}
+            </View>
+          </>
+        ) : null}
 
         <Text variant="label">{g.t("setup.playersLabel")}</Text>
         <View>
@@ -169,9 +184,7 @@ export function SetupScreen({ gameId }: { gameId: GameId }) {
             <Text color={theme.tint.amberTextStrong}>
               {lock.kind === "needsFriends"
                 ? g.plural("lock.friends", lock.missing, { friends: lock.friends })
-                : lock.kind === "needsPlayers"
-                  ? g.plural("lock.needs", lock.missing, { min: lock.min })
-                  : g.t("lock.tooMany", { max: lock.max })}
+                : g.plural("lock.needs", lock.missing, { min: lock.min })}
             </Text>
           </View>
         ) : null}
@@ -179,12 +192,11 @@ export function SetupScreen({ gameId }: { gameId: GameId }) {
           <Button label={g.t("games.quickDraw.online.play")} variant="secondary" icon="users" height={ui.secondary} onPress={() => router.push("/games/gribouille")} />
         ) : null}
         <Button
-          label={g.plural("setup.start", table.length)}
+          label={g.plural("setup.start", seated.length)}
           height={ui.action}
           disabled={lock !== null}
           onPress={() => {
-            startSession(gameId);
-            router.push({ pathname: "/games/play/[gameId]", params: { gameId } });
+            if (startSession(gameId, { seats: seated.map((p) => p.id) })) router.push({ pathname: "/games/play/[gameId]", params: { gameId } });
           }}
         />
       </View>

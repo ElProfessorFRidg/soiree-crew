@@ -4,13 +4,13 @@ import { palette, radius } from "@crew/design-tokens";
 import type { GameContent, Player } from "@crew/games";
 import { Text } from "@/ui/Text";
 import { useGameUi } from "../hooks";
-import { toEnginePlayer, type GameSession, type TablePlayer } from "../store";
+import { toEnginePlayer, type GameSession, type NextGame, type TablePlayer } from "../store";
 
 export interface GameScreenProps {
   session: GameSession;
   content: GameContent;
-  /** Same game, same table, fresh state. */
-  onAgain: () => void;
+  /** Same game, fresh state, with who is still there. */
+  onAgain: (next?: NextGame) => void;
 }
 
 /** Everyone who sat at the table this game, including players added mid-game (O-47). */

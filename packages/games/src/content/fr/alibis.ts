@@ -14,7 +14,7 @@ export const alibis: readonly string[] = [
   "Pas question de laisser {other} rentrer sans personne. Tu aurais fait pareil.",
   "Mon Uber m'a déposé à la mauvaise adresse. Deux fois.",
   "Karaoké. Je n'en dirai pas plus.",
-  "J'ai dit « un dernier » à 23 h. Le temps est une construction sociale.",
+  "J'ai dit « un dernier » à 23 h. Le temps est une construction sociale.",
   "Retour à la maison tôt. Pour une certaine définition de tôt.",
   "{other} avait besoin de parler. On a beaucoup parlé.",
   "J'ai dormi chez {other}, sur un canapé trop court d'au moins 30 cm.",

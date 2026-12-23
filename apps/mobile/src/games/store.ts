@@ -1,10 +1,10 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import type { GameId, GameLevel, Player } from "@crew/games";
+import { gameById, type GameId, type GameLevel, type Player } from "@crew/games";
 import { newId } from "@/state/store";
 import { distinctName } from "@/crew/names";
-import type { TableNight } from "./table";
+import { seatsFor, waitingAfter, type TableNight } from "./table";
 
 /** A player at the table. Guests have no account; crew members keep their crew id for the live BAC check. */
 export interface TablePlayer {
@@ -32,7 +32,17 @@ export interface GameSession {
   level: GameLevel;
   timerSeconds: TimerSeconds;
   players: TablePlayer[];
+  /** Ids of those at the table without a seat in this game, longest wait first. */
+  waiting?: string[];
   startedAt: number;
+}
+
+/** What the end of a game asks for the next one. */
+export interface NextGame {
+  /** Who plays, when the game has fewer seats than the table. */
+  seats?: readonly string[];
+  /** Left during the last game: not dealt in again without being asked. */
+  gone?: ReadonlySet<string>;
 }
 
 interface GamesState {
@@ -113,10 +123,15 @@ export function setGameSettings(gameId: GameId, patch: Partial<GameSettings>): v
   useGamesStore.setState((s) => ({ settings: { ...s.settings, [gameId]: { ...DEFAULT_SETTINGS, ...s.settings[gameId], ...patch } } }));
 }
 
-export function startSession(gameId: GameId): GameSession {
-  const { table, settings } = useGamesStore.getState();
+/** Null when too few people are left: the game's sheet says how many are missing. */
+export function startSession(gameId: GameId, next: NextGame = {}): GameSession | null {
+  const { table, settings, session: last } = useGamesStore.getState();
+  const game = gameById(gameId);
+  const here = table.filter((p) => !next.gone?.has(p.id));
+  const players = seatsFor(here, game.maxPlayers, next.seats);
+  if (players.length < game.minPlayers) return null;
   const chosen = { ...DEFAULT_SETTINGS, ...settings[gameId] };
-  const session: GameSession = { id: newId(), gameId, level: chosen.level, timerSeconds: chosen.timerSeconds, players: [...table], startedAt: Date.now() };
+  const session: GameSession = { id: newId(), gameId, level: chosen.level, timerSeconds: chosen.timerSeconds, players, waiting: waitingAfter(here, players, last?.gameId === gameId ? last : null), startedAt: Date.now() };
   useGamesStore.setState((s) => ({ session, ...byHand(s, s.table) }));
   return session;
 }

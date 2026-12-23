@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TablePlayer } from "./store";
-import { freshPlayer, seatTable, type Seat, type TableNight } from "./table";
+import { freshPlayer, pickSeat, seatsFor, seatTable, waitingAfter, type Seat, type TableNight } from "./table";
 
 const crew = ["ana", "bob", "chloe", "driss"].map((id) => ({ id, name: id }));
 const seat = (id: string, over: Partial<Seat> = {}): Seat => ({ id, name: id, driver: false, home: false, ...over });
@@ -55,5 +55,35 @@ describe("who sits at the table (O-49, QOL-02)", () => {
     const tonight = { key: TUESDAY, there: [seat("ana"), seat("bob", { driver: true })], crew };
     const once = seatTable(state(), tonight);
     expect(seatTable(once, tonight)).toBe(once);
+  });
+});
+
+describe("more people than seats", () => {
+  const table = ["ana", "bob", "chloe", "driss"].map((id) => freshPlayer(id, id, true));
+  const ids = (players: readonly TablePlayer[]) => players.map((p) => p.id);
+
+  it("seats those picked, then the others in order, and everyone when there is room", () => {
+    expect(ids(seatsFor(table, 2))).toEqual(["ana", "bob"]);
+    expect(ids(seatsFor(table, 2, ["driss"]))).toEqual(["driss", "ana"]);
+    expect(ids(seatsFor(table, 2, ["gone", "chloe", "bob"]))).toEqual(["chloe", "bob"]);
+    expect(ids(seatsFor(table, 12, ["driss"]))).toEqual(["ana", "bob", "chloe", "driss"]);
+  });
+
+  it("gives the seat of whoever was picked first to the one tapped", () => {
+    expect(pickSeat(["ana", "bob"], "driss")).toEqual(["bob", "driss"]);
+    expect(pickSeat(["ana", "bob"], "ana")).toEqual(["ana", "bob"]);
+  });
+
+  it("turns a duel around the table: the winner stays, the longest wait comes in", () => {
+    let last: { players: TablePlayer[]; waiting: string[] } | null = null;
+    const play = (...seats: string[]) => {
+      const players = seatsFor(table, 2, seats);
+      last = { players, waiting: waitingAfter(table, players, last) };
+      return last.waiting;
+    };
+    expect(play()).toEqual(["chloe", "driss"]);
+    // Ana beat Bob: Chloe is next, then Driss, then Bob again.
+    expect(play("ana", "chloe")).toEqual(["driss", "bob"]);
+    expect(play("chloe", "driss")).toEqual(["bob", "ana"]);
   });
 });

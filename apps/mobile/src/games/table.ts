@@ -65,3 +65,21 @@ export function seatTable<T extends Table>(state: T, tonight: { key: string; the
   if (!newEvening && same(table, state.table)) return state;
   return { ...state, table, guests, night: { key: tonight.key, touched: arranged } };
 }
+
+/** Who plays when the table has more people than the game has seats: those picked, then the others in order. */
+export function seatsFor(table: readonly TablePlayer[], max: number, picked: readonly string[] = []): TablePlayer[] {
+  if (table.length <= max) return [...table];
+  const first = picked.flatMap((id) => table.find((p) => p.id === id) ?? []);
+  return [...first, ...table.filter((p) => !picked.includes(p.id))].slice(0, max);
+}
+
+/** Someone who was not playing takes the seat of whoever was picked first; a seated player stays. */
+export function pickSeat(seated: readonly string[], id: string): string[] {
+  return seated.includes(id) ? [...seated] : [...seated.slice(1), id];
+}
+
+/** Who waits for their turn: those who already waited, then who just played, then the rest of the table. */
+export function waitingAfter(table: readonly TablePlayer[], seated: readonly TablePlayer[], last: { players: readonly { id: string }[]; waiting?: readonly string[] } | null): string[] {
+  const order = new Set([...(last?.waiting ?? []), ...table.filter((p) => !last?.players.some((x) => x.id === p.id)).map((p) => p.id), ...table.map((p) => p.id)]);
+  return [...order].filter((id) => table.some((p) => p.id === id) && !seated.some((p) => p.id === id));
+}
