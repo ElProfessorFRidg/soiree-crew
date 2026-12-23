@@ -112,6 +112,9 @@ function fingerTotal(fingers: Readonly<Record<string, number>>): number {
   return Object.values(fingers).reduce((a, b) => a + b, 0);
 }
 
+/** Everybody points once: the fingers still to be counted. */
+export const fingersLeft = ({ order, fingers }: PointBlankState): number => Math.max(0, order.players.length - fingerTotal(fingers));
+
 /** Penalties from the recorded fingers. Nobody pointed at: nobody pays. */
 export function pointBlankPenalties(level: GameLevel, fingers: Readonly<Record<string, number>>): PenaltyLine[] {
   const entries = Object.entries(fingers).filter(([, n]) => n > 0);

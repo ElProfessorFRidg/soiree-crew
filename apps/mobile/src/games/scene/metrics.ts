@@ -59,10 +59,17 @@ function wrapOnce(words: readonly string[], face: Face, size: number, width: num
 export function wrapText(text: string, face: Face, size: number, width: number): string[] {
   const words = text.split(" ");
   let lines = wrapOnce(words, face, size, width);
-  for (let narrower = width - 6; narrower > width * 0.55; narrower -= 6) {
-    const next = wrapOnce(words, face, size, narrower);
-    if (next.length > lines.length || next.some((line) => textWidth(line, face, size) > width)) break;
-    lines = next;
+  // The narrowest column with as many lines is the one where they are the most even.
+  let narrow = lines.length > 1 ? width * 0.55 : width;
+  let wide = width;
+  while (wide - narrow > 2) {
+    const middle = (narrow + wide) / 2;
+    const next = wrapOnce(words, face, size, middle);
+    if (next.length > lines.length || next.some((line) => textWidth(line, face, size) > width)) narrow = middle;
+    else {
+      lines = next;
+      wide = middle;
+    }
   }
   return lines;
 }
