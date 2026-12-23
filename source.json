@@ -2733,6 +2733,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51324904086.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• The Toll Road is a real road now: your car, five gates, and a boom that lifts or lands on the roof",
+      "date": "2026-12-23T11:58:35Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51322967348.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• The climbing game is a rocket now: jump out by parachute before it blows up, several fingers at once\n• Wheel, mines and cards: a double tap no longer loses a forfeit, and the rule in force is always shown whole",
@@ -2902,18 +2911,17 @@
       "appID": "app.soireecrew.mobile.preview",
       "tintColor": "F4B33D",
       "notify": false
-    },
-    {
-      "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51265287622.1",
-      "title": "Soirée Crew Preview 0.2.89 · OTA",
-      "caption": "• Say when a page could not load, and make a recipe a glass or a shopping list",
-      "date": "2026-12-23T06:34:02Z",
-      "appID": "app.soireecrew.mobile.preview",
-      "tintColor": "F4B33D",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-iphone-51324904086.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T11:58:35Z",
+      "notes": "• The Toll Road is a real road now: your car, five gates, and a boom that lifts or lands on the roof"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-iphone-51322967348.1",
       "channel": "preview",
