@@ -2733,6 +2733,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51319750328.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• The Big Deck is redrawn: real cards that flip with your name on the back, tear when you refuse, and rules pinned to the top",
+      "date": "2026-12-23T11:31:51Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51317665438.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• The minefield is redrawn: blocks of earth to lift, a mine that blows the field open, and who takes is written down",
@@ -2902,18 +2911,17 @@
       "appID": "app.soireecrew.mobile.preview",
       "tintColor": "F4B33D",
       "notify": false
-    },
-    {
-      "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51259679345.1",
-      "title": "Soirée Crew Preview 0.2.89 · OTA",
-      "caption": "• Seat a duel from a bigger table, and translate the crew's cards",
-      "date": "2026-12-23T05:59:21Z",
-      "appID": "app.soireecrew.mobile.preview",
-      "tintColor": "F4B33D",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-iphone-51319750328.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T11:31:51Z",
+      "notes": "• The Big Deck is redrawn: real cards that flip with your name on the back, tear when you refuse, and rules pinned to the top"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-iphone-51317665438.1",
       "channel": "preview",
