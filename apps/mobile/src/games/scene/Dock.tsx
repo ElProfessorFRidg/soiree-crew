@@ -5,6 +5,7 @@ import { duration } from "@crew/design-tokens";
 import { easings } from "@/motion/easing";
 import type { NameGrid as GridLayout } from "./bomb/layout";
 import { paint, personTones } from "./colours";
+import { P, picture } from "./draw";
 import { DOCK_WIDTH } from "./frame";
 import { fitSize, FONT, textWidth } from "./metrics";
 
@@ -36,10 +37,21 @@ export function Dock({ height, colour, padding, fade = 0, children }: { height: 
 export const DockRow = ({ children }: { children: ReactNode }) => <View style={styles.row}>{children}</View>;
 export const DockLine = ({ children }: { children?: ReactNode }) => <View style={styles.line}>{children}</View>;
 
+interface Look {
+  face: string;
+  edge: string;
+  text: string;
+  wait: string;
+  /** For a face as dark as the dock. */
+  rim?: string;
+}
 const LOOK = {
   main: { face: paint.amber, edge: paint.amberEdge, text: paint.ink, wait: "#A07A33" },
   secondary: { face: paint.slate, edge: paint.slateEdge, text: paint.cream, wait: "#37443F" },
-} as const;
+  red: { face: "#BE3A2A", edge: "#7E2218", text: paint.cream, wait: "#6E3129" },
+  black: { face: "#161D1B", edge: "#4E5A56", text: paint.cream, wait: "#161D1B", rim: paint.cream },
+} as const satisfies Record<string, Look>;
+const ARROW = { up: "M12 23V4M3 13L12 3.5L21 13", down: "M12 3V22M3 13L12 22.500L21 13" } as const;
 
 interface SinkProps {
   label: string;
@@ -48,6 +60,7 @@ interface SinkProps {
   /** Width there is for the label. */
   room: number;
   kind?: keyof typeof LOOK;
+  arrow?: keyof typeof ARROW;
   /** Down, and deaf: a tap now would be the last one again. */
   held?: boolean;
   /** Dimmed as well: something is counting down. */
@@ -62,13 +75,14 @@ interface SinkProps {
 export const secondaryWidth = (label: string, big = false) => Math.max(112, textWidth(label, "bold", big ? 24 : 20) + 40);
 
 /** A thick button: it sinks under the finger, and stays down while it is locked. */
-export function SinkButton({ label, onPress, height, room, kind = "main", held = false, waiting = false, big = false, accessibilityLabel, step }: SinkProps) {
+export function SinkButton({ label, onPress, height, room, kind = "main", arrow, held = false, waiting = false, big = false, accessibilityLabel, step }: SinkProps) {
   const began = useRef<{ step: string | undefined } | null>(null);
-  const look = LOOK[kind];
+  const look: Look = LOOK[kind];
+  const wide = kind !== "secondary";
   const down = useSharedValue(0);
   const sink = useAnimatedStyle(() => ({ transform: [{ translateY: held ? DEPTH : down.value }] }));
   const largest = big ? 24 : 20;
-  const size = kind === "main" ? Math.max(largest - 3, Math.floor(fitSize(label, "bold", largest, room))) : largest;
+  const size = wide ? Math.max(largest - 3, Math.floor(fitSize(label, "bold", largest, room - (arrow ? 34 : 0)))) : largest;
   return (
     <Pressable
       accessibilityRole="button"
@@ -88,10 +102,11 @@ export function SinkButton({ label, onPress, height, room, kind = "main", held =
         began.current = null;
         if (same) onPress();
       }}
-      style={[{ height: height + DEPTH }, kind === "main" ? styles.main : { width: secondaryWidth(label, big) }]}
+      style={[{ height: height + DEPTH }, wide ? styles.main : { width: secondaryWidth(label, big) }]}
     >
       <View style={[styles.edge, { height, backgroundColor: look.edge }]} />
-      <Animated.View style={[styles.face, { height, backgroundColor: waiting ? look.wait : look.face }, sink]}>
+      <Animated.View style={[styles.face, { height, backgroundColor: waiting ? look.wait : look.face }, look.rim ? { borderWidth: 2.5, borderColor: look.rim } : null, sink]}>
+        {arrow ? picture(24, 26, null, P(ARROW[arrow], null, look.text, 4)) : null}
         <Text style={[styles.label, { color: look.text, fontSize: size, lineHeight: Math.round(size * 1.18) }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.15}>
           {label}
         </Text>
@@ -213,8 +228,8 @@ const styles = StyleSheet.create({
   line: { height: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, paddingHorizontal: SIDE },
   main: { flex: 1, minWidth: 0 },
   edge: { position: "absolute", left: 0, right: 0, top: DEPTH, borderRadius: 18 },
-  face: { borderRadius: 18, alignItems: "center", justifyContent: "center", paddingHorizontal: 12 },
-  label: { fontFamily: FONT.bold, textAlign: "center" },
+  face: { borderRadius: 18, flexDirection: "row", gap: 10, alignItems: "center", justifyContent: "center", paddingHorizontal: 12 },
+  label: { flexShrink: 1, fontFamily: FONT.bold, textAlign: "center" },
   then: { height: 44, flexShrink: 1, justifyContent: "center" },
   thenText: { fontFamily: "Archivo-Heading", fontSize: 22, lineHeight: 27, color: paint.softCream },
   link: { height: 44, flexShrink: 1, justifyContent: "center" },

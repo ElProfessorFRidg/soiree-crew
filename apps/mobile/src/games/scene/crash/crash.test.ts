@@ -3,7 +3,8 @@ import { crashReducer, createCrash, msToReach, seededRandom, stakeAt, type Crash
 import { sceneFrame } from "../frame";
 import { textWidth } from "../metrics";
 import { theSame } from "../same";
-import { bigWords, crashLayout, hullAt, ROCKET, tileUnder, tileWidth } from "./layout";
+import { crashLayout, hullAt, ROCKET, tileUnder, tileWidth } from "./layout";
+import { bigWords } from "../bigWords";
 import { BANG, burst, capMs, crashAfter, crashTold, heatAt, HOTTEST, skyAt, type CrashStep } from "./steps";
 
 const PHONES = [[390, 844, 59, 34], [375, 667, 20, 0], [430, 932, 59, 34], [360, 640, 24, 0], [844, 390, 0, 21], [667, 375, 0, 0], [820, 1180, 24, 20], [1180, 820, 24, 20]] as const;

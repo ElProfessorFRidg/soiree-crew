@@ -8,8 +8,9 @@ import { LEAVE } from "../leave";
 import { NamePlate } from "../NamePlate";
 import { Part } from "../Part";
 import type { Scene } from "../useScene";
-import type { BigWords } from "./layout";
-import { Core, Flash, Nose, Petals, Shard, SHARDS, Words } from "./RocketArt";
+import { Words } from "../Words";
+import type { BigWords } from "../bigWords";
+import { Core, Flash, Nose, Petals, Shard, SHARDS } from "./RocketArt";
 import { BANG } from "./steps";
 
 const FLASH: readonly Key[] = [

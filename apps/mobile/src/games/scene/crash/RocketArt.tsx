@@ -6,7 +6,7 @@ import type { ShelfObject } from "../EndShelf";
 import { fitSize, textWidth } from "../metrics";
 import { f1, polyline, seeded, star, type Point } from "../shapes";
 import { polar } from "../arcs";
-import type { BigWords, CrashLayout } from "./layout";
+import type { CrashLayout } from "./layout";
 
 const { ink, cream, creamShade, amber, coral, red, vermilion, vermilionShade } = paint;
 const AMBER_SHADE = "#B97C17";
@@ -254,11 +254,6 @@ export const Core = memo(function Core({ r, calm }: { r: number; calm: boolean }
     P(star({ cx: 0, cy: 0, spikes: 13, inner: r * 0.62, outer: r, jitter: 0.24, seed: 4 }), calm ? "#2F8F63" : vermilion, ink, 5),
     P(star({ cx: 0, cy: 0, spikes: 11, inner: r * 0.42, outer: r * 0.75, jitter: 0.24, seed: 7 }), amber, ink, 4),
   );
-});
-
-export const Words = memo(function Words({ words, width }: { words: BigWords; width: number }) {
-  const { size, lines, pitch } = words;
-  return picture(width, lines.length * pitch + size * 0.2, null, ...lines.map((line, i) => Shout(width / 2, size * 0.8 + i * pitch, line, size)));
 });
 
 const TORN: readonly Point[] = [[-130, -26], [-46, -44], [-14, -12], [16, -46], [44, -14], [70, -44], [130, -30]];

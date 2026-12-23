@@ -1,6 +1,4 @@
 import { DOCK_WIDTH, type SceneFrame } from "../frame";
-import { textWidth } from "../metrics";
-import { clamp } from "../shapes";
 
 const GAP = 8;
 /** The question over the names, when somebody gives. */
@@ -102,30 +100,4 @@ export function paperHeight(payers: number, crowd: number, big: boolean, most: n
   const row = big ? 82 : 70;
   const rows = crowd >= 3 && payers >= 4 ? 158 + Math.ceil(crowd / 4) * 32 + (payers - crowd) * row : payers * row;
   return payers === 0 ? 0 : Math.min(most, rows + 14);
-}
-
-export interface BigWords {
-  size: number;
-  lines: string[];
-  /** From one line to the next. */
-  pitch: number;
-}
-
-/** A shout as big as its box allows, on as many lines as that takes. */
-export function bigWords(text: string, width: number, height: number, largest: number, most = 3): BigWords {
-  const words = text.split(" ");
-  let best: BigWords = { size: 0, lines: [text], pitch: 0 };
-  // Every way to cut a few words in at most `most` lines.
-  const cut = (from: number, lines: string[]) => {
-    if (from === words.length) {
-      const widest = Math.max(...lines.map((line) => textWidth(line, "numeral", 1)));
-      const size = clamp(Math.min(width / widest, height / (lines.length * 0.92)), 0, largest);
-      if (size > best.size + 0.5) best = { size, lines, pitch: size * 0.92 };
-      return;
-    }
-    if (lines.length === most) return;
-    for (let to = from + 1; to <= words.length; to++) cut(to, [...lines, words.slice(from, to).join(" ")]);
-  };
-  cut(0, []);
-  return best;
 }

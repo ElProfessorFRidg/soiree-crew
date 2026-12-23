@@ -1,135 +1,239 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { palette, radius } from "@crew/design-tokens";
-import { CHECKPOINTS, createTollRoad, isCustoms, mathRandom, tollRoadReducer, type PlayingCard } from "@crew/games";
-import { useTheme } from "@/theme";
-import { Button } from "@/ui/Button";
-import { Numeral, Text } from "@/ui/Text";
+import { CHECKPOINTS, createTollRoad, isCustoms, mathRandom, tollRoadReducer, type PenaltyLine, type PlayingCard, type TollGuess, type TollRoadState } from "@crew/games";
+import { haptic } from "@/motion/haptics";
+import { ThemeProvider } from "@/theme";
 import { useEngine, useGameUi, useWastedIds } from "../hooks";
 import { useGameT } from "../i18n";
-import { toEnginePlayer } from "../store";
-import { EndScreen, topOf } from "../ui/EndScreen";
-import { GameShell } from "../ui/GameShell";
-import { FlipCard, usePop } from "../ui/motion";
-import { PenaltyList } from "../ui/PenaltyList";
-import { CardBack, PlayingCardFace, cardName } from "../ui/PlayingCardFace";
+import { DANGER, personTones } from "../scene/colours";
+import { DockLine, DockLink, DockRow, SinkButton, ThenLine } from "../scene/Dock";
+import { DOCK_WIDTH } from "../scene/frame";
+import { MainRow } from "../scene/MainRow";
+import { LastScene } from "../scene/SceneEnd";
+import { SlipSpot } from "../scene/SlipSpot";
+import { Stage } from "../scene/Stage";
+import { tollLayout } from "../scene/toll/layout";
+import { Road } from "../scene/toll/Road";
+import { AWAY, COME, driverAfter, lampsOf, PASS, SMASH, tollAfter, verdictOf, type TollStep } from "../scene/toll/steps";
+import { CAR_ON_SHELF } from "../scene/toll/TollArt";
+import { useLagged } from "../scene/useLagged";
+import { useScene } from "../scene/useScene";
+import { useTimers } from "../scene/useTimers";
+import { toEnginePlayer, type TablePlayer } from "../store";
+import { topOf, type GameEndInput } from "../ui/gameEnd";
+import { GameShell, type ShellActions } from "../ui/GameShell";
+import { usePayers } from "../ui/penalties";
+import { cardName, rankLabel } from "../ui/PlayingCardFace";
 import { ids, useTable, type GameScreenProps } from "./common";
-import Animated from "react-native-reanimated";
 
 export function TollRoadScreen({ session, content, onAgain }: GameScreenProps) {
-  const g = useGameT();
   const ui = useGameUi();
-  const theme = useTheme();
   const table = useTable(session);
   const [state, dispatch] = useEngine(() => createTollRoad({ players: session.players.map(toEnginePlayer), level: session.level, rng: mathRandom }), tollRoadReducer);
   const wasted = useWastedIds(table.all);
-  const checkpointPop = usePop(state.checkpoint);
-  const name = (card: PlayingCard) => cardName(card, g, (rank, suit) => g.t("games.tollRoad.card", { rank, suit }));
-
-  const shellProps = {
-    gameId: session.gameId,
-    players: table.all,
-    activeIds: ids(state.order.players),
-    ledger: state.ledger,
-    step: state.phase,
-    onRemovePlayer: (id: string) => dispatch({ type: "removePlayer", playerId: id }),
-    onAddPlayer: (p: Parameters<typeof table.add>[0]) => dispatch({ type: "addPlayer", player: table.add(p) }),
-    onStop: () => dispatch({ type: "stop" }),
-  };
-
-  if (state.phase === "end") {
-    return (
-      <GameShell {...shellProps} over onAddPlayer={state.endReason === "notEnoughPlayers" ? shellProps.onAddPlayer : undefined}>
-        <EndScreen session={session} activeIds={shellProps.activeIds} players={table.all} ledger={state.ledger} endReason={state.endReason} record={topOf(state.misses, "records.tollRoad")} onAgain={onAgain} />
-      </GameShell>
-    );
-  }
-
-  const driver = state.order.players[state.order.turn];
-  const result = state.phase === "result" ? state.lastResult : null;
-  const left = result ? result.from : state.current;
-  const customs = isCustoms(state.checkpoint);
-  // The booth the driver is at, or the one the last guess was made at.
-  const shownCheckpoint = result ? result.checkpoint : state.checkpoint;
-
-  const message = result
-    ? result.arrived === "road"
-      ? g.t("games.tollRoad.arrived", { name: table.nameOf(result.playerId) })
-      : result.arrived === "barrier"
-        ? g.t("games.tollRoad.barrier", { name: table.nameOf(result.playerId) })
-        : result.hit
-          ? g.t("games.tollRoad.hit")
-          : g.t("games.tollRoad.miss")
-    : customs
-      ? g.t("games.tollRoad.promptCustoms")
-      : g.t("games.tollRoad.promptRoad", { card: name(state.current) });
-
-  const footer = result ? (
-    <Button label={result.arrived ? g.t("games.tollRoad.nextDriver") : g.t("games.tollRoad.next")} height={ui.action} onPress={() => dispatch({ type: "next" })} />
-  ) : customs ? (
-    <View style={styles.row}>
-      <Button label={g.t("games.tollRoad.red")} variant="danger" height={ui.action} style={styles.flex} onPress={() => dispatch({ type: "guess", guess: "red" })} />
-      <Button label={g.t("games.tollRoad.black")} variant="secondary" height={ui.action} style={styles.flex} onPress={() => dispatch({ type: "guess", guess: "black" })} />
-    </View>
-  ) : (
-    <View style={styles.row}>
-      <Button label={g.t("games.tollRoad.higher")} icon="arrowup" height={ui.action} style={styles.flex} onPress={() => dispatch({ type: "guess", guess: "higher" })} />
-      <Button label={g.t("games.tollRoad.lower")} icon="arrowdn" variant="secondary" height={ui.action} style={styles.flex} onPress={() => dispatch({ type: "guess", guess: "lower" })} />
-    </View>
-  );
-
+  const over = state.phase === "end";
+  const activeIds = ids(state.order.players);
+  const hold = useRef<(held: boolean) => void>(() => undefined);
   return (
-    <GameShell {...shellProps} currentPlayerId={driver?.id} turn={g.t("shell.onTheRoad")} footer={footer}>
-      <Animated.View style={[styles.booths, checkpointPop]}>
-        {Array.from({ length: CHECKPOINTS }, (_, i) => {
-          const passed = i < state.checkpoint && !result;
-          const here = i === shownCheckpoint;
-          // The current booth is inverted, not amber: the primary button keeps the screen's one accent.
-          const done = passed || (result !== null && i < shownCheckpoint);
-          const bg = here ? theme.text : done ? theme.ok : theme.surfaceRaised;
-          const fg = here ? theme.bg : done ? palette.accent.onAccent : theme.textSoft;
-          return (
-            <View key={i} style={[styles.booth, { backgroundColor: bg, minHeight: ui.big ? 52 : 44 }]} accessible accessibilityLabel={isCustoms(i) ? g.t("games.tollRoad.customs") : g.t("games.tollRoad.booth", { number: i + 1 })}>
-              {isCustoms(i) ? (
-                <Text variant="tag" color={fg}>
-                  {g.t("games.tollRoad.customs")}
-                </Text>
-              ) : (
-                <Numeral size={22} color={fg}>
-                  {String(i + 1)}
-                </Numeral>
-              )}
-            </View>
-          );
-        })}
-      </Animated.View>
-
-      <Text variant="h2" accessibilityLiveRegion="polite">
-        {message}
-      </Text>
-
-      <View style={styles.cards}>
-        <View style={styles.cardSlot}>
-          <PlayingCardFace card={left} g={g} label={name(left)} size={ui.big ? 88 : 80} />
-        </View>
-        <FlipCard
-          flipped={result !== null}
-          style={styles.cardSlot}
-          front={<CardBack label={g.t("games.tollRoad.faceDown")} />}
-          back={result ? <PlayingCardFace card={result.drawn} g={g} label={name(result.drawn)} size={ui.big ? 88 : 80} /> : <CardBack label={g.t("games.tollRoad.faceDown")} />}
-        />
-      </View>
-
-      <PenaltyList lines={state.lastPenalties} players={table.all} wasted={wasted} forfeits={content.forfeits} />
-      <Text variant="small">{g.plural("shell.penalties", driver ? (state.ledger[driver.id] ?? 0) : 0)}</Text>
-    </GameShell>
+    <GameShell
+      gameId={session.gameId}
+      players={table.all}
+      activeIds={activeIds}
+      ledger={state.ledger}
+      over={over}
+      onRemovePlayer={(id) => dispatch({ type: "removePlayer", playerId: id })}
+      onAddPlayer={!over || state.endReason === "notEnoughPlayers" ? (p) => dispatch({ type: "addPlayer", player: table.add(p) }) : undefined}
+      onStop={() => dispatch({ type: "stop" })}
+      onHold={(held) => hold.current(held)}
+      scene={(shell) => (
+        <ThemeProvider force="dark">
+          <TollScene
+            shell={shell}
+            state={state}
+            dispatch={dispatch}
+            players={table.all}
+            wasted={wasted}
+            forfeits={content.forfeits}
+            hold={hold}
+            endInput={{ session, players: table.all, activeIds, ledger: state.ledger, endReason: state.endReason, record: topOf(state.misses, "records.tollRoad") }}
+            onAgain={onAgain}
+            drunk={ui.big}
+          />
+        </ThemeProvider>
+      )}
+    />
   );
 }
 
-const styles = StyleSheet.create({
-  booths: { flexDirection: "row", gap: 6 },
-  booth: { flex: 1, borderRadius: radius.buttonSmall - 2, alignItems: "center", justifyContent: "center", paddingHorizontal: 2 },
-  cards: { flexDirection: "row", gap: 14, height: 230 },
-  cardSlot: { flex: 1 },
-  row: { flexDirection: "row", gap: 10 },
-  flex: { flex: 1 },
-});
+interface SceneProps {
+  shell: ShellActions;
+  state: TollRoadState;
+  dispatch: (action: Parameters<typeof tollRoadReducer>[1]) => void;
+  players: readonly TablePlayer[];
+  wasted: ReadonlySet<string>;
+  forfeits: GameScreenProps["content"]["forfeits"];
+  hold: React.RefObject<(held: boolean) => void>;
+  endInput: GameEndInput;
+  onAgain: GameScreenProps["onAgain"];
+  drunk: boolean;
+}
+
+const NO_LINES: readonly PenaltyLine[] = [];
+const NOBODY = { id: "", name: "" };
+
+function TollScene({ shell, state, dispatch, players, wasted, forfeits, hold, endInput, onAgain, drunk }: SceneProps) {
+  const g = useGameT();
+  const scene = useScene(drunk);
+  const { frame, calm, lock, act } = scene;
+  const layout = useMemo(() => tollLayout(frame), [frame]);
+  const { after, cancel } = useTimers<"next" | "hit" | "paper">();
+
+  // The engine is ahead: `step` is what it knows, `shown` what the drawing has reached, `told` what the buttons say.
+  const [step, setStep] = useState<TollStep>(() => ({ state, leg: 0, came: "start", before: null, lag: 0, dock: 0 }));
+  if (step.state !== state) setStep(tollAfter(step, state, calm));
+  const shown = useLagged(step, step.lag);
+  const told = useLagged(shown, shown.dock);
+
+  const result = state.phase === "result" ? state.lastResult : null;
+  const verdict = result ? verdictOf(result) : null;
+  const goOn = () => after("next", calm ? PASS.calm : PASS.hold, () => dispatch({ type: "next" }));
+  useLayoutEffect(() => {
+    if (!verdict) return cancel("next", "hit", "paper");
+    // Through: nobody has to say so, the next gate comes by itself.
+    if (verdict === "hit") {
+      lock.lock((calm ? PASS.calm : PASS.hold) + COME.lock);
+      after("hit", calm ? 0 : PASS.word, haptic.confirmed);
+      goOn();
+      return;
+    }
+    lock.lock(verdict === "miss" ? SMASH.lock : AWAY.lock);
+    if (verdict === "miss") after("hit", calm ? 0 : SMASH.hit, haptic.heavy);
+    else after("hit", calm ? 0 : AWAY.word, haptic.confirmed);
+    if (state.lastPenalties.length > 0) after("paper", calm ? 0 : SMASH.slip + 100, haptic.error);
+  }, [result]);
+  hold.current = (held) => {
+    if (held) cancel("next");
+    else {
+      lock.lock(400);
+      if (verdict === "hit") goOn();
+    }
+  };
+  useEffect(() => {
+    if (step.leg > 0) lock.lock(COME.lock);
+  }, [step.leg]);
+
+  const seen = shown.state.phase === "result" ? shown.state.lastResult : null;
+  const payers = usePayers(seen ? shown.state.lastPenalties : NO_LINES, players, wasted, forfeits);
+  const letter = useCallback((card: PlayingCard) => rankLabel(card.rank, g), [g]);
+
+  if (state.phase === "end") return <LastScene scene={scene} shell={shell} gameId="tollRoad" input={endInput} object={CAR_ON_SHELF} record={{ tally: state.misses, key: "records.tollRoad" }} onAgain={onAgain} />;
+
+  const driver = state.order.players[state.order.turn] ?? NOBODY;
+  const checkpoint = result?.checkpoint ?? state.checkpoint;
+  const known = result?.from ?? state.current;
+  const nameOf = (card: PlayingCard) => cardName(card, g, (rank, suit) => g.t("games.tollRoad.card", { rank, suit }));
+  const booth = isCustoms(checkpoint) ? g.t("games.tollRoad.customs") : g.t("games.tollRoad.booth", { number: checkpoint + 1 });
+  const question = g.t(isCustoms(checkpoint) ? "games.tollRoad.promptCustoms" : "games.tollRoad.promptRoad");
+  const shout = !result
+    ? { main: "", under: null }
+    : verdict === "road" || verdict === "barrier"
+      ? { main: g.t(verdict === "road" ? "games.tollRoad.arrived" : "games.tollRoad.barrier", { name: driver.name }), under: null }
+      : verdict === "hit"
+        ? { main: g.t("games.tollRoad.hit"), under: null }
+        : // People argue about a tie: it says so. From the first gate there is nowhere to go back to.
+          { main: g.t(!isCustoms(checkpoint) && result.drawn.rank === result.from.rank ? "games.tollRoad.tie" : "games.tollRoad.miss"), under: checkpoint > 0 ? g.t("games.tollRoad.back") : null };
+
+  const missed = seen !== null && verdictOf(seen) === "miss";
+  const tones = personTones(driver.id);
+  const ground = missed ? DANGER : tones;
+
+  // --- the dock
+  const t = told.state;
+  const last = t.phase === "result" ? t.lastResult : null;
+  const asking = !last || verdictOf(last) === "hit";
+  const next = driverAfter(t);
+  const at = last?.checkpoint ?? t.checkpoint;
+  const dockKey = asking ? `ask-${driver.id}-${isCustoms(at)}` : `paid-${told.leg}`;
+  const room = (Math.min(frame.width, DOCK_WIDTH) - 32 - 12) / 2 - 26;
+  const choice = (guess: TollGuess, label: string, look: Pick<React.ComponentProps<typeof SinkButton>, "kind" | "arrow">) => (
+    <SinkButton
+      {...look}
+      label={label}
+      height={frame.button}
+      room={room}
+      big={drunk}
+      held={lock.locked || result !== null}
+      // The one that was chosen stays lit until the next gate.
+      waiting={result !== null && result.guess !== guess}
+      step={String(step.leg)}
+      onPress={act(() => dispatch({ type: "guess", guess }))}
+    />
+  );
+  return (
+    <Stage
+      scene={scene}
+      shell={shell}
+      gameId="tollRoad"
+      status={null}
+      tones={ground}
+      from={missed ? { x: layout.far.x, y: layout.ground - layout.lifted - 100 * layout.k } : null}
+      dockColour={ground.dock}
+      dockKey={dockKey}
+      spoken={result ? `${nameOf(result.drawn)}. ${shout.main} ${shout.under ?? ""}` : `${driver.name}. ${booth}. ${nameOf(known)}. ${question}`}
+      dock={
+        <>
+          {asking ? (
+            <DockRow>
+              {isCustoms(at) ? (
+                <>
+                  {choice("red", g.t("games.tollRoad.red"), { kind: "red" })}
+                  {choice("black", g.t("games.tollRoad.black"), { kind: "black" })}
+                </>
+              ) : (
+                <>
+                  {choice("higher", g.t("games.tollRoad.higher"), { arrow: "up" })}
+                  {choice("lower", g.t("games.tollRoad.lower"), { arrow: "down" })}
+                </>
+              )}
+            </DockRow>
+          ) : (
+            <MainRow
+              scene={scene}
+              label={last?.arrived ? (next ? g.t("shell.to", { name: next.name }) : g.t("end.title")) : g.t("games.tollRoad.next")}
+              step={dockKey}
+              onPress={act(() => dispatch({ type: "next" }))}
+              payer={payers[0]}
+            />
+          )}
+          {frame.wide ? null : (
+            <DockLine>
+              {asking && next ? <ThenLine template={g.t("shell.then")} personId={next.id} name={next.name} onPress={shell.showPlayers} hint={g.t("shell.showPlayers")} /> : <DockLink label={g.t("shell.players")} onPress={shell.showPlayers} />}
+            </DockLine>
+          )}
+        </>
+      }
+    >
+      <View style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+        <Road
+          key={step.leg}
+          scene={scene}
+          layout={layout}
+          driver={driver}
+          plate={g.plural("shell.penalties", (state.ledger[driver.id] ?? 0) - (result?.sips ?? 0))}
+          checkpoint={checkpoint}
+          known={known}
+          letter={letter}
+          came={step.came}
+          before={step.before}
+          result={result}
+          danger={missed}
+          lamps={lampsOf(shown.leg === step.leg ? shown.state : state, CHECKPOINTS).join()}
+          question={question}
+          shout={shout}
+          names={{ customs: g.t("games.tollRoad.customs"), booth: (number) => g.t("games.tollRoad.booth", { number }) }}
+        />
+      </View>
+      {seen && payers.length > 0 ? <SlipSpot key={`slip-${shown.leg}`} scene={scene} payers={payers} seats={state.order.players.length} at={SMASH.slip - (missed ? SMASH.hit : PASS.tick)} {...layout.slip} alone /> : null}
+    </Stage>
+  );
+}
