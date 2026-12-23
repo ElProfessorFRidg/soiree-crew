@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const crew = vi.hoisted(() => ({ parties: [] as object[], home: vi.fn(async () => undefined) }));
+const crew = vi.hoisted(() => ({ parties: [] as object[], home: vi.fn(async () => undefined), refresh: vi.fn(async () => undefined) }));
+const screen = vi.hoisted(() => ({ push: vi.fn(), toast: vi.fn() }));
 const failed = vi.hoisted(() => vi.fn());
 vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
+vi.mock("expo-router", () => ({ router: { push: screen.push } }));
+vi.mock("@/ui/Toast", () => ({ showToast: screen.toast }));
 vi.mock("expo-quick-actions", () => ({}));
 vi.mock("expo-quick-actions/router", () => ({ useQuickActionRouting: () => undefined }));
 vi.mock("@/drinks/actions", () => ({}));
@@ -11,17 +14,20 @@ vi.mock("@/drinks/undoToast", () => ({}));
 vi.mock("@/motion/haptics", () => ({ haptic: { confirmed: () => undefined } }));
 vi.mock("@/state/store", () => ({}));
 vi.mock("@/server/errors", () => ({ showFailure: () => failed }));
-vi.mock("@/server/crewData", () => ({ useCrewData: { getState: () => ({ parties: crew.parties }) }, setPartyStatus: crew.home }));
+vi.mock("@/server/crewData", () => ({ useCrewData: { getState: () => ({ parties: crew.parties }) }, setPartyStatus: crew.home, refreshParties: crew.refresh }));
 
 import type { Translator } from "@/i18n";
 import { runQuickAction } from "./quickActions";
 
 const HOUR = 3_600_000;
 const party = (id: string, startedAgo: number, endsIn: number, more: object = {}) => ({ id, startsAt: Date.now() - startedAgo * HOUR, endsAt: Date.now() + endsIn * HOUR, closedAt: null, myResponse: "going", ...more });
-const home = () => runQuickAction("home", {} as Translator);
+const home = () => runQuickAction("home", { t: (key: string) => key } as unknown as Translator);
 
 beforeEach(() => {
   crew.home.mockReset().mockResolvedValue(undefined);
+  crew.refresh.mockReset().mockResolvedValue(undefined);
+  screen.push.mockReset();
+  screen.toast.mockReset();
   failed.mockReset();
 });
 
@@ -38,10 +44,22 @@ describe("I'm home (HUB-02)", () => {
     expect(crew.home).toHaveBeenCalledExactlyOnceWith("closed", { homeSafe: true });
   });
 
-  it("leaves an older night alone", () => {
+  it("leaves an older night alone, and opens the way home instead of saying nothing", async () => {
     crew.parties = [party("yesterday", 26, -20)];
     home();
+    await vi.waitFor(() => expect(screen.push).toHaveBeenCalledWith("/home"));
     expect(crew.home).not.toHaveBeenCalled();
+  });
+
+  it("asks the server when the phone knows no party yet, and says it was told", async () => {
+    crew.parties = [];
+    crew.refresh.mockImplementation(async () => {
+      crew.parties = [party("live", 1, 2)];
+      return undefined;
+    });
+    home();
+    await vi.waitFor(() => expect(screen.toast).toHaveBeenCalledOnce());
+    expect(crew.home).toHaveBeenCalledExactlyOnceWith("live", { homeSafe: true });
   });
 
   it("says so when the crew could not be told", async () => {
