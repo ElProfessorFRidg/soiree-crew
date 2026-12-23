@@ -6,14 +6,13 @@ import { GAME_LEVELS, gameById, type GameId } from "@crew/games";
 import { useGameLock } from "./unlocks";
 import { useT } from "@/i18n";
 import { haptic } from "@/motion/haptics";
-import { useCrewData } from "@/server/crewData";
-import { useCrewNames } from "@/crew/names";
 import { useTheme } from "@/theme";
 import { Avatar } from "@/ui/Avatar";
 import { Button, IconButton } from "@/ui/Button";
 import { Chip, Segmented, Switch, Tag } from "@/ui/controls";
 import { Text } from "@/ui/Text";
 import { useGameUi, useTonightsTable } from "./hooks";
+import { KnownPlayers } from "./KnownPlayers";
 import { useGameT } from "./i18n";
 import {
   DEFAULT_SETTINGS,
@@ -44,14 +43,8 @@ export function SetupScreen({ gameId }: { gameId: GameId }) {
   const ui = useGameUi();
   const game = gameById(gameId);
   const table = useGamesStore((s) => s.table);
-  const guests = useGamesStore((s) => s.guests);
   const settings = { ...DEFAULT_SETTINGS, ...useGamesStore((s) => s.settings[gameId]) };
-  const crews = useCrewData((s) => s.crews);
-  const nameOf = useCrewNames();
   const [name, setName] = useState("");
-
-  const members = crews.flatMap((crew) => crew.members).filter((m, i, all) => all.findIndex((x) => x.id === m.id) === i);
-  const missingMembers = members.filter((m) => !table.some((p) => p.crewMemberId === m.id));
 
   useTonightsTable();
 
@@ -142,26 +135,7 @@ export function SetupScreen({ gameId }: { gameId: GameId }) {
           />
           <Button label="" icon="plus" accessibilityLabel={g.t("setup.addPlayer")} style={styles.square} onPress={add} />
         </View>
-        {guests.length ? (
-          <>
-            <Text variant="label">{g.t("setup.lastGuests")}</Text>
-            <View style={styles.chips}>
-              {guests.map((guest) => (
-                <Chip key={guest} label={guest} icon="plus" onPress={() => addTablePlayer(guest)} />
-              ))}
-            </View>
-          </>
-        ) : null}
-        {missingMembers.length > 0 ? (
-          <>
-            <Text variant="label">{g.t("setup.fromCrew")}</Text>
-            <View style={styles.chips}>
-              {missingMembers.map((m) => (
-                <Chip key={m.id} label={nameOf(m.id, m.displayName)} icon="plus" onPress={() => addTablePlayer(nameOf(m.id, m.displayName), m.id)} />
-              ))}
-            </View>
-          </>
-        ) : null}
+        <KnownPlayers />
 
         {game.roundTimer ? (
           <View style={styles.timerRow}>

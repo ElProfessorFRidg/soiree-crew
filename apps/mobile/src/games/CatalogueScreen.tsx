@@ -174,6 +174,7 @@ export function CatalogueScreen() {
       ) : null}
       {/* flexGrow 0: a horizontal row in a column otherwise stretches its chips into tall ovals. */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.noGrow} contentContainerStyle={[styles.headerButtons, { paddingHorizontal: layout.gutter }]}>
+        <Chip label={i18n.t("night.teams.short")} icon="users" onPress={() => router.push("/teams")} />
         <Chip label={i18n.t("bar.title")} icon="wine" onPress={() => router.push("/bar")} />
         <Chip label={g.t("crewCards.open")} icon="edit" onPress={() => router.push("/games/cards")} />
         <Chip label={g.t("hall.open")} icon="trophy" onPress={() => router.push("/games/hall")} />

@@ -392,6 +392,10 @@ export default function RootLayout() {
                 <Stack.Screen name="album" />
                 <Stack.Screen name="crew-stats" />
                 <Stack.Screen name="items" />
+                <Stack.Screen name="missions" />
+                <Stack.Screen name="bets" />
+                <Stack.Screen name="plan" />
+                <Stack.Screen name="teams" />
                 <Stack.Screen name="privacy" />
                 <Stack.Screen name="polls" />
                 <Stack.Screen name="new-poll" />

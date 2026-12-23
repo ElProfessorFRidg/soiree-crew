@@ -5,7 +5,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { currentParty, endedParty, eveningStart, homeCheckPlan, homeStill, isLiveForMe, iWasThere } from "@/party/rules";
 import { providePartyNow } from "@/reminders/context";
-import { cancelHomeCheck, notifyRecapReady, refreshReminders, scheduleHomeCheck, takeBackRecap } from "@/reminders/reminders";
+import { cancelHomeCheck, notifyRecapReady, refreshReminders, scheduleHomeCheck, scheduleStopReminders, takeBackRecap } from "@/reminders/reminders";
 import { api, ApiError } from "./api";
 export { isLiveForMe } from "@/party/rules";
 import { sessionStillCurrent, useSession } from "./session";
@@ -129,9 +129,27 @@ export async function setGoingHome(
   await refreshLiveParty(partyId).catch(() => undefined);
 }
 
+/** N-41 to N-43: what the party has going on, read with the dashboard. */
+export interface NightSummary {
+  missions: { status: "lobby" | "on"; players: number; alive: number; mine: boolean; claimed: boolean } | null;
+  bets: { open: number; waiting: number };
+  stops: Stop[];
+}
+
+export interface Stop {
+  id: string;
+  createdBy: string | null;
+  name: string;
+  at: number;
+  /** When someone said "let's move" for it. */
+  movedAt: number | null;
+}
+
 export interface LiveParty {
   party: Omit<Party, "myResponse">;
   members: LiveMember[];
+  /** Missing on a server that does not have these yet: nothing of them is offered then. */
+  night?: NightSummary;
   serverTime: number;
   fetchedAt: number;
 }
@@ -180,6 +198,21 @@ export async function refreshParties(): Promise<void> {
   const live = currentParty(parties, now);
   if (live) await refreshLiveParty(live.id);
   void planHomeCheck().catch(() => undefined);
+  void planStops().catch(() => undefined);
+}
+
+/** N-43: the stops I am told about are those of the parties I go to, until they close or I am home. */
+async function planStops(): Promise<void> {
+  const { parties, live } = useCrewData.getState();
+  const me = useSession.getState().session?.userId;
+  await scheduleStopReminders(
+    parties.flatMap((party) => {
+      const view = live[party.id];
+      const home = view?.members.find((m) => m.userId === me)?.homeSafeAt ?? null;
+      if (party.myResponse !== "going" || party.closedAt !== null || home !== null) return [];
+      return (view?.night?.stops ?? []).filter((s) => s.movedAt === null).map(({ id, name, at }) => ({ id, name, at, partyId: party.id }));
+    }),
+  );
 }
 
 /**
@@ -210,6 +243,7 @@ export async function refreshLiveParty(partyId: string): Promise<void> {
   const fetchedAt = Date.now();
   const members = data.members.map((m) => ({ ...m, homeSafeAt: homeStill(m.homeSafeAt, data.party.kind, fetchedAt) }));
   useCrewData.setState((state) => ({ live: { ...state.live, [partyId]: { ...data, members, fetchedAt } } }));
+  void planStops().catch(() => undefined);
 }
 
 /** What a write just changed, shown at once: the refresh that follows it may fail without undoing it. */

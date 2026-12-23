@@ -9,11 +9,19 @@ import { Text } from "./Text";
 
 export type ButtonVariant = "primary" | "secondary" | "outline" | "danger" | "water";
 
+interface ButtonColours {
+  bg: string;
+  fg: string;
+  border?: string;
+}
+
 interface Props {
   label: string;
   onPress?: () => void;
   onLongPress?: () => void;
   variant?: ButtonVariant;
+  /** On a coloured card, where the theme's own colours would not stand out. */
+  tones?: { bg: string; fg: string };
   icon?: AnyIconName;
   iconSize?: number;
   /** Minimum height in px. 52 default, 40 small, 64 hero; adaptive levels go up to 104. */
@@ -35,6 +43,7 @@ export function Button({
   onPress,
   onLongPress,
   variant = "primary",
+  tones,
   icon,
   iconSize = 22,
   height = size.button,
@@ -48,14 +57,14 @@ export function Button({
   underlay,
 }: Props) {
   const theme = useTheme();
-  const palette: Record<ButtonVariant, { bg: string; fg: string; border?: string }> = {
+  const palette: Record<ButtonVariant, ButtonColours> = {
     primary: { bg: theme.amber, fg: theme.onAccent },
     secondary: { bg: theme.surfaceRaised, fg: theme.text },
     outline: { bg: "transparent", fg: theme.text, border: theme.handle },
     danger: { bg: theme.danger, fg: theme.onAccent },
     water: { bg: theme.water, fg: theme.onAccent },
   };
-  const colors = palette[variant];
+  const colors: ButtonColours = tones ?? palette[variant];
   const small = height <= size.buttonSmall;
   const textStyle = small ? type.buttonSmall : type.button;
 

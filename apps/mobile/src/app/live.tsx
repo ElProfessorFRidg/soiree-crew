@@ -10,6 +10,7 @@ import { useCrewNames } from "@/crew/names";
 import { formatClock, formatDayTime, formatDuration } from "@/i18n/format";
 import { easings } from "@/motion/easing";
 import { haptic } from "@/motion/haptics";
+import { NightTiles } from "@/night/NightTiles";
 import { PartyAnswer } from "@/party/PartyAnswer";
 import { ApiError } from "@/server/api";
 import { cancelParty, closeParty, refreshLiveParty, reopenParty, setPartyStatus, setQuietAfter, useCrewData, type LiveMember, type Party } from "@/server/crewData";
@@ -294,6 +295,7 @@ export default function LiveScreen() {
       {party?.place && !ended ? <PartyPlace party={party} /> : null}
       {live && stage === "on" ? <Text variant="small">{i18n.t("live.updated", { time: formatClock(live.fetchedAt, i18n.language, hourCycle) })}</Text> : null}
       {party && !ended ? <PartyAnswer party={party} title={party.name || i18n.t("live.title")} /> : null}
+      {mine?.response === "going" ? <NightTiles partyId={id} night={live?.night} over={ended} /> : null}
       <View>
         {members.map((member) => (
           <Animated.View key={member.userId} layout={LinearTransition.duration(duration.reorder).easing(easings.reorder)}>

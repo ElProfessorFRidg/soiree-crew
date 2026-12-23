@@ -58,6 +58,7 @@ import { feastOf, greetingKey } from "./greeting";
 import { nudgeDue } from "./nudge";
 import { eveningStart, isMorning } from "./rules";
 import { NightAlerts } from "./NightAlerts";
+import { NightTiles } from "@/night/NightTiles";
 import { PartyBoard } from "./PartyBoard";
 import { DetectedSettingsCard, FirstNightPreview, FirstRunChecklist, NoEstimateCard } from "@/onboarding/FirstRun";
 import { EstimatePreview } from "@/onboarding/ValueCards";
@@ -613,6 +614,12 @@ function PartyTitle({ i18n, morning = false }: { i18n: Translator; morning?: boo
   );
 }
 
+/** N-41 to N-43: missions, bets and the plan of the party I am at. */
+function TonightTogether() {
+  const live = useLiveParty();
+  return live ? <NightTiles partyId={live.party.id} night={live.live?.night} /> : null;
+}
+
 function LevelZero(props: LevelProps) {
   const layout = useContentLayout();
   const { i18n, now } = props;
@@ -673,6 +680,7 @@ function LevelZero(props: LevelProps) {
       <FirstRunChecklist />
       <CrewStrip />
       <QuickTiles i18n={i18n} />
+      <TonightTogether />
       <PartyBoard />
       <View>
         <CurrentVenueRow i18n={i18n} />
@@ -707,6 +715,7 @@ function LevelOne(props: LevelProps) {
       </View>
       <BacHero {...props} size={140} />
       <CrewStrip big />
+      <TonightTogether />
       <Text style={{ fontSize: 18, lineHeight: 24 }}>
         {rising ? `${unitLabel}. ${i18n.t("party.stillRising")}` : trendLine(props, hourCycle)}
       </Text>

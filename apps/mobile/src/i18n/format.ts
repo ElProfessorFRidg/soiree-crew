@@ -46,3 +46,9 @@ export function formatDuration(ms: number, language: UiLanguage): string {
   if (hours === 0) return `${minutes} min`;
   return language === "en" ? `${hours}h ${pad(minutes)}m` : `${hours} h ${pad(minutes)}`;
 }
+
+/** A round number of hours, as a choice: "3 h", never "3 h 00". */
+export function formatHours(hours: number, language: UiLanguage): string {
+  if (language === "ru") return `${hours}\u00a0ч`;
+  return language === "en" ? `${hours}h` : `${hours}\u00a0h`;
+}

@@ -28,8 +28,9 @@ const TONES: Record<string, Omit<PersonTones, "band">> = {
 const known = new Map<string, PersonTones>();
 
 /** One object per colour: the drawings that take it are memoised. */
-export function personTones(personId: string): PersonTones {
-  const band = avatarColor(personId);
+export const personTones = (personId: string): PersonTones => tonesOf(avatarColor(personId));
+
+export function tonesOf(band: string): PersonTones {
   let tones = known.get(band);
   if (!tones) {
     tones = { band, ...(TONES[band.toUpperCase()] ?? TONES["#E8E3D2"]!) };

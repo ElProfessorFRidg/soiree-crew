@@ -3,7 +3,7 @@
  * "open" fires each time the live socket (re)connects: anything sent while it was down is
  * refetched then, so a list never stays stale after a disconnect.
  */
-const HINTS = ["open", "crew.changed", "friends.changed", "moderation.notice", "gribouille.changed"] as const;
+const HINTS = ["open", "crew.changed", "friends.changed", "moderation.notice", "gribouille.changed", "party.changed"] as const;
 export type LiveHint = (typeof HINTS)[number];
 
 const listeners = new Set<(hint: LiveHint) => void>();

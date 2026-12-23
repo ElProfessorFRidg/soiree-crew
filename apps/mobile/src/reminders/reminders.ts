@@ -319,6 +319,7 @@ async function scheduleNightExtras(estimate: BacEstimate, i18n: Translator, pref
 
 /** Another account, or none: nothing scheduled or shown for the previous person stays on this phone. */
 export async function cancelEveryNotification(): Promise<void> {
+  stopsPlanned = "";
   if (!supported) return;
   await Promise.allSettled([Notifications.cancelAllScheduledNotificationsAsync(), Notifications.dismissAllNotificationsAsync(), Notifications.setBadgeCountAsync(0)]);
 }
@@ -405,6 +406,9 @@ export function crossesPersonalLimit(): { crosses: boolean; at: number | null } 
 /** N-06: a party I said yes to is announced this long before it starts. */
 const PARTY_LEAD_MS = 60 * MINUTE_MS;
 const PARTY_PREFIX = "party-soon-";
+/** N-43: long enough to finish a glass and find a coat. */
+const STOP_LEAD_MS = 15 * MINUTE_MS;
+const STOP_PREFIX = "stop-";
 /** A party I said yes to that started without me opening it or logging a drink gets a nudge. */
 const LAUNCH_AFTER_MS = 30 * MINUTE_MS;
 const LAUNCH_PREFIX = "party-launch-";
@@ -425,6 +429,33 @@ async function cancelStale(prefix: string, keep: ReadonlySet<string>): Promise<v
   for (const n of scheduled) {
     if (n.identifier.startsWith(prefix) && !keep.has(n.identifier)) await Notifications.cancelScheduledNotificationAsync(n.identifier).catch(() => undefined);
   }
+}
+
+/** What the reminders below were last set for: the plan is read every few seconds and rarely changes. */
+let stopsPlanned = "";
+
+/** N-43: each stop still to come is announced a little before, on this phone alone. A stop that moves takes its reminder along. */
+export async function scheduleStopReminders(stops: readonly { id: string; partyId: string; name: string; at: number }[]): Promise<void> {
+  if (!supported) return;
+  const { preferences, partyReminderOn, remindersMutedUntil } = useAppStore.getState();
+  const now = Date.now();
+  const ahead = stops.filter((s) => {
+    const at = s.at - STOP_LEAD_MS;
+    return partyReminderOn && at > now && !(remindersMutedUntil !== null && remindersMutedUntil > at);
+  });
+  const plan = JSON.stringify([preferences.language, preferences.hourCycle, ahead]);
+  if (plan === stopsPlanned) return;
+  stopsPlanned = plan;
+  await cancelStale(STOP_PREFIX, new Set(ahead.map((s) => `${STOP_PREFIX}${s.id}`)));
+  if (!ahead.length) return;
+  if (!(await allowed())) {
+    // Allowed later tonight, they are set then.
+    stopsPlanned = "";
+    return;
+  }
+  const i18n = createTranslator(preferences.language);
+  for (const s of ahead)
+    await schedule(`${STOP_PREFIX}${s.id}`, s.at - STOP_LEAD_MS, i18n.t("night.plan.reminder", { time: formatClock(s.at, preferences.language, preferences.hourCycle) }), s.name, undefined, `/plan?partyId=${s.partyId}`).catch(() => undefined);
 }
 
 /**
