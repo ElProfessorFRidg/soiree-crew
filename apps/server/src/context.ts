@@ -131,9 +131,51 @@ export function sendError(reply: FastifyReply, error: unknown): FastifyReply {
   return reply.status(500).send({ error: "internal" });
 }
 
+/** How long after the end someone from outside the crew can still add to the night and settle it. */
+const NIGHT_AFTER_MS = 7 * 24 * 3_600_000;
+
+/** A night that began without a crew is seen by the people who were there, never by who joined its crew later. */
+export const SEES_NIGHT = (p: string, me: string) => `(not ${p}.without_crew or exists (select 1 from party_members pn where pn.party_id = ${p}.id and pn.user_id = ${me} and pn.response = 'going'))`;
+
+/** SQL: this person takes part in party `p`: in its crew, or a guest who said they are there. */
+export const PART_OF_PARTY = (p: string, me: string) => `(${SEES_NIGHT(p, me)} and (exists (select 1 from crew_members pc where pc.crew_id = ${p}.crew_id and pc.user_id = ${me})
+  or exists (select 1 from party_members pg where pg.party_id = ${p}.id and pg.user_id = ${me} and pg.guest and pg.response = 'going')))`;
+
+/**
+ * Of these people, the ones `me` may act with. Someone of the crew: the crew, and the people of that
+ * night, if they may see it. A guest: only the people who were there, that night and the week after.
+ */
+export async function belongingTo(ctx: Context, me: string, crewId: string, partyId: string | null | undefined, userIds: string[]): Promise<Set<string>> {
+  const inCrew = (await ctx.db.query("select 1 from crew_members where crew_id = $1 and user_id = $2", [crewId, me])).length > 0;
+  const rows = await ctx.db.query<{ user_id: string }>(
+    `select user_id from crew_members where $4 and crew_id = $1 and user_id = any($3::uuid[])
+     union select g.user_id from party_members g join parties p on p.id = g.party_id
+       where p.id = $2 and p.crew_id = $1 and g.response = 'going' and g.user_id = any($3::uuid[])
+         and ($4 and ${SEES_NIGHT("p", "$5")} or (coalesce(p.closed_at, p.ends_at) >= $6 and exists (select 1 from party_members mine where mine.party_id = p.id and mine.user_id = $5 and mine.response = 'going')))`,
+    [crewId, partyId ?? null, userIds, inCrew, me, ctx.now() - NIGHT_AFTER_MS],
+  );
+  return new Set(rows.map((r) => r.user_id));
+}
+
+/** A photo, a quote, an expense, something to bring: a guest adds it while the night is recent, its crew any time. */
+export async function assertNightTakes(ctx: Context, partyId: string, userId: string): Promise<void> {
+  const rows = await ctx.db.query(
+    `select 1 from parties p where p.id = $1 and (coalesce(p.closed_at, p.ends_at) >= $3 or exists (select 1 from crew_members c where c.crew_id = p.crew_id and c.user_id = $2))`,
+    [partyId, userId, ctx.now() - NIGHT_AFTER_MS],
+  );
+  if (!rows.length) throw new HttpError(409, "party_closed");
+}
+
 /** Members of a crew the caller belongs to; throws 404 otherwise, so ids of other crews leak nothing. */
 export async function assertCrewMember(ctx: Context, crewId: string, userId: string): Promise<{ role: string }> {
   const rows = await ctx.db.query<{ role: string }>("select role from crew_members where crew_id = $1 and user_id = $2", [crewId, userId]);
   if (!rows[0]) throw new HttpError(404, "not_found");
   return rows[0];
+}
+
+/** The same, for what only makes sense in a real crew: the row behind a party without one has no invites and no listing. */
+export async function assertSavedCrew(ctx: Context, crewId: string, userId: string): Promise<{ role: string }> {
+  const member = await assertCrewMember(ctx, crewId, userId);
+  if (!(await ctx.db.query("select 1 from crews where id = $1 and saved", [crewId])).length) throw new HttpError(404, "not_found");
+  return member;
 }

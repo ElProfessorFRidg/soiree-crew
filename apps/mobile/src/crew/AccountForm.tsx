@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as AppleAuthentication from "expo-apple-authentication";
+import { router } from "expo-router";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { StyleSheet, type TextInput } from "react-native";
 import { PROFILE_BOUNDS } from "@crew/bac";
@@ -8,7 +9,9 @@ import { useT, type Translator } from "@/i18n";
 import { haptic } from "@/motion/haptics";
 import { accountGap, ageFromBirthDate, birthDateText, legalAge, type AccountDraft } from "@/onboarding/flow";
 import { appleAvailable, askApple, type AppleResult } from "@/onboarding/appleSignIn";
+import { liveRoute } from "@/party/rules";
 import { api, ApiError } from "@/server/api";
+import type { Joined } from "@/server/crewData";
 import { deviceName } from "@/server/device";
 import { failureMessage, serverMessage } from "@/server/errors";
 import { useLastAccount } from "@/server/lastAccount";
@@ -57,12 +60,12 @@ function birthParts(birthDate: string | null): DateParts {
   return { year: new Date().getFullYear() - 25, month: 6, day: 15 };
 }
 
-/** Joins, creates or accepts on the new account, before the app switches to it. Returns the crew's name when known. */
-async function carryOn(intent: ArrivalIntent, baseUrl: string, token: string): Promise<string | null> {
+/** Joins, creates or accepts on the new account, before the app switches to it. The name is the crew's, when known; the party is the one a code opened. */
+async function carryOn(intent: ArrivalIntent, baseUrl: string, token: string): Promise<{ crewName: string | null; partyId?: string }> {
   const call = { baseUrl, token, method: "POST" as const };
   if (intent.kind === "join") {
     await api(`/v1/crews/${intent.crewId}/join`, call);
-    return intent.crewName;
+    return { crewName: intent.crewName };
   }
   if (intent.kind === "create") {
     const { name, kind, open, category } = intent.draft;
@@ -70,10 +73,10 @@ async function carryOn(intent: ArrivalIntent, baseUrl: string, token: string): P
       ...call,
       body: { name, kind, open, ...(category ? { category } : {}) },
     });
-    return name;
+    return { crewName: name };
   }
-  await api(`/v1/invites/${encodeURIComponent(intent.code)}/accept`, call);
-  return null;
+  const { partyId } = await api<Joined>(`/v1/invites/${encodeURIComponent(intent.code)}/accept`, call);
+  return { crewName: null, ...(partyId ? { partyId } : {}) };
 }
 
 function doneMessage(intent: ArrivalIntent, crewName: string | null, i18n: Translator): string {
@@ -99,6 +102,7 @@ export function AccountForm({
   onDraft,
   onAccount,
   onAuthenticated,
+  onParty,
 }: {
   intent: ArrivalIntent | null;
   server: string | null;
@@ -112,6 +116,8 @@ export function AccountForm({
   onAccount?: (account: { existing: boolean; joined: boolean }) => void;
   /** Called only after the account token has been persisted successfully. */
   onAuthenticated?: () => void;
+  /** Called instead when the invite opened tonight's party: that is where they go. */
+  onParty?: (partyId: string) => void;
 }) {
   const i18n = useT();
   const theme = useTheme();
@@ -137,6 +143,7 @@ export function AccountForm({
     account: AccountResponse;
     url: string;
     message?: { tone?: "danger"; text: string };
+    partyId?: string;
   } | null>(null);
   // O-02: asked before the account, so it goes along and the server refuses a minor before storing anything.
   const [birthDate, setBirthDate] = useState<string | null>(draft?.birthDate ?? null);
@@ -184,7 +191,7 @@ export function AccountForm({
     mode === "create" ? gap === null : way === "password" ? login.trim().length >= 3 && password.length > 0 : code.trim().length === 10;
 
   /** Keep users on the form and show an error if the device cannot persist a token. */
-  const persistAccount = async (account: AccountResponse, url: string, message?: { tone?: "danger"; text: string }): Promise<boolean> => {
+  const persistAccount = async (account: AccountResponse, url: string, message?: { tone?: "danger"; text: string }, partyId?: string): Promise<boolean> => {
     try {
       await saveSession({
         url,
@@ -196,7 +203,7 @@ export function AccountForm({
       setPendingSave(null);
       return true;
     } catch {
-      setPendingSave({ account, url, message });
+      setPendingSave({ account, url, message, partyId });
       haptic.error();
       setProblem({
         field: "form",
@@ -222,11 +229,13 @@ export function AccountForm({
       return;
     }
     let message: { tone?: "danger"; text: string };
+    let partyId: string | undefined;
     // An invite that could not leave stays: the crew tab offers it again.
     let settled = true;
     try {
-      const crewName = await carryOn(intent, url, account.token);
-      message = { text: doneMessage(intent, crewName, i18n) };
+      const joined = await carryOn(intent, url, account.token);
+      partyId = joined.partyId;
+      message = { text: doneMessage(intent, joined.crewName, i18n) };
       if (intent.kind === "create") void AsyncStorage.removeItem("crew-draft:crew:name").catch(() => undefined);
     } catch (error) {
       settled = inviteIsOver(error);
@@ -237,12 +246,18 @@ export function AccountForm({
         }),
       };
     }
+    // Used up before the session exists: nothing else may accept it a second time.
     if (intent.kind === "code" && settled) usePendingInvite.setState({ invite: null });
     onAccount?.({ existing, joined: !message.tone });
-    if (!(await persistAccount(account, url, message))) return;
-    if (message.tone) haptic.error();
+    if (await persistAccount(account, url, message, partyId)) arrive(message, partyId);
+  };
+
+  const arrive = (message: { tone?: "danger"; text: string } | undefined, partyId: string | undefined) => {
+    if (message?.tone) haptic.error();
     else haptic.confirmed();
-    showToast({ tone: message.tone, message: message.text });
+    // The party opens: that says it.
+    if (partyId) return onParty ? onParty(partyId) : router.navigate(liveRoute(partyId));
+    if (message) showToast({ tone: message.tone, message: message.text });
     onAuthenticated?.();
   };
 
@@ -250,11 +265,8 @@ export function AccountForm({
     if (!pendingSave || busy) return;
     setBusy(true);
     setProblem(null);
-    const { account, url, message } = pendingSave;
-    if (!(await persistAccount(account, url, message))) return;
-    if (message) showToast({ tone: message.tone, message: message.text });
-    haptic.confirmed();
-    onAuthenticated?.();
+    const { account, url, message, partyId } = pendingSave;
+    if (await persistAccount(account, url, message, partyId)) arrive(message, partyId);
   };
 
   const submit = async () => {
@@ -515,7 +527,11 @@ export function AccountForm({
               />
             ) : null}
           </Panel>
-          {problem?.field === "form" ? <Text color={theme.dangerText}>{problem.message}</Text> : null}
+          {problem?.field === "form" ? (
+            <Text color={theme.dangerText} accessibilityLiveRegion="assertive">
+              {problem.message}
+            </Text>
+          ) : null}
           {gap && started && !problem ? (
             <Text variant="small" align="center" accessibilityLiveRegion="polite" color={gap === "tooYoung" ? theme.dangerText : undefined}>
               {gap === "tooYoung" ? i18n.t("journey.birthUnder", { age: minAge }) : i18n.t(`account.gap.${gap}`)}

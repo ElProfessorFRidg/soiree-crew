@@ -103,7 +103,7 @@ function HomeCheck({ i18n, now }: { i18n: Translator; now: number }) {
     if (ended) void refreshLiveParty(ended.id).catch(() => undefined);
   }, [ended?.id]);
   if (!ended || !live) return null;
-  const { missing, ...view } = homeCheckView(live.members, me);
+  const { missing, ...view } = homeCheckView(live.members, me, ended);
   const asked = view.asked && stillOutUntil <= now;
   if (!asked && missing.length === 0) return null;
   // The shortest way to ask: the person when only one is missing and we already talk, else the night's chat, else the crew's.
@@ -146,7 +146,7 @@ function HomeCheck({ i18n, now }: { i18n: Translator; now: number }) {
           </Text>
           {talk ? (
             <Button
-              label={talk.kind === "direct" ? i18n.t("homeCheck.askOne", { name: nameOf(missing[0]!.userId, missing[0]!.displayName) }) : i18n.t("homeCheck.askCrew")}
+              label={talk.kind === "direct" ? i18n.t("homeCheck.askOne", { name: nameOf(missing[0]!.userId, missing[0]!.displayName) }) : i18n.t(ended.withoutCrew ? "homeCheck.askAll" : "homeCheck.askCrew")}
               variant="secondary"
               height={48}
               onPress={() => router.push({ pathname: "/chat/[id]", params: { id: talk.id } })}

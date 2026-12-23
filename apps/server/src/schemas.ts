@@ -148,14 +148,24 @@ export const crewSchema = z.object({
   city: z.string().max(CITY_MAX * 2).transform(oneLine).pipe(z.string().max(CITY_MAX)).optional(),
 });
 
+/** Where a party is: a venue of the crew, someone's home (whose, when said) or outside. No position. */
+export const partyPlaceSchema = z.discriminatedUnion("kind", [
+  // Without an id: some bar the crew has not added.
+  z.object({ kind: z.literal("venue"), venueId: uuid.nullish() }),
+  z.object({ kind: z.literal("home"), hostId: uuid.nullish() }),
+  z.object({ kind: z.literal("outside") }),
+]);
+
 export const partySchema = z.object({
   id: uuid,
-  crewId: uuid,
+  /** Left out: a party without a crew. */
+  crewId: uuid.optional(),
   name: z.string().trim().max(60),
   mood: z.string().min(1).max(20),
   kind: z.enum(["party", "trip"]),
   startsAt: ms,
   endsAt: ms,
+  place: partyPlaceSchema.nullish(),
 });
 
 export const responseSchema = z.object({ response: z.enum(["going", "declined"]) });

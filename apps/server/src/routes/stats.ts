@@ -346,7 +346,8 @@ export function statsRoutes(app: FastifyInstance, ctx: Context): void {
     const to = period === "month" ? seasonBounds(key, offset).end : seasonBounds(`${Number(key) + 1}-01`, offset).start;
 
     const keyOf = (at: number) => nightOf(at, timeZone, boundary);
-    const parties = await partiesTogether(ctx.db, crewId, now, from, to);
+    // The story names parties: a night without a crew is told to the people who were at it.
+    const parties = await partiesTogether(ctx.db, crewId, now, from, to, user.id);
     const evenings = nightsTogether(parties, keyOf, from, to);
     const nights = [...new Set(evenings.map((n) => n.key))];
     const ids = [...new Set(evenings.map((n) => n.partyId))];

@@ -20,7 +20,7 @@ export function parseLink(data: string): { url: string; code: string } | null {
  * A button that opens the camera and reads QR codes until `parse` accepts one. Used to link a phone
  * (MSG-11) and to join a crew from its invite QR (O-36).
  */
-export function QrScanner<T>({ label, parse, onScan }: { label: string; parse: (data: string) => T | null; onScan: (value: T) => void }) {
+export function QrScanner<T>({ label, big, parse, onScan }: { label: string; big?: boolean; parse: (data: string) => T | null; onScan: (value: T) => void }) {
   const i18n = useT();
   const [open, setOpen] = useState(false);
   const [permission, , readPermission] = useCameraPermissions();
@@ -31,7 +31,7 @@ export function QrScanner<T>({ label, parse, onScan }: { label: string; parse: (
         label={label}
         icon="x:scan"
         variant="secondary"
-        height={44}
+        height={big ? 64 : 44}
         onPress={() => {
           done.current = false;
           // The explanation, then the system prompt, the first time only (askPermission).

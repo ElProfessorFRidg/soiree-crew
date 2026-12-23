@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { currentParty, endedParty, eveningStart, homeActionParty, homeCheckPlan, homeCheckView, homeStill, liveRoute, paceTrend, planActions, silenceMs, wasThere, type PartyTimes } from "./rules";
+import { currentParty, endedParty, eveningStart, homeActionParty, homeCheckPlan, homeCheckView, homeStill, hostsAtHome, liveRoute, paceTrend, planActions, silenceMs, wasThere, type PartyTimes } from "./rules";
 
 const HOUR = 3_600_000;
 const at = (hour: number, minute = 0, day = 19) => new Date(2026, 11, day, hour, minute).getTime();
@@ -163,5 +163,33 @@ describe("where the evening starts", () => {
 describe("the way to a screen about one thing", () => {
   it("always carries its id", () => {
     expect(liveRoute("p1")).toEqual({ pathname: "/live", params: { id: "p1" } });
+  });
+});
+
+describe("a party at home", () => {
+  const home = { place: { kind: "home", hostId: "me" } };
+
+  it("asks everyone but the person who lives there whether they got home", () => {
+    const there = (userId: string) => ({ userId, response: "going", homeSafeAt: null, arrivedAt: at(21, 30), lastActivityAt: null });
+    expect(homeCheckView([there("me"), there("jade")], "me", home)).toEqual({ asked: false, missing: [there("jade")] });
+    expect(homeCheckView([there("me"), there("jade")], "jade", home)).toEqual({ asked: true, missing: [] });
+    expect(homeCheckPlan(night("a"), { homeSafeAt: null, loggedAt: null, hosts: true }, at(23))).toBe("drop");
+    expect(homeCheckPlan(night("a"), { homeSafeAt: null, loggedAt: null, hosts: false }, at(23))).toBe("ask");
+  });
+
+  it("has no host at home in a bar, or when nobody said whose place it is", () => {
+    expect(hostsAtHome(home, "me")).toBe(true);
+    expect(hostsAtHome({ place: { kind: "home", hostId: null } }, undefined)).toBe(false);
+    expect(hostsAtHome({ place: { kind: "venue" } }, "me")).toBe(false);
+    expect(hostsAtHome({}, "me")).toBe(false);
+  });
+});
+
+describe("a party without a crew", () => {
+  it("is run by whoever launched it, and by nobody else", () => {
+    const party = { ...night("a"), withoutCrew: true };
+    expect(planActions(party, { me: "me", crewRole: undefined }, at(23))).toMatchObject({ close: true });
+    expect(planActions(party, { me: "tom", crewRole: undefined }, at(23))).toEqual({ move: false, cancel: false, close: false, undoClose: false, reopen: false });
+    expect(planActions({ ...party, createdBy: undefined }, { me: undefined, crewRole: undefined }, at(23))).toMatchObject({ close: false });
   });
 });

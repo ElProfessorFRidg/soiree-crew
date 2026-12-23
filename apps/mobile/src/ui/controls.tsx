@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import Animated, { interpolateColor, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 import { duration, palette, radius, size, space } from "@crew/design-tokens";
@@ -132,14 +132,18 @@ export function Segmented<T extends string | number>({
   const theme = useTheme();
   const reduceMotion = useReducedMotion();
   const [width, setWidth] = useState(0);
-  const index = Math.max(0, items.findIndex((item) => item.value === value));
+  // An invitation nobody answered yet has no pill: on the first item it read as a yes.
+  const chosen = items.findIndex((item) => item.value === value);
+  const answered = useRef(chosen >= 0);
+  const index = Math.max(0, chosen);
   // The light pill slides to the chosen item instead of jumping (DESIGN.md §5, toggle).
   const pillWidth = items.length ? (width - SEG_PAD * 2 - SEG_GAP * (items.length - 1)) / items.length : 0;
   const x = useSharedValue(0);
   useEffect(() => {
     const target = index * (pillWidth + SEG_GAP);
-    x.value = reduceMotion || pillWidth <= 0 ? target : withTiming(target, { duration: duration.toggle, easing: easings.toggle });
-  }, [index, pillWidth, reduceMotion, x]);
+    x.value = reduceMotion || pillWidth <= 0 || !answered.current ? target : withTiming(target, { duration: duration.toggle, easing: easings.toggle });
+    answered.current = chosen >= 0;
+  }, [index, chosen, pillWidth, reduceMotion, x]);
   const pill = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
   return (
     <View
@@ -148,7 +152,7 @@ export function Segmented<T extends string | number>({
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
       style={[styles.seg, { backgroundColor: theme.surface2 }]}
     >
-      {pillWidth > 0 ? (
+      {pillWidth > 0 && chosen >= 0 ? (
         <Animated.View
           pointerEvents="none"
           style={[styles.segPill, { width: pillWidth, top: SEG_PAD, bottom: SEG_PAD, left: SEG_PAD, backgroundColor: theme.text }, pill]}
@@ -214,6 +218,7 @@ export function Row({
   trailing,
   onPress,
   accessibilityLabel,
+  expanded,
   last,
 }: {
   title: string;
@@ -223,6 +228,8 @@ export function Row({
   trailing?: ReactNode;
   onPress?: () => void;
   accessibilityLabel?: string;
+  /** For a row that opens something under it. */
+  expanded?: boolean;
   last?: boolean;
 }) {
   const theme = useTheme();
@@ -239,7 +246,7 @@ export function Row({
   const rowStyle = [styles.row, { borderBottomColor: theme.line, borderBottomWidth: last ? 0 : 1 }];
   if (!onPress) return <View style={rowStyle}>{content}</View>;
   return (
-    <ScalePressable onPress={onPress} pressedScale={0.99} accessibilityLabel={accessibilityLabel ?? title} style={rowStyle}>
+    <ScalePressable onPress={onPress} pressedScale={0.99} accessibilityLabel={accessibilityLabel ?? title} {...(expanded === undefined ? {} : { accessibilityRole: "button" as const, "aria-expanded": expanded })} style={rowStyle}>
       {content}
     </ScalePressable>
   );

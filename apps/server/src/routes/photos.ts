@@ -4,7 +4,7 @@ import { readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { HttpError, requireUser, type Context } from "../context";
+import { assertNightTakes, HttpError, PART_OF_PARTY, requireUser, type Context } from "../context";
 import { seenAlive } from "../partyLife";
 import { assertCanPost } from "../posting";
 import { RateLimiter } from "../ratelimit";
@@ -61,11 +61,10 @@ export async function storeJpeg(ctx: Context, id: string, data: string): Promise
   return bytes.length;
 }
 
-/** Members who may see a party's album: its crew members who said they were going. */
+/** Who may see a party's album: its crew and its guests, once they said they were going. */
 async function assertGoing(ctx: Context, partyId: string, userId: string): Promise<void> {
   const rows = await ctx.db.query(
-    `select 1 from parties p join crew_members c on c.crew_id = p.crew_id and c.user_id = $2
-     join party_members m on m.party_id = p.id and m.user_id = $2 and m.response = 'going' where p.id = $1`,
+    `select 1 from parties p join party_members m on m.party_id = p.id and m.user_id = $2 and m.response = 'going' where p.id = $1 and ${PART_OF_PARTY("p", "$2")}`,
     [partyId, userId],
   );
   if (!rows.length) throw new HttpError(404, "not_found");
@@ -81,6 +80,7 @@ export function photoRoutes(app: FastifyInstance, ctx: Context): void {
   app.post<{ Params: { id: string } }>("/v1/parties/:id/photos", { bodyLimit: 8 * 1024 * 1024 }, async (request, reply) => {
     const user = requireUser(request);
     await assertGoing(ctx, request.params.id, user.id);
+    await assertNightTakes(ctx, request.params.id, user.id);
     await assertCanPost(ctx, user.id);
     uploads.check(user.id);
     const input = z

@@ -5,18 +5,22 @@
 const copy = {
   fr: {
     title: (crew: string) => `Rejoins ${crew} sur Soirée Crew`,
+    party: (host: string, party: string) => `${host} t'invite : ${party}`,
+    going: (n: number) => (n === 1 ? "1 personne y est" : `${n} personnes y sont`),
     members: (n: number) => (n === 1 ? "1 membre" : `${n} membres`),
     open: "Ouvrir dans l'app",
-    code: "Ou tape ce code dans l'onglet Crew :",
-    noApp: "Pas encore l'app ? Demande le lien d'installation à ton crew.",
+    code: "Ou touche Rejoindre dans l'app et tape ce code :",
+    noApp: "Pas encore l'app ? Demande le lien d'installation à qui t'a envoyé ce lien.",
     expired: "Cette invitation n'existe plus. Demande un nouveau lien.",
   },
   en: {
     title: (crew: string) => `Join ${crew} on Soirée Crew`,
+    party: (host: string, party: string) => `${host} invites you: ${party}`,
+    going: (n: number) => (n === 1 ? "1 person is there" : `${n} people are there`),
     members: (n: number) => (n === 1 ? "1 member" : `${n} members`),
     open: "Open in the app",
-    code: "Or type this code in the Crew tab:",
-    noApp: "No app yet? Ask your crew for the install link.",
+    code: "Or tap Join in the app and type this code:",
+    noApp: "No app yet? Ask whoever sent you this link for the install link.",
     expired: "This invite is gone. Ask for a new link.",
   },
 };
@@ -54,17 +58,18 @@ function page(language: InviteLanguage, title: string, body: string): string {
 
 export function invitePage(
   language: InviteLanguage,
-  invite: { code: string; crewName: string; members: number; serverUrl: string } | null,
+  /** `host`: who invites to a party. Null for an invite to a crew. */
+  invite: { code: string; crewName: string; members: number; host: string | null; serverUrl: string } | null,
 ): string {
   const t = copy[language];
   if (!invite) return page(language, t.expired, `<h1>${escape(t.expired)}</h1>`);
   const deepLink = `soireecrew://join?code=${encodeURIComponent(invite.code)}&server=${encodeURIComponent(invite.serverUrl)}`;
-  const title = t.title(invite.crewName);
+  const title = invite.host === null ? t.title(invite.crewName) : t.party(invite.host, invite.crewName);
   return page(
     language,
     title,
     `<h1>${escape(title)}</h1>
-<p>${escape(t.members(invite.members))}</p>
+<p>${escape(invite.host === null ? t.members(invite.members) : t.going(invite.members))}</p>
 <a class="button" href="${escape(deepLink)}">${escape(t.open)}</a>
 <p>${escape(t.code)}</p>
 <code>${escape(invite.code)}</code>

@@ -221,6 +221,10 @@ O-71 to O-75, O-79 and O-80 are retired as-is per the `<decision>` in `PROMPT.md
 | N-37 | P1 | Backstage (near Recap.dc.html) | build | Consent for exports outside the crew: before a recap story, photo strip or result card leaves the app, the people shown can opt out, and the export shows only the exporter's own curve and figures plus crew totals. Renumbered from design-b N-36. Source: design-b.md §2.9 item 7, §3 decision 6, §5. |
 | N-38 | P1 | Crew tab | build | Several crews per person with a kind (friends, school, family, work, sport, other); the radar shows the crew picked at the top. |
 | N-39 | P1 | Crew tab | build | Open crews: an admin lists the crew on the server and anyone signed in there joins without an invite; the crew tab searches them. |
+| N-41 | P0 | Backstage (near Soirees.dc.html) | build | A party without a crew (ADR 0007): two taps from the first screen, the others scan a QR code, open a link or type the code. Guests of one night see no more of each other than strangers do. |
+| N-42 | P1 | Backstage (near Systeme.dc.html) | build | "Keep this group": after a party without a crew, the person who launched it turns those present into a crew; each one accepts or refuses. |
+| N-43 | P1 | Backstage (near Soirees.dc.html) | build | Where the party is: a bar, my place, someone's place or outside, proposed from the phone's position and confirmed with a tap. |
+| N-44 | P0 | Backstage (near Soiree.dc.html) | build | A drink logged before joining, or sent late, still lands in the party it was drunk at. |
 | N-40 | P1 | Connect screen | build | Public servers: a server presents itself (GET /v1/info: name, description, public); builds list known public servers to pick from instead of typing an address. |
 
 ## Crew safety
@@ -769,3 +773,17 @@ The arrival is now one continuous flow, a question per screen with a progress li
 | PREF-02 | build | The detected country, driving limit and currency are one closable line on the first Party screen that opens the region settings to correct. | First day of week, date format and drink-size presets are still not in the summary. |
 | PROF-01 | build | Four audiences per setting, stored by the server and enforced on every read (profile, search, crew board); tests in `apps/server/src/arrival.test.ts` show a stranger cannot read a field set to Crews or Me. | |
 | PROF-02 | build | New sections `badges` (unlocked icons and game wins), `find` (who can find and add me) and `presence` (who sees "out tonight" on the crew board). Settings and the flow share one component, `VisibilityPicker`, with the same drawings. | Rankings are shown through the titles section only. Badges are the unlocked app icons and game wins, as there is no other badge system yet. Presence tonight never offers Everyone (only crew mates see it). Badges follow the stored games audience until chosen. |
+
+## The crew becomes optional (2026-12-23)
+
+Reasons and rejected options: `docs/adr/0007-crew-is-optional.md`. Audit, system and prototype: `design/reviews/2026-12-22-crew-optional/`.
+
+| ID | Status | In the code | Still missing |
+|---|---|---|---|
+| N-28 | build | The SOS screen names who it reaches. People at the party come first, guests included; a guest reaches only the people of that party. With nobody to tell the server answers 409 `nobody_to_alert` and the app shows the emergency numbers instead of "sent". | Friends are not told. Not tried with real notifications. |
+| N-41 | build | `POST /v1/parties` without `crewId`, `POST /v1/parties/:id/invites`, migration 060, QR panel on the live screen, the account asked inside the new party screen, pots, rounds, games, cheers, photos and recap open to guests. | Chat of a party without a crew, a boss or a leaderboard for it (on purpose), friends invited by name. |
+| N-42 | build | `POST /v1/parties/:id/keep` and `POST /v1/crew-offers/:id`, a card on the morning screen and on the finished party, offers on the first screen and in the Crew tab, counted in its badge. | No push for an offer. |
+| O-05, O-36 | build | The arrival asks about a crew only when an invitation brought the person. An invitation for tonight shows on the first screen with its answer. A code has one screen, `/join`, whether it comes from a link, the camera or the keyboard: the account form is on it, and it lands in the party. "Rejoindre" sits next to "Lancer une soirée". | Not tried with a real camera. |
+| O-35 | build | The new party screen asks who and where. Day, hours, name and mood have an answer already and open in one tap. | |
+| N-43 | build | Where the party is: a bar, my place, someone's place, outside (migration 059). What the phone recognises comes first in the list, never already chosen; nothing leaves before a tap. The person at home is not asked whether they got home. | Not tried on real phones. Position is read when a screen asks, never in the background. |
+| N-44 | build | A drink logged before saying yes, or synced after the party closed, belongs to the party when its time says so, up to a day after the end. | |

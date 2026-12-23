@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { assertCrewMember, HttpError, requireUser, type Context } from "../context";
+import { assertCrewMember, HttpError, requireUser, SEES_NIGHT, type Context } from "../context";
 import { newId } from "../crypto";
 import { RateLimiter } from "../ratelimit";
 import { crewTimeZone } from "../territory";
@@ -84,7 +84,7 @@ export function digest(items: KeyedItem[]): (KeyedItem | DigestItem)[] {
 }
 
 /** What happened in the crew lately, newest first, each line with its stable key. */
-async function buildFeed(ctx: Context, crewId: string): Promise<KeyedItem[]> {
+async function buildFeed(ctx: Context, crewId: string, viewerId: string): Promise<KeyedItem[]> {
   const since = ctx.now() - WINDOW_DAYS * DAY_MS;
   const timeZone = await crewTimeZone(ctx.db, crewId);
   const night = (at: number) => nightOf(at, timeZone);
@@ -96,12 +96,12 @@ async function buildFeed(ctx: Context, crewId: string): Promise<KeyedItem[]> {
     [crewId, since],
   );
   const photos = await ctx.db.query<{ at: number; user_id: string; party_id: string; name: string }>(
-    "select ph.created_at as at, ph.user_id, ph.party_id, p.name from photos ph join parties p on p.id = ph.party_id and p.crew_id = $1 where ph.created_at > $2",
-    [crewId, since],
+    `select ph.created_at as at, ph.user_id, ph.party_id, p.name from photos ph join parties p on p.id = ph.party_id and p.crew_id = $1 where ph.created_at > $2 and ${SEES_NIGHT("p", "$3")}`,
+    [crewId, since, viewerId],
   );
   const parties = await ctx.db.query<{ id: string; name: string; created_by: string; created_at: number }>(
-    "select id, name, created_by, created_at from parties where crew_id = $1 and created_at > $2",
-    [crewId, since],
+    `select p.id, p.name, p.created_by, p.created_at from parties p where p.crew_id = $1 and p.created_at > $2 and ${SEES_NIGHT("p", "$3")}`,
+    [crewId, since, viewerId],
   );
   const polls = await ctx.db.query<{ id: string; title: string; created_by: string; created_at: number }>(
     "select id, title, created_by, created_at from polls where crew_id = $1 and created_at > $2",
@@ -123,12 +123,12 @@ async function buildFeed(ctx: Context, crewId: string): Promise<KeyedItem[]> {
     since,
   ]);
   const quotes = await ctx.db.query<{ id: string; created_at: number; text: string; said_by: string | null; name: string }>(
-    "select q.id, q.created_at, q.text, q.said_by, p.name from party_quotes q join parties p on p.id = q.party_id and p.crew_id = $1 where q.created_at > $2",
-    [crewId, since],
+    `select q.id, q.created_at, q.text, q.said_by, p.name from party_quotes q join parties p on p.id = q.party_id and p.crew_id = $1 where q.created_at > $2 and ${SEES_NIGHT("p", "$3")}`,
+    [crewId, since, viewerId],
   );
   const reactions = await ctx.db.query<{ at: number; user_id: string; party_id: string; name: string }>(
-    "select r.at, r.from_id as user_id, r.party_id, p.name from recap_reactions r join parties p on p.id = r.party_id and p.crew_id = $1 where r.at > $2",
-    [crewId, since],
+    `select r.at, r.from_id as user_id, r.party_id, p.name from recap_reactions r join parties p on p.id = r.party_id and p.crew_id = $1 where r.at > $2 and ${SEES_NIGHT("p", "$3")}`,
+    [crewId, since, viewerId],
   );
 
   const items: KeyedItem[] = [
@@ -180,8 +180,8 @@ export function feedRoutes(app: FastifyInstance, ctx: Context): void {
     return crewId;
   };
   /** A key must name a line the crew can see right now: nothing is attached to made-up keys. */
-  const assertKey = async (crewId: string, key: string) => {
-    if (!keysOf(digest(await buildFeed(ctx, crewId))).has(key)) throw new HttpError(404, "not_found");
+  const assertKey = async (crewId: string, key: string, viewerId: string) => {
+    if (!keysOf(digest(await buildFeed(ctx, crewId, viewerId))).has(key)) throw new HttpError(404, "not_found");
   };
   const notifyCrew = async (crewId: string) => {
     const members = await ctx.db.query<{ user_id: string }>("select user_id from crew_members where crew_id = $1", [crewId]);
@@ -196,7 +196,7 @@ export function feedRoutes(app: FastifyInstance, ctx: Context): void {
   app.get<{ Params: { id: string } }>("/v1/crews/:id/feed", async (request) => {
     const user = requireUser(request);
     const crewId = await crewOf(request.params.id, user.id);
-    const items = digest(await buildFeed(ctx, crewId));
+    const items = digest(await buildFeed(ctx, crewId, user.id));
     const keys = [...keysOf(items)];
 
     const reactionRows = keys.length
@@ -259,7 +259,7 @@ export function feedRoutes(app: FastifyInstance, ctx: Context): void {
     const crewId = await crewOf(request.params.id, user.id);
     const input = z.object({ key: itemKey, reaction: z.enum(FEED_REACTIONS), on: z.boolean() }).parse(request.body);
     if (input.on) {
-      await assertKey(crewId, input.key);
+      await assertKey(crewId, input.key, user.id);
       await ctx.db.query("insert into feed_reactions (crew_id, item_key, user_id, reaction, at) values ($1, $2, $3, $4, $5) on conflict do nothing", [
         crewId,
         input.key,
@@ -285,7 +285,7 @@ export function feedRoutes(app: FastifyInstance, ctx: Context): void {
     const input = z
       .object({ key: itemKey, text: z.string().trim().min(1).max(280), mentions: z.array(z.string().uuid()).max(10).default([]) })
       .parse(request.body);
-    await assertKey(crewId, input.key);
+    await assertKey(crewId, input.key, user.id);
     const members = await ctx.db.query<{ user_id: string }>("select user_id from crew_members where crew_id = $1", [crewId]);
     const memberIds = new Set(members.map((m) => m.user_id));
     // Only crew mates can be mentioned, never myself, each once.

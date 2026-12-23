@@ -79,6 +79,8 @@ export interface FlowContext {
   existing?: boolean;
   hasCrew?: boolean;
   health: boolean;
+  /** An invite link brought them here. Without one nobody is asked for a crew: a night works on its own. */
+  invited: boolean;
   /** A browser tab cannot send local reminders, so the web has no notifications step. */
   notificationsSupported: boolean;
   /** The phone's own question was answered already, either way: asking again changes nothing. */
@@ -100,14 +102,14 @@ export function visibleSteps(context: FlowContext): Step[] {
   if (context.existing) {
     // Photo, consent, weight and privacy choices are the account's: asking again would write over them.
     steps.push("back");
-    if (!context.hasCrew) steps.push("crew");
+    if (context.invited && !context.hasCrew) steps.push("crew");
     if (reminders) steps.push("notifications");
     return steps;
   }
   steps.push("photo", "consent");
   if (context.health) steps.push("bac");
   if (context.signedIn) steps.push(...VISIBILITY_STEPS);
-  if (context.signedIn && !context.hasCrew) steps.push("crew");
+  if (context.signedIn && context.invited && !context.hasCrew) steps.push("crew");
   if (reminders) steps.push("notifications");
   steps.push("closing");
   return steps;

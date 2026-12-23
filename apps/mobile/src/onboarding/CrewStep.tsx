@@ -171,8 +171,9 @@ export function FirstCrew({ onCreated, onDone, doneLabel }: { onCreated: () => v
             onPress={() => {
               setBusy(true);
               acceptInvite(code)
-                .then(() => {
+                .then((joined) => {
                   haptic.confirmed();
+                  if (joined.partyId) showToast({ message: i18n.t("join.joinedParty") });
                   if (pendingCode) usePendingInvite.setState({ invite: null });
                   onDone();
                 })

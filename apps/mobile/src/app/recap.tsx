@@ -199,17 +199,15 @@ export default function RecapScreen() {
       .then((data) => {
         loaded.current = true;
         setRecap(data);
-        return fetchLeaderboard(
-          data.party.crewId,
-          "party",
-          "drinks",
-          data.party.id,
-        ).then((board) =>
-          setPodium({
-            disabled: board.disabled,
-            entries: board.rows.filter((r) => r.value > 0).slice(0, 3),
-          }),
-        );
+        // The board is the crew's: a guest reads the recap without it.
+        void fetchLeaderboard(data.party.crewId, "party", "drinks", data.party.id)
+          .then((board) =>
+            setPodium({
+              disabled: board.disabled,
+              entries: board.rows.filter((r) => r.value > 0).slice(0, 3),
+            }),
+          )
+          .catch(() => undefined);
       })
       .catch((error: unknown) => {
         const message = failureMessage(error, i18n);

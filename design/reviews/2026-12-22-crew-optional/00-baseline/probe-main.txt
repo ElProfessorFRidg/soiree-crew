@@ -1,0 +1,11 @@
+P1  party without a crew -> 400 {"error":"invalid"}
+P2  in a crew, 4 drinks logged, no party created -> board value=0, reasons={"not_confirmed":0,"outside_party":4,"burst":0,"late_entry":0}; crew mate sees value=0; nights=0; crew stats nights=0; feed lines=["joined"]
+P3  Tom forgot to answer the invitation, logs 3 drinks -> live shows drinks=0 bac=null; answers "going" at last -> drinks=0 bac=0.662
+P3b  recap (200) people: [] keys=party,ready,window,figures,participants,badges,timeline,reactions,quotes,narration,aiAvailable
+P4  2 drinks, then the party is created with a start before them -> live drinks=0 bac=0.591
+P5  SOS, account without a crew -> 201 {"ids":[]}
+P5b  SOS, alone in the crew just created -> 201, alerts=1, people told=0
+P6  SOS from a guest of the party (not in its crew) -> 404 {"error":"not_found"}
+P7  two crews out together, two parties, 2 drinks -> party 1 shows 2, party 2 shows 0
+P8  friends ({"friendship":"friends"}), Lea sets "going out" and drinks -> friend's profile view keys: {"userId":"2865755d-dab6-48d0-8e66-d70b122c6f17","relation":{"me":false,"friend":true,"crewMate":false},"friendship":"friends","muted":false,"sections":{},"mutualFriends":0,"cheat":null}; friends list entry: [{"userId":"2865755d-dab6-48d0-8e66-d70b122c6f17","name":"lea1"}]; crews (where a radar would live): 0
+P9  drink taken during the party, phone offline, sent after the party was closed -> party_id=null

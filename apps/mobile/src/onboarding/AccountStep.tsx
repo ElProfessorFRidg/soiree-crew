@@ -23,13 +23,18 @@ export function AccountStep({
   onDraft,
   onAccount,
   onAuthenticated,
+  onParty,
+  titled = true,
 }: {
   mode: AccountMode;
   onModeChange: (mode: AccountMode) => void;
   draft?: AccountDraft;
-  onDraft: (draft: AccountDraft) => void;
-  onAccount: (account: { existing: boolean; joined: boolean }) => void;
-  onAuthenticated: () => void;
+  onDraft?: (draft: AccountDraft) => void;
+  onAccount?: (account: { existing: boolean; joined: boolean }) => void;
+  onAuthenticated?: () => void;
+  onParty?: (partyId: string) => void;
+  /** Off where the screen already says why it asks. */
+  titled?: boolean;
 }) {
   const i18n = useT();
   // QOL-05: an invite link opened before the account exists names the server to use.
@@ -41,14 +46,14 @@ export function AccountStep({
   const intent = useMemo<ArrivalIntent | null>(() => (code ? { kind: "code", code } : null), [code]);
   return (
     <>
-      <Text variant="h1">{mode === "create" ? i18n.t("onboarding.accountTitle") : i18n.t("onboarding.signInTitle")}</Text>
+      {titled ? <Text variant="h1">{mode === "create" ? i18n.t("onboarding.accountTitle") : i18n.t("onboarding.signInTitle")}</Text> : null}
       {!server ? (
         <Panel>
           <Text muted>{i18n.t("arrival.noOfficialServer")}</Text>
           <ServerAddress onPick={setServer} />
         </Panel>
       ) : null}
-      <AccountForm intent={intent} server={server} mode={mode} onModeChange={onModeChange} autoFocus={false} draft={draft} onDraft={onDraft} onAccount={onAccount} onAuthenticated={onAuthenticated} />
+      <AccountForm intent={intent} server={server} mode={mode} onModeChange={onModeChange} autoFocus={false} draft={draft} onDraft={onDraft} onAccount={onAccount} onAuthenticated={onAuthenticated} onParty={onParty} />
       <ServerLine server={server} onChange={() => setChoosing(true)} />
       <ServerSheet visible={choosing} current={server} onPick={setServer} onClose={() => setChoosing(false)} />
     </>

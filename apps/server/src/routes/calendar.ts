@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { assertCrewMember, requireUser, type Context } from "../context";
+import { assertCrewMember, requireUser, SEES_NIGHT, type Context } from "../context";
 import { hashToken, newToken } from "../crypto";
 import { buildCalendar, type CalendarEvent } from "../icalendar";
 import { audiencesOf, canSee } from "../profileRules";
@@ -113,8 +113,8 @@ export function calendarRoutes(app: FastifyInstance, ctx: Context): void {
     const words = copy[language];
 
     const parties = await ctx.db.query<{ id: string; name: string; starts_at: number; ends_at: number; closed_at: number | null; created_at: number }>(
-      "select id, name, starts_at, ends_at, closed_at, created_at from parties where crew_id = $1 and ends_at >= $2 order by starts_at limit 500",
-      [row.crew_id, now - FEED_PAST_MS],
+      `select p.id, p.name, p.starts_at, p.ends_at, p.closed_at, p.created_at from parties p where p.crew_id = $1 and p.ends_at >= $2 and ${SEES_NIGHT("p", "$3")} order by p.starts_at limit 500`,
+      [row.crew_id, now - FEED_PAST_MS, row.user_id],
     );
     const events: CalendarEvent[] = parties.map((p) => ({
       uid: `party-${p.id}@soiree-crew`,

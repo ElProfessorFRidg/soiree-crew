@@ -34,6 +34,9 @@ One word per concept, everywhere: code, database, API, docs, UI. Code and every 
 
 | Concept | Code / EN UI | FR UI | Added by | Reason |
 |---|---|---|---|---|
+| Party that belongs to no crew | `withoutCrew`, `crews.saved = false` / party without a crew | soirée sans crew | ADR 0007 | The hidden row behind it is never shown or called a crew. |
+| Turning the people of a night into a crew | `keep`, `CrewOffer` / keep this group | garder ce groupe | ADR 0007 | Each person accepts. |
+| Someone at a party who is not in its crew | `guest` / guest | invité·e (avoid in UI, use the first name) | ADR 0007 | Used by open parties and parties without a crew. |
 | Summary of a night | `Recap` / recap | récap | voice.md §6 | Used in many IDs and DESIGN.md §9, missing from the base table. |
 | Party mood | `PartyMood` / mood | ambiance | design-a.md §6 | O-35, JOY-04. |
 | Day boundary of a night | `NightDayBoundary` / (shown as a time, "until 6 am") | (« jusqu'à 6 h ») | design-a.md §6, territories.md §6 | QOL-02. See conflict C-04. |

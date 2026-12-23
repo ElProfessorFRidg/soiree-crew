@@ -64,8 +64,8 @@ export async function notifyOutCall(ctx: Context, crewId: string, callId: string
 }
 
 /** N-28: every member of the crew, at once, whatever their settings. */
-export async function notifySos(ctx: Context, crewId: string, partyId: string | null, alertId: string, userId: string): Promise<void> {
-  await notifyLater(ctx, await crewMembers(ctx, crewId), { kind: "sos", actorId: userId, crewId, partyId, refId: alertId, params: { name: await nameOf(ctx, userId) } });
+export async function notifySos(ctx: Context, people: string[], alert: { crewId: string; partyId: string | null; alertId: string; userId: string }): Promise<void> {
+  await notifyLater(ctx, people, { kind: "sos", actorId: alert.userId, crewId: alert.crewId, partyId: alert.partyId, refId: alert.alertId, params: { name: await nameOf(ctx, alert.userId) } });
 }
 
 /** N-36: the others at the party, quietly; the night watch picks who hears first (nearest). */
@@ -197,7 +197,7 @@ export async function checkOvertakes(ctx: Context, partyId: string): Promise<voi
   try {
     const party = (
       await ctx.db.query<{ crew_id: string; starts_at: number; ends_at: number; closed_at: number | null; created_by: string; leaderboard_enabled: boolean }>(
-        "select p.crew_id, p.starts_at, p.ends_at, p.closed_at, p.created_by, c.leaderboard_enabled from parties p join crews c on c.id = p.crew_id where p.id = $1",
+        "select p.crew_id, p.starts_at, p.ends_at, p.closed_at, p.created_by, c.leaderboard_enabled and c.saved as leaderboard_enabled from parties p join crews c on c.id = p.crew_id where p.id = $1",
         [partyId],
       )
     )[0];
@@ -272,7 +272,7 @@ export async function askDrinkConfirmations(ctx: Context, partyId: string, drink
   try {
     const party = (
       await ctx.db.query<{ crew_id: string; starts_at: number; ends_at: number; closed_at: number | null; leaderboard_enabled: boolean }>(
-        "select p.crew_id, p.starts_at, p.ends_at, p.closed_at, c.leaderboard_enabled from parties p join crews c on c.id = p.crew_id where p.id = $1",
+        "select p.crew_id, p.starts_at, p.ends_at, p.closed_at, c.leaderboard_enabled and c.saved as leaderboard_enabled from parties p join crews c on c.id = p.crew_id where p.id = $1",
         [partyId],
       )
     )[0];
@@ -300,7 +300,10 @@ export async function askDrinkConfirmations(ctx: Context, partyId: string, drink
 /** N-25: whoever was there and has not said they are home is asked once; an hour later the others hear who is missing, in one go. */
 async function checkHome(ctx: Context, partyId: string, endedAt: number): Promise<void> {
   const people = await ctx.db.query<{ user_id: string; display_name: string; home_safe_at: number | null }>(
-    `select m.user_id, u.display_name, m.home_safe_at from party_members m join users u on u.id = m.user_id
+    // The host of a party at home is home already: neither asked nor announced as missing.
+    `select m.user_id, u.display_name,
+            case when p.place_kind = 'home' and p.place_host_id = m.user_id then coalesce(m.home_safe_at, p.starts_at) else m.home_safe_at end as home_safe_at
+     from party_members m join users u on u.id = m.user_id join parties p on p.id = m.party_id
      where m.party_id = $1 and m.response = 'going' and ${WAS_THERE} order by u.display_name`,
     [partyId],
   );

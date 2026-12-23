@@ -12,6 +12,7 @@ import { moneyRoutes } from "./routes/money";
 import { mutationRoutes } from "./routes/mutations";
 import { partyRoutes } from "./routes/parties";
 import { partyGuestRoutes } from "./routes/partyGuests";
+import { partyInviteRoutes } from "./routes/partyInvites";
 import { photoRoutes } from "./routes/photos";
 import { pollRoutes } from "./routes/polls";
 import { cardRoutes } from "./routes/cards";
@@ -172,6 +173,7 @@ export async function buildApp(ctx: Context, options: { logger?: boolean; trustP
   crewRoutes(app, ctx);
   partyRoutes(app, ctx);
   partyGuestRoutes(app, ctx);
+  partyInviteRoutes(app, ctx);
   pollRoutes(app, ctx);
   cardRoutes(app, ctx);
   feedRoutes(app, ctx);

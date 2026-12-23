@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { bearer, offersApple, requireUser, HttpError, type Context } from "../context";
 import { DUMMY_PASSWORD_HASH, hashPassword, needsRehash, hashToken, newCode, newId, newToken, verifyPassword } from "../crypto";
+import { handOverNights } from "../handOver";
 import { notifyNewDevice } from "../notifications/producers";
 import { RateLimiter, TokenBucket } from "../ratelimit";
 import { backupPath } from "./chat";
@@ -306,7 +307,7 @@ export function accountRoutes(app: FastifyInstance, ctx: Context): void {
     );
     const water = await all("select id, party_id, at, deleted_at from water where user_id = $1 and at > 0 order by at");
     const customDrinks = await all<{ id: string; data: string; deleted_at: number | null }>("select id, data, deleted_at from custom_drinks where user_id = $1");
-    const crews = await all("select c.id, c.name, m.role, m.nickname, m.joined_at, m.leaderboard_opt_out, m.territory_opt_out from crew_members m join crews c on c.id = m.crew_id where m.user_id = $1");
+    const crews = await all("select c.id, c.name, m.role, m.nickname, m.joined_at, m.leaderboard_opt_out, m.territory_opt_out from crew_members m join crews c on c.id = m.crew_id where m.user_id = $1 and c.saved");
     const parties = await all(
       "select p.id, p.name, p.starts_at, p.ends_at, p.closed_at, m.response, m.designated_driver, m.home_safe_at from party_members m join parties p on p.id = m.party_id where m.user_id = $1 order by p.starts_at",
     );
@@ -465,6 +466,7 @@ export function accountRoutes(app: FastifyInstance, ctx: Context): void {
       const receipts = await tx.query<{ receipt_id: string }>("select receipt_id from expenses where (created_by = $1 or payer_id = $1) and receipt_id is not null", [user.id]);
       files.push(...photos.map((p) => photoPath(ctx, p.id)), ...receipts.map((e) => receiptPath(ctx, e.receipt_id)));
       await tx.query("update expenses set receipt_id = null where created_by = $1", [user.id]);
+      await handOverNights(tx, user.id, null, ctx.now());
       // Crews and parties nobody else is in go with the account; the others get a new owner.
       await tx.query(
         "delete from crews where created_by = $1 and not exists (select 1 from crew_members m where m.crew_id = crews.id and m.user_id <> $1)",
@@ -479,7 +481,7 @@ export function accountRoutes(app: FastifyInstance, ctx: Context): void {
         [user.id],
       );
       await tx.query(
-        "update parties set created_by = (select m.user_id from party_members m where m.party_id = parties.id and m.user_id <> $1 limit 1) where created_by = $1",
+        "update parties set created_by = (select m.user_id from party_members m where m.party_id = parties.id and m.user_id <> $1 order by m.response <> 'going', m.guest, m.arrived_at nulls last, m.user_id limit 1) where created_by = $1",
         [user.id],
       );
       await tx.query("delete from crew_invites where created_by = $1", [user.id]);

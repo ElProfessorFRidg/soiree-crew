@@ -12,7 +12,9 @@ import { useAppStore, whenHydrated } from "@/state/store";
 import { useEco } from "@/power/eco";
 import { savingPowerNow } from "@/power/reading";
 import { locationPlan } from "@/power/saving";
+import { metersBetween, type Point } from "./distance";
 import { driveAlertEnabled, forgetDriving, onDriveLocations } from "./driving";
+import { saidHome } from "./homePlace";
 
 // "Rappel quand t'es de sortie": with the "Always" location permission, the phone notices it has
 // stayed in one place at night while no night is logged, and nudges to launch it: once per
@@ -56,8 +58,15 @@ interface OutingState {
 
 /** Within this of a place slept in twice, the phone is at home: an evening in is not a night out. */
 const HOME_RADIUS_M = 300;
-const isHome = (state: OutingState, here: { lat: number; lng: number }) =>
-  state.sleeps.some((s) => s.nights.length >= 2 && metersBetween(s, here) < HOME_RADIUS_M);
+const sleptHomes = (state: OutingState): Point[] => state.sleeps.filter((s) => s.nights.length >= 2);
+
+/** Home as the person said it, and as the phone learnt it. */
+async function homesOf(state: OutingState): Promise<Point[]> {
+  const said = await saidHome();
+  return said ? [said, ...sleptHomes(state)] : sleptHomes(state);
+}
+
+export const knownHomes = async (): Promise<Point[]> => homesOf(await readState());
 
 /** The first position after 4 am, still where it stopped before: the night was spent there. */
 function learnSleep(state: OutingState, now: number): void {
@@ -94,14 +103,6 @@ const atNight = (at: number) => {
   const hour = new Date(at).getHours();
   return hour >= NIGHT_FROM_HOUR || hour < NIGHT_TO_HOUR;
 };
-
-function metersBetween(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
-  const rad = Math.PI / 180;
-  const dLat = (b.lat - a.lat) * rad;
-  const dLng = (b.lng - a.lng) * rad;
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
-  return 2 * 6_371_000 * Math.asin(Math.sqrt(h));
-}
 
 async function readState(): Promise<OutingState> {
   try {
@@ -147,7 +148,7 @@ async function mayNudge(at: number, now: number, state: OutingState): Promise<bo
   // The crew nudges the server sent count too; a local one it already knows is counted once.
   const crewOnly = state.serverNudges.filter((t) => nightOf(t) === nightOf(at) && !tonight.some((n) => n.at === t));
   if (tonight.length + crewOnly.length >= (outingHabit?.maxPerNight ?? MAX_PER_NIGHT)) return false;
-  if (state.anchor && isHome(state, state.anchor)) return false;
+  if (state.anchor && (await homesOf(state)).some((h) => metersBetween(h, state.anchor!) < HOME_RADIUS_M)) return false;
   if (state.anchor && tonight.some((n) => metersBetween(n, state.anchor!) < NEW_PLACE_M)) return false;
   if (nightGoingOn(now)) return false;
   return (await Notifications.getPermissionsAsync()).granted;

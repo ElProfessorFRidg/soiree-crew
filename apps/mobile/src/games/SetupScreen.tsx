@@ -6,7 +6,8 @@ import { GAME_LEVELS, gameById, type GameId } from "@crew/games";
 import { useGameLock } from "./unlocks";
 import { useT } from "@/i18n";
 import { haptic } from "@/motion/haptics";
-import { useCrewData } from "@/server/crewData";
+import { peopleFor } from "@/party/peopleFor";
+import { useCrewData, useLiveParty } from "@/server/crewData";
 import { useCrewNames } from "@/crew/names";
 import { useTheme } from "@/theme";
 import { Avatar } from "@/ui/Avatar";
@@ -48,12 +49,15 @@ export function SetupScreen({ gameId }: { gameId: GameId }) {
   const nameOf = useCrewNames();
   const [name, setName] = useState("");
 
-  const members = crews.flatMap((crew) => crew.members).filter((m, i, all) => all.findIndex((x) => x.id === m.id) === i);
+  // At a party without a crew, the people there are the table; my crews stay one tap away.
+  const live = useLiveParty();
+  const there = live?.party.withoutCrew ? peopleFor([], null, live.live) : [];
+  const members = [...there, ...crews.flatMap((crew) => crew.members)].filter((m, i, all) => all.findIndex((x) => x.id === m.id) === i);
   const missingMembers = members.filter((m) => !table.some((p) => p.crewMemberId === m.id));
 
   useEffect(() => {
     // First game on this phone: the table starts from the crew, when there is one (O-49).
-    if (table.length === 0 && members.length > 0) for (const m of members) addTablePlayer(nameOf(m.id, m.displayName), m.id);
+    if (table.length === 0) for (const m of there.length ? there : members) addTablePlayer(nameOf(m.id, m.displayName), m.id);
     // Only on first open; later edits of the table are the user's.
   }, []);
 
