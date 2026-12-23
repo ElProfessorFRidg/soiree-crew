@@ -348,9 +348,9 @@ export const fr = {
       rule3: "Une carte qui vise quelqu'un d'autre lui laisse toujours le droit de dire non.",
       truth: "Vérité",
       dare: "Cap",
-      or: "ou",
       done: "C'est fait",
       refuse: "Refuser",
+      refused: "Refusé",
     },
     minefield: {
       name: "Terrain miné",

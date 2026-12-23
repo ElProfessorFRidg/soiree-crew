@@ -350,9 +350,9 @@ export const en: GameMessages = {
       rule3: "If a card names someone else, they can always say no.",
       truth: "Spill",
       dare: "Dare",
-      or: "or",
       done: "Done",
       refuse: "Refuse",
+      refused: "Refused",
     },
     minefield: {
       name: "Minefield",

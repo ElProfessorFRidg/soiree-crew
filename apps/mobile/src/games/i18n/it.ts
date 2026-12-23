@@ -350,9 +350,9 @@ export const it: GameMessages = {
       rule3: "Una carta che coinvolge qualcun altro lascia sempre a quella persona il diritto di dire no.",
       truth: "Verità",
       dare: "Obbligo",
-      or: "o",
       done: "Fatto",
       refuse: "Rifiuta",
+      refused: "Rifiutato",
     },
     minefield: {
       name: "Campo minato",

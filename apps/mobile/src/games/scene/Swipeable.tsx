@@ -1,11 +1,13 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { StyleSheet } from "react-native";
+import { StyleSheet, Text } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
-import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue } from "react-native-reanimated";
 import { scaled, spring } from "@crew/design-tokens";
 import { easings } from "@/motion/easing";
-import { swipeDecision, type SwipeSide } from "@/motion/math/swipe";
+import { swipeDecision, swipeLabelOpacity, type SwipeSide } from "@/motion/math/swipe";
+import { paint } from "./colours";
 import { LEAVE } from "./leave";
+import { FONT, fitSize } from "./metrics";
 
 interface Props {
   /** Another card on the same spot. */
@@ -20,15 +22,17 @@ interface Props {
   /** What a swipe does here does not take the card away: it comes back. */
   stays?: boolean;
   onSwipe: (side: SwipeSide) => void;
-  /** How it leaves when a button sent it away, in calm mode too. */
-  exiting?: React.ComponentProps<typeof Animated.View>["exiting"];
+  /** How it leaves when a button sent it away, in calm mode too. Null: whoever draws it does that. */
+  exiting?: React.ComponentProps<typeof Animated.View>["exiting"] | null;
+  /** What each side does, written on the card while it is held. */
+  says?: { left: string; right: string };
   children: ReactNode;
 }
 
 const FLY = 170;
 
 /** MOT-06 on a drawing: the card follows the finger and leaves on that side, the next one is already behind it. */
-export function Swipeable({ cardKey, order, width, height, enabled, calm, stays = false, onSwipe, exiting, children }: Props) {
+export function Swipeable({ cardKey, order, width, height, enabled, calm, stays = false, onSwipe, exiting, says, children }: Props) {
   const x = useSharedValue(0);
   const busy = useSharedValue(false);
   // A card thrown by the finger is already gone: it must not leave a second time.
@@ -72,15 +76,30 @@ export function Swipeable({ cardKey, order, width, height, enabled, calm, stays 
     },
   });
   const moved = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }, { rotate: `${x.value * 0.025}deg` }] }));
+  const leaves = exiting === undefined ? (calm ? undefined : LEAVE.right) : (exiting ?? undefined);
   return (
     <GestureDetector gesture={pan}>
       <Animated.View collapsable={false} style={[styles.card, { width, height }, moved]}>
-        <Animated.View key={cardKey} exiting={thrown === cardKey ? undefined : (exiting ?? (calm ? undefined : LEAVE.right))} style={[styles.card, { zIndex: order }]}>
+        <Animated.View key={cardKey} exiting={thrown === cardKey ? undefined : leaves} style={[styles.card, { width, height, zIndex: order }]}>
           {children}
+          {says ? (["left", "right"] as const).map((side) => <Says key={side} side={side} text={says[side]} x={x} width={width} />) : null}
         </Animated.View>
       </Animated.View>
     </GestureDetector>
   );
 }
 
-const styles = StyleSheet.create({ card: { position: "absolute", left: 0, top: 0 } });
+/** Stamped on the edge that comes last, so that it is read under the finger. */
+function Says({ side, text, x, width }: { side: SwipeSide; text: string; x: SharedValue<number>; width: number }) {
+  const shows = useAnimatedStyle(() => ({ opacity: (side === "left" ? x.value < 0 : x.value > 0) ? swipeLabelOpacity(x.value, width) : 0 }), [side, width]);
+  const size = fitSize(text, "numeral", 38, width * 0.7);
+  return (
+    <Animated.View pointerEvents="none" style={[styles.says, { bottom: 20, backgroundColor: side === "left" ? paint.red : "#1F6B43" }, side === "left" ? { right: 18, transform: [{ rotate: "7deg" }] } : { left: 18, transform: [{ rotate: "-7deg" }] }, shows]}>
+      <Text style={{ fontFamily: FONT.numeral, fontSize: size, lineHeight: size * 1.15, color: paint.cream }} numberOfLines={1} allowFontScaling={false}>
+        {text}
+      </Text>
+    </Animated.View>
+  );
+}
+
+const styles = StyleSheet.create({ card: { position: "absolute", left: 0, top: 0 }, says: { position: "absolute", paddingHorizontal: 14, borderWidth: 4, borderColor: paint.ink, borderRadius: 8 } });

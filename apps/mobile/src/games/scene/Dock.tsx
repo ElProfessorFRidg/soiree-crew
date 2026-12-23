@@ -49,6 +49,8 @@ const LOOK = {
   main: { face: paint.amber, edge: paint.amberEdge, text: paint.ink, wait: "#A07A33" },
   secondary: { face: paint.slate, edge: paint.slateEdge, text: paint.cream, wait: "#37443F" },
   red: { face: "#BE3A2A", edge: "#7E2218", text: paint.cream, wait: "#6E3129" },
+  water: { face: "#8CCBEA", edge: "#4F93B8", text: paint.ink, wait: "#4A6B7B" },
+  coral: { face: paint.coral, edge: "#B8402F", text: paint.ink, wait: "#7E4238" },
   black: { face: "#161D1B", edge: "#4E5A56", text: paint.cream, wait: "#161D1B", rim: paint.cream },
 } as const satisfies Record<string, Look>;
 const ARROW = { up: "M12 23V4M3 13L12 3.5L21 13", down: "M12 3V22M3 13L12 22.500L21 13" } as const;

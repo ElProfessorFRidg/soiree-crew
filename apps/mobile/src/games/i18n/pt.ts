@@ -349,9 +349,9 @@ export const pt: GameMessages = {
       rule3: "Uma carta que aponte para outra pessoa deixa-lhe sempre o direito de dizer não.",
       truth: "Verdade",
       dare: "Consequência",
-      or: "ou",
       done: "Está feito",
       refuse: "Recusar",
+      refused: "Recusado",
     },
     minefield: {
       name: "Campo minado",

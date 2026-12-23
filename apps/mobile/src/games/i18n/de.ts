@@ -348,9 +348,9 @@ export const de: GameMessages = {
       rule3: "Wenn eine Karte jemand anderen betrifft, darf diese Person immer Nein sagen.",
       truth: "Wahrheit",
       dare: "Pflicht",
-      or: "oder",
       done: "Erledigt",
       refuse: "Ablehnen",
+      refused: "Abgelehnt",
     },
     minefield: {
       name: "Minenfeld",

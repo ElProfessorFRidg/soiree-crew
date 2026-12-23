@@ -350,9 +350,9 @@ export const es: GameMessages = {
       rule3: "Si una carta va dirigida a otra persona, esa persona siempre puede decir que no.",
       truth: "Verdad",
       dare: "Reto",
-      or: "o",
       done: "Hecho",
       refuse: "Me niego",
+      refused: "Me niego",
     },
     minefield: {
       name: "Campo minado",
