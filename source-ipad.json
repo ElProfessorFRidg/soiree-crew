@@ -5839,6 +5839,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51247691444.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• Show profile photos to the crew once their owner says so\n• Make greetings and reminders say what is true tonight",
+      "date": "2026-12-23T04:40:01Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51246757685.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Send an update instead of a new app when only design review files were added\n• Show an invitation nobody answered as open, not as a yes\n• Write down why the crew is optional\n• Start a party without a crew: people come in by scanning a code\n• Picture the screens a change touches first, in the situations people really meet\n• Show tonight's invitation on the first screen\n• Say where a party is: a bar, home, a friend's place or outside, recognised by the phone\n• Say who an SOS reaches, and never say it left when nobody was told",
@@ -6030,20 +6039,17 @@
       "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.76-preview.48%2Bbuild.399/soiree-crew-ipad-unsigned.ipa",
       "appID": "app.soireecrew.mobile.preview",
       "notify": false
-    },
-    {
-      "identifier": "preview-0.2.75-397",
-      "title": "Soirée Crew Preview 0.2.75 (397)",
-      "caption": "• Bump the other-minors group with 2 updates\n• Bump the other-patches group with 4 updates (#47)",
-      "date": "2026-11-30T06:39:23Z",
-      "tintColor": "F4B33D",
-      "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.75-preview.50%2Bbuild.397/ipad/banner.png",
-      "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.75-preview.50%2Bbuild.397/soiree-crew-ipad-unsigned.ipa",
-      "appID": "app.soireecrew.mobile.preview",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-ipad-51247691444.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T04:40:01Z",
+      "notes": "• Show profile photos to the crew once their owner says so\n• Make greetings and reminders say what is true tonight"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-ipad-51246757685.1",
       "channel": "preview",
