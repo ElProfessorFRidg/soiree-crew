@@ -5839,6 +5839,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51272199314.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• Start every game with cards nobody has seen, and write 190 more",
+      "date": "2026-12-23T07:11:49Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51269916756.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Count nearby prices in the money of the place, and ask before deleting words",
@@ -6010,18 +6019,17 @@
       "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.89-preview.60%2Bbuild.414/soiree-crew-ipad-unsigned.ipa",
       "appID": "app.soireecrew.mobile.preview",
       "notify": false
-    },
-    {
-      "identifier": "ota-v0.2.88-preview.60+build.410-ipad-51178224899.1",
-      "title": "Soirée Crew Preview 0.2.88 · OTA",
-      "caption": "• Open the bars map on the person's position",
-      "date": "2026-12-22T21:55:20Z",
-      "appID": "app.soireecrew.mobile.preview",
-      "tintColor": "F4B33D",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-ipad-51272199314.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T07:11:49Z",
+      "notes": "• Start every game with cards nobody has seen, and write 190 more"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-ipad-51269916756.1",
       "channel": "preview",
