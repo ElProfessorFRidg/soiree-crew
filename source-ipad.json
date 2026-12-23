@@ -5839,6 +5839,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51334419850.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• Point Blank is a giant foam hand: it asks, counts to zero, then every finger comes back on the name",
+      "date": "2026-12-23T12:48:36Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51332220497.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Truth or Dare is two doors: yours opens, the other one breaks, and a refusal nails them both shut\n• The Verdict is a pair of scales: votes are weights, and a gavel comes down on whoever loses",
@@ -6008,18 +6017,17 @@
       "appID": "app.soireecrew.mobile.preview",
       "tintColor": "F4B33D",
       "notify": false
-    },
-    {
-      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51276883651.1",
-      "title": "Soirée Crew Preview 0.2.89 · OTA",
-      "caption": "• Greet Thursdays, Saturdays, Halloween and Christmas, and say why a page did not load",
-      "date": "2026-12-23T07:40:44Z",
-      "appID": "app.soireecrew.mobile.preview",
-      "tintColor": "F4B33D",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-ipad-51334419850.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T12:48:36Z",
+      "notes": "• Point Blank is a giant foam hand: it asks, counts to zero, then every finger comes back on the name"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-ipad-51332220497.1",
       "channel": "preview",
