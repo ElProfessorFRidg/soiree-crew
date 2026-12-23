@@ -2733,6 +2733,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51236454287.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• Document the return flow and guard the screen routes\n• Give the server one rule for who is there, home, quiet or gone\n• Settle shared money once and only count who was really there",
+      "date": "2026-12-23T03:26:31Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51196668081.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Count drinks and water per evening, and stop shaming people who do not log water",
@@ -2930,20 +2939,17 @@
       "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.74-preview.49%2Bbuild.396/soiree-crew-unsigned.ipa",
       "appID": "app.soireecrew.mobile.preview",
       "notify": false
-    },
-    {
-      "identifier": "preview-0.2.72-394",
-      "title": "Soirée Crew Preview 0.2.72 (394)",
-      "caption": "• Bump the other-patches group with 4 updates",
-      "date": "2026-11-27T05:53:07Z",
-      "tintColor": "F4B33D",
-      "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.72-preview.47%2Bbuild.394/iphone/banner.png",
-      "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.72-preview.47%2Bbuild.394/soiree-crew-unsigned.ipa",
-      "appID": "app.soireecrew.mobile.preview",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-iphone-51236454287.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T03:26:31Z",
+      "notes": "• Document the return flow and guard the screen routes\n• Give the server one rule for who is there, home, quiet or gone\n• Settle shared money once and only count who was really there"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-iphone-51196668081.1",
       "channel": "preview",
