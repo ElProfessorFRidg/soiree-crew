@@ -159,6 +159,13 @@ export function BacChart({ series, now, legalLimit, personalLimit, formatValue, 
 
   const drawProps = useAnimatedProps(() => ({ strokeDashoffset: pastLength * (1 - draw.value) }));
 
+  const zoomed = isZoomed(view);
+  // Said until it was done once.
+  const zoomKnown = useAppStore((state) => state.zoomKnown);
+  useEffect(() => {
+    if (zoomed && !useAppStore.getState().zoomKnown) useAppStore.setState({ zoomKnown: true });
+  }, [zoomed]);
+
   if (!geometry) {
     return <View style={styles.box} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)} />;
   }
@@ -176,12 +183,6 @@ export function BacChart({ series, now, legalLimit, personalLimit, formatValue, 
     const at = shown.from + ((shown.to - shown.from) * i) / (labelCount - 1);
     return { at, x: x(at) };
   });
-  const zoomed = isZoomed(view);
-  // Said until it was done once.
-  const zoomKnown = useAppStore((state) => state.zoomKnown);
-  useEffect(() => {
-    if (zoomed && !useAppStore.getState().zoomKnown) useAppStore.setState({ zoomKnown: true });
-  }, [zoomed]);
 
   scrubRef.current = (touchX: number) => {
     let best = 0;
