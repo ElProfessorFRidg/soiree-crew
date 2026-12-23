@@ -6025,6 +6025,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.96-preview.62+build.469-ipad-51439748528.1",
+      "title": "Soirée Crew Preview 0.2.96 · OTA",
+      "caption": "• Missions, bets, plan and tournament for the night\n• Secret missions, bets of the night and the plan of a party",
+      "date": "2026-12-23T21:23:15Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "preview-0.2.96-469",
       "title": "Soirée Crew Preview 0.2.96 (469)",
       "caption": "• Let the launch check have the Macs before the screenshots\n• Fix the CI failures that came back at random",
@@ -6200,18 +6209,17 @@
       "appID": "app.soireecrew.mobile.preview",
       "tintColor": "F4B33D",
       "notify": false
-    },
-    {
-      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51309757468.1",
-      "title": "Soirée Crew Preview 0.2.89 · OTA",
-      "caption": "• Fix toasts invisible in the light theme, and big buttons late in the night\n• Redraw La Mèche: a bomb that rolls from hand to hand",
-      "date": "2026-12-23T10:40:15Z",
-      "appID": "app.soireecrew.mobile.preview",
-      "tintColor": "F4B33D",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.96-preview.62+build.469-ipad-51439748528.1",
+      "channel": "preview",
+      "version": "0.2.96",
+      "build": 469,
+      "date": "2026-12-23T21:23:15Z",
+      "notes": "• Missions, bets, plan and tournament for the night\n• Secret missions, bets of the night and the plan of a party"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-ipad-51355641549.1",
       "channel": "preview",
