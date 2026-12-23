@@ -69,9 +69,9 @@ function cellsIn(area: Area, names: readonly string[], columns: number, free: bo
 }
 
 /** Two by two, three by three: the first way in which everybody can be read and touched. */
-export function doors(area: Area, names: readonly string[], scale: number): Cell[] {
+export function doors(area: Area, names: readonly string[], scale: number, columns?: number): Cell[] {
   const count = names.length;
-  const usual = count <= 3 ? 1 : count <= 8 ? 2 : 3;
+  const usual = columns ?? (count <= 3 ? 1 : count <= 8 ? 2 : 3);
   const ways = [
     [usual, false],
     [usual, true],
@@ -81,8 +81,8 @@ export function doors(area: Area, names: readonly string[], scale: number): Cell
   ] as const;
   let best: Cell[] = [];
   let score = -1;
-  for (const [columns, free] of ways) {
-    const cells = cellsIn(area, names, Math.min(columns, count), free, scale);
+  for (const [most, free] of ways) {
+    const cells = cellsIn(area, names, Math.min(most, count), free, scale);
     const smallest = Math.min(...cells.map((c) => c.block.name));
     const pitch = cells[0]!.height + 6;
     if (smallest >= READABLE && pitch >= TOUCH) return cells;

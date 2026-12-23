@@ -27,3 +27,23 @@ export const LEAVE = {
   right: leaving({ x: 420, y: -30, r: 16 }, 200),
   hold,
 } as const;
+
+/** Something heavy, pushed off the table by what takes its place. */
+export const pushedOff = (width: number) =>
+  new Keyframe({
+    from: { opacity: 1, transform: [{ translateX: 0 }, { rotate: "0deg" }] },
+    25: { opacity: 1, transform: [{ translateX: 0 }, { rotate: "3deg" }], easing: Easing.out(Easing.quad) },
+    to: { opacity: 1, transform: [{ translateX: -width - 40 }, { rotate: "-6deg" }], easing: Easing.bezier(0.4, 0, 0.9, 0.6) },
+  })
+    .duration(scaled(240))
+    .reduceMotion(ReduceMotion.System);
+
+/** Something that hides in its hole: up a little first, then down. */
+export const dives = (by: number) =>
+  new Keyframe({
+    from: { opacity: 1, transform: [{ translateY: 0 }] },
+    30: { opacity: 1, transform: [{ translateY: -14 }], easing: Easing.out(Easing.quad) },
+    to: { opacity: 1, transform: [{ translateY: by }], easing: Easing.bezier(0.6, 0, 1, 0.7) },
+  })
+    .duration(scaled(180))
+    .reduceMotion(ReduceMotion.System);

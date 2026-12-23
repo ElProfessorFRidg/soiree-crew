@@ -8,6 +8,7 @@ import {
   alivePlayers,
   cardFor,
   createHiddenWord,
+  dealtPlayers,
   hiddenWordReducer,
   isLastReveal,
   revealPlayer,
@@ -175,6 +176,26 @@ describe("Joining during the reveal", () => {
     expect(looked).toHaveLength(4);
     expect(looked).not.toContain("new");
     expect(state.phase).toBe("discuss");
+  });
+
+  it("does not put them to the vote, and keeps everybody else in table order", () => {
+    let state = act(start("doubleAgent", 6), { type: "addPlayer", player: newcomer });
+    const table = state.roster.filter((p) => p.id !== "new").map((p) => p.id);
+    while (state.phase === "reveal") state = act(state, { type: "peek" }, { type: "hide" }, { type: "pass" });
+    state = act(state, { type: "startVote" }, { type: "accuse", playerId: "new" });
+    expect(state.phase).toBe("vote");
+    const accused = alivePlayers(state)[0]!.id;
+    state = act(state, { type: "accuse", playerId: accused });
+    expect(dealtPlayers(state).map((p) => p.id)).toEqual(table);
+    expect(alivePlayers(state).map((p) => p.id)).not.toContain(accused);
+  });
+
+  it("gives them a card at the next round", () => {
+    let state = act(start("impostor", 4), { type: "addPlayer", player: newcomer });
+    while (state.phase === "reveal") state = act(state, { type: "peek" }, { type: "hide" }, { type: "pass" });
+    const innocent = alivePlayers(state).find((p) => state.roles[p.id] === "crew")!.id;
+    state = act(state, { type: "startVote" }, { type: "accuse", playerId: innocent }, { type: "nextRound" });
+    expect(dealtPlayers(state)).toHaveLength(5);
   });
 
   it("goes to the discussion when the last player holding the phone leaves", () => {

@@ -47,6 +47,8 @@ export interface HiddenWordState {
   seen: boolean;
   /** Moles: players voted out this round, in order. */
   eliminated: string[];
+  /** Came in after the words were dealt: no card, no vote on them until the next round. */
+  late: string[];
   /** The last vote: who was accused and what they were. */
   lastAccused: { playerId: string; role: HiddenRole } | null;
   outcome: HiddenWordOutcome | null;
@@ -130,6 +132,7 @@ export function createHiddenWord(options: {
     peeking: false,
     seen: false,
     eliminated: [],
+    late: [],
     lastAccused: null,
     outcome: null,
     round: 1,
@@ -140,7 +143,11 @@ export function createHiddenWord(options: {
 }
 
 function alive(state: HiddenWordState): Player[] {
-  return state.players.filter((p) => !state.eliminated.includes(p.id));
+  return state.players.filter((p) => !isOut(state, p.id));
+}
+
+function isOut(state: HiddenWordState, playerId: string): boolean {
+  return state.eliminated.includes(playerId) || state.late.includes(playerId);
 }
 
 function countRole(state: HiddenWordState, role: HiddenRole): number {
@@ -151,7 +158,6 @@ function finishRound(state: HiddenWordState, winner: HiddenWordOutcome["winner"]
   const lines: PenaltyLine[] = [...extra];
   const level = state.level;
   if (state.mode === "impostor") {
-    // alive() leaves out anyone who joined mid-round and had no card.
     for (const p of alive(state)) {
       const role = state.roles[p.id];
       if (winner === "crew" && role === "impostor") lines.push({ playerId: p.id, sips: HIDDEN_WORD_SIPS.impostorCaught[level] });
@@ -168,7 +174,7 @@ function finishRound(state: HiddenWordState, winner: HiddenWordOutcome["winner"]
 /** Seat of the next player with a card to look at, from `seat` on. Someone who joined during the reveal has none. */
 function nextToLook(state: HiddenWordState, seat: number): number {
   let next = seat;
-  while (next < state.players.length && state.eliminated.includes((state.players[next] as Player).id)) next += 1;
+  while (next < state.players.length && isOut(state, (state.players[next] as Player).id)) next += 1;
   return next;
 }
 
@@ -192,6 +198,7 @@ function redeal(state: HiddenWordState, content: WordPairContent | null, rng: Ra
     peeking: false,
     seen: false,
     eliminated: [],
+    late: [],
     lastAccused: null,
     outcome: null,
     round: nextRoundNumber ? state.round + 1 : state.round,
@@ -247,7 +254,8 @@ export function hiddenWordReducer(state: HiddenWordState, action: HiddenWordActi
       if (index < 0) return state;
       const players = state.players.filter((p) => p.id !== action.playerId);
       // Their role stays known: the result of this round still names them.
-      const base = { ...state, players, eliminated: state.eliminated.filter((id) => id !== action.playerId) };
+      const others = (list: readonly string[]) => list.filter((id) => id !== action.playerId);
+      const base = { ...state, players, eliminated: others(state.eliminated), late: others(state.late) };
       if (players.length < HIDDEN_WORD_MIN_PLAYERS[state.mode]) return { ...base, phase: "end", endReason: "notEnoughPlayers" };
       if (state.phase === "roundEnd") return base;
       // A mole already voted out was revealed: their leaving changes nothing.
@@ -271,7 +279,7 @@ export function hiddenWordReducer(state: HiddenWordState, action: HiddenWordActi
         return { ...redeal({ ...state, players, roster }, content, rng, true), endReason: null };
       }
       if (state.phase === "roundEnd" || state.phase === "end") return { ...state, players, roster };
-      return { ...state, players, roster, roles: { ...state.roles, [action.player.id]: "crew" }, eliminated: [...state.eliminated, action.player.id] };
+      return { ...state, players, roster, roles: { ...state.roles, [action.player.id]: "crew" }, late: [...state.late, action.player.id] };
     }
     case "stop":
       return { ...state, phase: "end", endReason: "stopped" };
@@ -290,4 +298,10 @@ export function isLastReveal(state: HiddenWordState): boolean {
 
 export function alivePlayers(state: HiddenWordState): Player[] {
   return alive(state);
+}
+
+/** Everybody who was dealt a card, in table order, those voted out included: a grid where nobody ever changes place. */
+export function dealtPlayers(state: HiddenWordState): Player[] {
+  const here = new Set(state.players.map((p) => p.id));
+  return state.roster.filter((p) => here.has(p.id) && !state.late.includes(p.id));
 }

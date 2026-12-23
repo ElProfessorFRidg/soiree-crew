@@ -260,7 +260,7 @@ function PointScene({ shell, state, dispatch, players, wasted, forfeits, seconds
   const main = (() => {
     if (t.phase === "read" || (t.phase === "record" && beat !== null)) return <MainRow scene={scene} label={g.t("games.pointBlank.countdown")} step={`${cardId}-read`} waiting={beat !== null} onPress={act(() => count(3), BEAT)} />;
     if (t.phase === "record") return <MainRow scene={scene} label={g.t("games.pointBlank.done")} step={step} waiting={result || (drunk && quick.length === 0)} onPress={settle(drunk ? { type: "quickResult", playerIds: [...quick] } : { type: "done" }, landing)} />;
-    if (t.phase === "secretName") return seen ? <MainRow scene={scene} label={g.t("games.pointBlank.hide")} step={step} onPress={act(() => setSeen(false), 300)} /> : <DockSay height={frame.button}>{g.t("games.pointBlank.nameSomeone")}</DockSay>;
+    if (t.phase === "secretName") return seen ? <MainRow scene={scene} label={g.t("games.pointBlank.hide")} step={step} onPress={act(() => setSeen(false), 300)} /> : <DockRow><DockSay height={frame.button}>{g.t("games.pointBlank.nameSomeone")}</DockSay></DockRow>;
     if (t.phase === "secretChoice")
       return (
         <DockRow>

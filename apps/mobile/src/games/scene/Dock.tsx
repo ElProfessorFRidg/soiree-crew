@@ -132,7 +132,7 @@ export function DockLink({ label, onPress, disabled = false }: { label: string; 
 export function DockSay({ height, children }: { height: number; children: string }) {
   return (
     <View style={[styles.say, { height: height + DEPTH }]}>
-      <Text style={styles.sayText} numberOfLines={3} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.2} accessibilityLiveRegion="polite">
+      <Text style={styles.sayText} numberOfLines={3} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.2} lineBreakStrategyIOS="push-out" textBreakStrategy="balanced" accessibilityLiveRegion="polite">
         {children}
       </Text>
     </View>
