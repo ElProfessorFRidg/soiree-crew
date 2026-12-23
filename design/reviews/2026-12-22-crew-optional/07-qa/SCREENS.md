@@ -1,13 +1,13 @@
 # Review of the built screens
 
-Two passes by a reviewer who did not write the code, on the web build at 390x844, 375x667 and 320x568, levels 0 to 3, light and dark, six languages at 320 px. Everybody in the pictures is made up.
+Two passes by a reviewing agent that did not write the code, on the web build at 390x844, 375x667 and 320x568, levels 0 to 3, light and dark, six languages at 320 px. Everybody in the pictures is made up.
 
 | Pass | Score | Blocking | Verdict |
 |---|---|---|---|
 | 1 | 52 / 100 | 1 P0, 12 P1 | Not ready |
 | 2 | 82 / 100 | 1 P1 | "Fix N1 to N3 before merging" |
 
-The score is one reviewer's opinion. It was given before the last fixes below, which were checked by replaying the scenarios, not scored again.
+The score is one agent's opinion, not that of users. It was given before the last fixes below, which were checked by replaying the scenarios, not scored again.
 
 ## What the first pass changed
 
@@ -30,6 +30,8 @@ The score is one reviewer's opinion. It was given before the last fixes below, w
 | The live party sat under "Soirées prévues" | "Ce soir" |
 | Three amber buttons in the Crew tab | One at most |
 | Alone at a party on a small phone, the code was under the tab bar | It comes before my drinks |
+
+Found on the CI captures afterwards, and older than this change: an invitation nobody had answered showed "J'y vais" as already chosen, in pale text on a pale pill. Nothing is chosen now until a tap.
 
 ## Known and left
 

@@ -37,6 +37,10 @@ Taps were counted on the running app, with synthetic people. Nobody outside the 
 2. Drinks shown to friends can reveal health. Nothing is shared before the person answers, and the wording needs a check against `docs/PRIVACY.md`.
 3. Merging the bars of several crews is the largest unknown, so it comes last.
 
+## State of what is built
+
+Reviewed twice by agents that did not write it: `07-qa/SCREENS.md` for the screens (52, then 82 / 100), `STATUS.md` for the server. It needs the server of this branch: with the one online today, a party still asks for a crew, and the place and "Garder ce groupe" stay hidden.
+
 ## See it
 
 Open `05-prototype/index.html`. The light bar switches the situation and compares with today's app. Everybody in it is made up.
