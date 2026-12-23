@@ -5839,6 +5839,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51274216284.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• Tell those on their way when a party changes place",
+      "date": "2026-12-23T07:24:10Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51272199314.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Start every game with cards nobody has seen, and write 190 more",
@@ -6008,20 +6017,17 @@
       "appID": "app.soireecrew.mobile.preview",
       "tintColor": "F4B33D",
       "notify": false
-    },
-    {
-      "identifier": "preview-0.2.89-414",
-      "title": "Soirée Crew Preview 0.2.89 (414)",
-      "caption": "• Use Apple's own map on iPhone and iPad\n• Draw the bars map in colour at night\n• Open the bars map on the person's position\n• Publish the IPA before the CI screenshots\n• Keep offline data safe and settings in sync on the phone\n• Make server writes atomic and account deletion complete\n• Fix turn order, online drawing and end screens of the games\n• Bump react-native-qrcode-svg (#49)\n• Bump the other-patches group with 4 updates (#47)",
-      "date": "2026-12-22T22:39:52Z",
-      "tintColor": "F4B33D",
-      "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.89-preview.60%2Bbuild.414/ipad/banner.png",
-      "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.89-preview.60%2Bbuild.414/soiree-crew-ipad-unsigned.ipa",
-      "appID": "app.soireecrew.mobile.preview",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-ipad-51274216284.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T07:24:10Z",
+      "notes": "• Tell those on their way when a party changes place"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-ipad-51272199314.1",
       "channel": "preview",
