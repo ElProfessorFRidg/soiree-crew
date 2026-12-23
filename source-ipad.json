@@ -5839,6 +5839,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51291003765.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• Always answer \"I'm home\" from the lock screen",
+      "date": "2026-12-23T09:07:32Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51289850084.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Start a round from the drink in my glass",
@@ -6008,18 +6017,17 @@
       "appID": "app.soireecrew.mobile.preview",
       "tintColor": "F4B33D",
       "notify": false
-    },
-    {
-      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51249828728.1",
-      "title": "Soirée Crew Preview 0.2.89 · OTA",
-      "caption": "• Send an update instead of a new app when only design review files were added\n• Show an invitation nobody answered as open, not as a yes\n• Write down why the crew is optional\n• Start a party without a crew: people come in by scanning a code\n• Picture the screens a change touches first, in the situations people really meet\n• Show tonight's invitation on the first screen\n• Say where a party is: a bar, home, a friend's place or outside, recognised by the phone\n• Say who an SOS reaches, and never say it left when nobody was told",
-      "date": "2026-12-23T04:56:33Z",
-      "appID": "app.soireecrew.mobile.preview",
-      "tintColor": "F4B33D",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-ipad-51291003765.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T09:07:32Z",
+      "notes": "• Always answer \"I'm home\" from the lock screen"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-ipad-51289850084.1",
       "channel": "preview",
