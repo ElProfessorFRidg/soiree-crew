@@ -1219,6 +1219,12 @@ export const de: Messages = {
     otherServer: "Diese Einladung kommt von einem anderen Server ({server}). Melde dich zuerst ab, um sie anzunehmen.",
   },
   people: {
+    photoChange: "Foto ändern",
+    photoAdd: "Foto hinzufügen",
+    photoShown: "Sichtbar für meine Crews und Freunde",
+    photoOnlyMe: "Deine Crew sieht nur deine Initialen. Zeigen wir ihr dein Foto?",
+    photoShow: "Zeigen",
+    photoNo: "Nein, danke",
     inviteToParty: "Zu einer Party einladen",
     inviteTitle: "{name} einladen",
     invitePick: "Wähle eine Party deiner Crew.",
@@ -1321,6 +1327,7 @@ export const de: Messages = {
     birthdayEarlier: "Tag davor",
     birthdayLater: "Tag danach",
     birthdayYear: "Jahr (optional)",
+    birthdayShow: "Der Crew meinen Geburtstag zeigen",
     birthdayYearHint: "Sonst sieht es niemand. Deine Crew sieht Tag und Monat, um dir zu gratulieren.",
     birthdayYearInvalid: "Ein vierstelliges Jahr in der Vergangenheit.",
     birthdayRemove: "Entfernen",
@@ -2478,7 +2485,7 @@ export const de: Messages = {
     birthYear: "Jahr",
     birthUnder: "Für die App musst du {age} sein.",
     photoTitle: "Ein Foto von dir",
-    photoWhy: "Optional. Bisher sieht es sonst niemand.",
+    photoWhy: "Optional. Deine Crews und Freunde sehen es dann.",
     photoPick: "Aus der Mediathek wählen",
     photoTake: "Foto aufnehmen",
     photoRemove: "Foto entfernen",
@@ -2733,18 +2740,18 @@ export const de: Messages = {
   // O-38, N-35, QOL-03, QOL-30: the notification centre, push text (generic) and actions.
   notify: {
     gathering: {
-      push: { v1: "Mehrere aus dem Crew sind am selben Ort. Zusammen eine Party?", v2: "Das Crew ist zusammen. Wer drückt den Knopf?", v3: "Das ist schon eine Menge. Party starten?", v4: "Das Crew ist fast komplett. Machen wir es offiziell?" },
-      item: { v1: "Ihr seid {count} im {venue}. Zusammen eine Party starten?", v2: "{count} vom Crew im {venue}, es fehlt nur der Start-Knopf.", v3: "{venue}: {count} vom Crew an einem Ort. Party offiziell machen?", v4: "Im {venue} wird es voll ({count}). Startest du?" },
+      push: { v1: "Mehrere aus der Crew sind am selben Ort. Zusammen eine Party?", v2: "Die Crew ist zusammen. Wer drückt den Knopf?", v3: "Das ist schon eine Menge. Party starten?", v4: "Die Crew ist fast komplett. Machen wir es offiziell?" },
+      item: { v1: "Ihr seid {count} im {venue}. Zusammen eine Party starten?", v2: "{count} von der Crew im {venue}, es fehlt nur der Start-Knopf.", v3: "{venue}: {count} von der Crew an einem Ort. Party offiziell machen?", v4: "Im {venue} wird es voll ({count}). Startest du?" },
     },
     partyStarted: {
-      push: { v1: "Das Crew hat gerade eine Party gestartet. Dabei?", v2: "Es geht ohne dich los. Beeil dich!", v3: "Eine Party läuft, dein Platz wartet.", v4: "Das Crew rollt. Jemand fehlt..." },
+      push: { v1: "Die Crew hat gerade eine Party gestartet. Dabei?", v2: "Es geht ohne dich los. Beeil dich!", v3: "Eine Party läuft, dein Platz wartet.", v4: "Die Crew rollt. Jemand fehlt..." },
       item: { v1: "{name} hat gerade {party} gestartet. Dabei?", v2: "{party} beginnt, gestartet von {name}. Dein Platz wartet.", v3: "{name} hat mit {party} eröffnet. Kommst du?", v4: "{party} hat gerade begonnen, {name} wartet auf dich." },
     },
     closingSoon: {
       push: { v1: "Schließt in einer halben Stunde. Letzte Runde?", v2: "Endspurt, bald ist Schluss.", v3: "Der Vorhang fällt bald. Plane das Danach!", v4: "Nicht mehr viel Zeit bis zur Schließung." },
       item: { v1: "{venue} schließt in {minutes} Min. Letzte Runde?", v2: "Nur noch {minutes} Min bis {venue} schließt.", v3: "{venue} macht in {minutes} Min zu. Und danach?", v4: "Letzter Drink im {venue}: Schluss in {minutes} Min." },
     },
-    gatheringBanner: { title: "{count} vom Crew im {venue}", body: "Startet zusammen eine Party, ein Tipp genügt.", start: "Party starten" },
+    gatheringBanner: { title: "{count} von der Crew im {venue}", body: "Startet zusammen eine Party, ein Tipp genügt.", start: "Party starten" },
     crewNearby: {
       live: { v1: "{name} und die Crew feiern gleich nebenan. Startest du deinen Abend?", v2: "{name} hat den Abend nebenan schon gestartet. Bist du dabei?", v3: "Nebenan wird angestoßen: {name} ist unterwegs. Startest du deinen?", v4: "{name} und die Truppe legen in der Nähe los. Und du?", v5: "{name} feiert nur ein paar Schritte weiter. Starte deinen!", v6: "Die Crew wärmt sich nebenan auf, {name} hat angefangen. Startest du?", v7: "{name} ist schon mittendrin, gleich nebenan. Wir warten!", v8: "Nebenan haben {name} und die Crew angefangen. Startest du deinen Abend?" },
       pushLive: { v1: "Die Crew feiert gleich nebenan. Startest du deinen Abend?", v2: "Gleich nebenan hat's angefangen. Bist du dabei?", v3: "Nebenan wird angestoßen. Startest du deinen Abend?", v4: "Die Truppe legt in der Nähe los. Und du?", v5: "Ein paar Schritte weiter läuft ein Abend. Starte deinen!", v6: "Die Crew wärmt sich nebenan auf. Startest du?", v7: "Sie sind schon mittendrin, gleich nebenan. Wir warten!", v8: "Nebenan hat die Crew angefangen. Startest du deinen Abend?" },
@@ -2774,7 +2781,7 @@ export const de: Messages = {
     kinds: {
       outCall: "Wer kommt mit?",
       gathering: "Crew an einem Ort",
-      partyStarted: "Vom Crew gestartete Party",
+      partyStarted: "Von der Crew gestartete Party",
       partyMoved: "Ein verschobener Abend",
       partyCancelled: "Ein abgesagter Abend",
       closingSoon: "Schließt bald",
@@ -2820,8 +2827,8 @@ export const de: Messages = {
     },
     push: {
       outCall: { title: "Wer kommt mit?", body: "Jemand aus deiner Crew geht heute Abend raus." },
-      gathering: { title: "Ihr seid zusammen", body: "Leute aus dem Crew sind am selben Ort. Party starten?" },
-      partyStarted: { title: "Eine Party hat gerade begonnen", body: "Jemand aus dem Crew hat gerade eine Party gestartet." },
+      gathering: { title: "Ihr seid zusammen", body: "Leute aus der Crew sind am selben Ort. Party starten?" },
+      partyStarted: { title: "Eine Party hat gerade begonnen", body: "Jemand aus der Crew hat gerade eine Party gestartet." },
       partyMoved: { title: "Abend verschoben", body: "Ein Abend, zu dem du gehst, hat eine neue Uhrzeit." },
       partyCancelled: { title: "Abend abgesagt", body: "Ein Abend, zu dem du gehen wolltest, fällt aus." },
       closingSoon: { title: "Schließt bald", body: "Der Ort, an dem du bist, schließt in einer halben Stunde." },

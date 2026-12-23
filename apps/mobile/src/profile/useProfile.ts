@@ -2,6 +2,7 @@ import { useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useRef, useState, type SetStateAction } from "react";
 import { fetchProfile, type ProfileView } from "@/server/profileData";
 import { useSession } from "@/server/session";
+import { useAppStore } from "@/state/store";
 
 /** A profile belongs to its account, server, target and privacy preview, including while hidden. */
 export function useProfile(userId = "me", as?: "stranger" | "friend" | "crew") {
@@ -23,6 +24,9 @@ export function useProfile(userId = "me", as?: "stranger" | "friend" | "crew") {
     try {
       const profile = await fetchProfile(context.userId, context.as, { recheckCompatibility });
       if (active.current && request === sequence.current) setState({ context, profile, error: null, loading: false });
+      // Shown or hidden from another phone.
+      const photoShown = profile.sections.identity?.photoShown;
+      if (photoShown !== undefined) useAppStore.setState({ photoShown });
     } catch (error) {
       if (active.current && request === sequence.current) {
         setState((previous) => ({ context, profile: keepPrevious(previous), error, loading: false }));

@@ -52,7 +52,7 @@ export const es: GameMessages = {
     empty: "Todavía no hay ninguna partida terminada.",
     wins: { one: "{count} victoria", other: "{count} victorias" },
     played: { one: "{count} partida jugada", other: "{count} partidas jugadas" },
-    crewNote: "Compartido con el crew. Una victoria cuenta a partir de dos miembros del crew en la mesa.",
+    crewNote: "Compartido con la crew. Una victoria cuenta a partir de dos miembros de la crew en la mesa.",
     offline: "Sin conexión: estas son las partidas de este móvil.",
     top: "Quién gana más",
   },

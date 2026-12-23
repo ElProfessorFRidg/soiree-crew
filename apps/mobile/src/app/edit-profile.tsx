@@ -6,6 +6,7 @@ import { useT } from "@/i18n";
 import { useAppStore } from "@/state/store";
 import { haptic } from "@/motion/haptics";
 import { findableFor, isVisibilityKey, VISIBILITY_KEYS } from "@/onboarding/visibility";
+import { PhotoEditor } from "@/profile/PhotoEditor";
 import { VisibilityPicker } from "@/profile/VisibilityPicker";
 import { PROFILE_SECTIONS, PROFILE_STATS, saveProfile, type Audience, type Findable, type ProfileSection, type ReviewAudience } from "@/server/profileData";
 import { ApiError } from "@/server/api";
@@ -65,6 +66,10 @@ export default function EditProfileScreen() {
   return (
     <Screen back title={i18n.t("people.edit")} withToasts onRefresh={refresh}>
       {error ? <ProfileLoadState connected={connected} loading={false} error={error} onRetry={refresh} /> : null}
+      <PhotoEditor
+        shown={profile.sections.identity?.photoShown ?? false}
+        onShown={(photoShown) => setProfile((p) => (p?.sections.identity ? { ...p, sections: { ...p.sections, identity: { ...p.sections.identity, photoShown } } } : p))}
+      />
       <Field label={i18n.t("people.bio")} placeholder={i18n.t("people.bioPlaceholder")} value={bio} onChangeText={setBio} maxLength={160} multiline />
       <Field label={i18n.t("people.country")} placeholder={i18n.t("people.countryPlaceholder")} value={country} onChangeText={setCountry} maxLength={60} />
       <Button
@@ -83,6 +88,7 @@ export default function EditProfileScreen() {
 
       <BirthdayEditor
         initial={profile.sections.birthday}
+        onFile={profile.birthdayOnFile ?? false}
         onSaved={(birthday) => setProfile((p) => (p ? { ...p, sections: { ...p.sections, birthday: birthday ?? undefined } } : p))}
       />
 

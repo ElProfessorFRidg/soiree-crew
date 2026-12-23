@@ -165,6 +165,10 @@ export interface AppState {
   onboardedAt: number | null;
   /** O-04: my profile photo, a small JPEG as a data address; the server has it too once there is an account. */
   profilePhoto: string | null;
+  /** PROF-02: my crews and friends see it. Photos from before this choice existed stay mine until I say yes. */
+  photoShown: boolean;
+  /** The one-time "show it?" card of the crew page was answered. */
+  photoAsked: boolean;
   /** PROF-01: visibility choices made without network, sent at the next catch-up. */
   pendingAudiences: Partial<Record<VisibilityKey, Audience>>;
   /** Cards of the first days on the Party screen, and what they wait for. */
@@ -261,6 +265,8 @@ export const useAppStore = create<AppState>()(
       onboarding: null,
       onboardedAt: null,
       profilePhoto: null,
+      photoShown: false,
+      photoAsked: false,
       pendingAudiences: {},
       firstRun: { active: false, dismissed: [], invitedAt: null, playedAt: null },
     }),

@@ -17,6 +17,8 @@ import { LiveDot } from "@/ui/LiveDot";
 import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
 import { addPartyToCalendar } from "./calendar";
+import { ShowPhotoCard } from "@/profile/PhotoEditor";
+import { PartyAnswer } from "@/party/PartyAnswer";
 import { CrewCard } from "./CrewCard";
 import { crewErrorMessage } from "./invite";
 import { moodIcon } from "./moods";
@@ -87,20 +89,7 @@ function NextParty({ crew, upcoming, declined }: { crew: Crew; upcoming: Party[]
               <IconButton icon="cal" accessibilityLabel={i18n.t("crew.addToCalendar")} onPress={() => void addPartyToCalendar(next, crew.name, i18n)} />
             ) : null}
           </View>
-          {/* Already there: nothing left to answer. */}
-          {next.live && next.myArrivedAt ? null : (<Segmented<"going" | "declined" | "invited">
-            accessibilityLabel={title(next)}
-            value={next.myResponse}
-            items={[
-              { value: "going", label: i18n.t("crew.going") },
-              { value: "declined", label: i18n.t("crew.declined") },
-            ]}
-            onChange={(response) => {
-              if (response === "invited") return;
-              haptic.select();
-              respondToParty(next.id, response).catch((error: unknown) => showToast({ tone: "danger", message: crewErrorMessage(error, i18n) }));
-            }}
-          />)}
+          <PartyAnswer party={next} title={title(next)} />
           <Button label={i18n.t("crewHub.openParty")} variant="outline" height={44} onPress={() => router.push({ pathname: "/live", params: { id: next.id } })} />
         </Panel>
       ) : declined.length ? null : (
@@ -204,6 +193,7 @@ export function CrewPage({ crew, upcoming, declined }: { crew: Crew; upcoming: P
       <RadarSection crewId={crew.id} />
       {upcoming[0]?.live ? null : <NextParty crew={crew} upcoming={upcoming} declined={declined} />}
       <CrewDiscussions crewId={crew.id} />
+      <ShowPhotoCard />
       <CrewCard crew={crew} />
     </View>
   );

@@ -17,7 +17,7 @@ import { useSession } from "@/server/session";
 import { newId } from "@/state/store";
 import { canShareImages } from "@/system/share";
 import { useTheme } from "@/theme";
-import { Avatar } from "@/ui/Avatar";
+import { Avatar, FacesShown } from "@/ui/Avatar";
 import { Button } from "@/ui/Button";
 import { Numeral, Text } from "@/ui/Text";
 import { useGameUi } from "../hooks";
@@ -342,7 +342,9 @@ export function EndScreen({
                     >
                       {String(index + 1)}
                     </Text>
-                    <Avatar personId={player.id} name={player.name} size={40} />
+                    <FacesShown.Provider value={false}>
+                      <Avatar personId={player.id} name={player.name} size={40} />
+                    </FacesShown.Provider>
                     <Text
                       variant="h3"
                       color={palette.dark.text}

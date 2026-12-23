@@ -9,6 +9,7 @@ import { cancelHomeCheck, notifyRecapReady, refreshReminders, scheduleHomeCheck,
 import { api, ApiError } from "./api";
 export { isLiveForMe } from "@/party/rules";
 import { sessionStillCurrent, useSession } from "./session";
+import { rememberFaces } from "./faces";
 
 export interface CrewMember {
   id: string;
@@ -18,6 +19,8 @@ export interface CrewMember {
   /** QOL-11: who gave the nickname, shown so the crew can see it and undo it. */
   nicknameSetBy?: string | null;
   role: "admin" | "member";
+  /** PROF-02: only from people who show their photo. */
+  photoUrl?: string;
 }
 
 export const CREW_KINDS = ["friends", "school", "family", "work", "sport", "other"] as const;
@@ -149,6 +152,7 @@ export async function refreshCrews(): Promise<void> {
   const requestSession = useSession.getState().session;
   const { crews } = await api<{ crews: Crew[] }>("/v1/crews");
   if (!sessionStillCurrent(requestSession)) return;
+  rememberFaces(crews.flatMap((crew) => crew.members));
   useCrewData.setState({ crews });
 }
 

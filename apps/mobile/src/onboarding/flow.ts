@@ -45,6 +45,8 @@ export interface OnboardingDraft {
   photo: string | null;
   /** The photo is on the server too; false until it was sent (it needs an account). */
   photoSent: boolean;
+  /** Picked under "your crew and friends see it"; a photo picked before that wording stays private. */
+  photoShown?: boolean;
   /** The audience chosen on each visibility screen; missing means not answered yet. */
   visibility: Partial<Record<VisibilityKey, Audience>>;
   permissions: Partial<Record<"notifications" | "location", PermissionAnswer>>;

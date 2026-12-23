@@ -99,6 +99,7 @@ async function contentOf(ctx: Context, kind: string, id: string, authorId: strin
   switch (kind) {
     case "profile":
       text = (await db.query<{ text: string }>("select coalesce(p.bio, '') as text from users u left join profiles p on p.user_id = u.id where u.id = $1", [id]))[0]?.text;
+      photos = (await db.query<{ id: string }>("select id from profile_photos where user_id = $1 and shown", [id])).map((p) => signedPhotoUrl(ctx, p.id));
       break;
     case "party":
       text = await first("select name as text from parties where id = $1");
@@ -156,6 +157,8 @@ async function removeContent(ctx: Context, kind: string, id: string): Promise<vo
       break;
     case "profile":
       await db.query("update profiles set bio = '' where user_id = $1", [id]);
+      // A photo only its owner saw is nobody else's business.
+      for (const p of await db.query<{ id: string }>("delete from profile_photos where user_id = $1 and shown returning id", [id])) await unlink(photoPath(ctx, p.id)).catch(() => undefined);
       break;
     case "party":
       await db.query("update parties set name = '' where id = $1", [id]);

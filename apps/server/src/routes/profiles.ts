@@ -10,7 +10,9 @@ import { intakeOf } from "../nightWatch";
 import { currentReigns, currentSeason } from "../territory";
 import { addExtraSections, hiddenItems } from "../profileExtras";
 import { AUDIENCES, audiencesOf, canSee, PRESETS, SECTIONS, seesDates, STATS, STRANGER, type Relation, type Section } from "../profileRules";
+import { facesChanged, facesFor, faceVisible } from "../faces";
 import { assertPublishable } from "../posting";
+import { stablePhotoUrl } from "./photos";
 import { dayBoundaryOf, nightOf } from "../time";
 import { ownNights, personalClock, personalHabits } from "../habits";
 
@@ -68,7 +70,9 @@ async function buildSections(ctx: Context, ownerId: string, relation: Relation, 
 
   if (visible("identity")) {
     const user = (await ctx.db.query<{ username: string; display_name: string }>("select username, display_name from users where id = $1", [ownerId]))[0]!;
-    out.identity = { displayName: user.display_name, username: user.username, bio: stored?.bio ?? "", country: stored?.country ?? "" };
+    const face = (await ctx.db.query<{ id: string; shown: boolean }>("select id, shown from profile_photos where user_id = $1", [ownerId]))[0];
+    const photoUrl = face && (relation.me || (face.shown && faceVisible(stored?.audiences ?? null, relation))) ? stablePhotoUrl(ctx, face.id) : undefined;
+    out.identity = { displayName: user.display_name, username: user.username, bio: stored?.bio ?? "", country: stored?.country ?? "", photoUrl, ...(relation.me ? { photoShown: face?.shown ?? false } : {}) };
   }
 
   if (visible("crews")) {
@@ -196,6 +200,13 @@ export const birthdaySchema = z
   .object({ month: z.number().int().min(1).max(12), day: z.number().int().min(1).max(31), year: z.number().int().min(1900).max(2100).optional() })
   .refine((b) => b.day <= new Date(Date.UTC(b.year ?? 2000, b.month, 0)).getUTCDate(), { message: "day" });
 
+/** QOL-21: the crew birthday an account could show without typing it again. */
+async function birthdayOnFile(ctx: Context, userId: string): Promise<{ month: number; day: number; year?: number } | null> {
+  const date = (await ctx.db.query<{ birth_date: string | null }>("select birth_date from users where id = $1", [userId]))[0]?.birth_date;
+  const [, month, day] = date?.split("-").map(Number) ?? [];
+  return month && day ? { month, day } : null;
+}
+
 /** AC-09: the shame badge lasts a week, like the line on the venue page. */
 const CHEAT_VISIBLE_MS = 7 * 24 * HOUR_MS;
 
@@ -251,7 +262,7 @@ export function profileRoutes(app: FastifyInstance, ctx: Context): void {
       mutualFriends: ownerId === user.id ? 0 : await mutualFriends(ctx, user.id, ownerId),
       cheat: relation.me || relation.crewMate ? await cheatFlag(ctx, ownerId, as ? ownerId : user.id, ctx.now()) : null,
       // PROF-03: the figures I hid one by one, so the edit screen can show them.
-      ...(mine ? { hiddenStats: [...(await hiddenItems(ctx, ownerId)).stats] } : {}),
+      ...(mine ? { hiddenStats: [...(await hiddenItems(ctx, ownerId)).stats], birthdayOnFile: (await birthdayOnFile(ctx, ownerId)) !== null } : {}),
     };
   });
 
@@ -271,7 +282,8 @@ export function profileRoutes(app: FastifyInstance, ctx: Context): void {
         preset: z.enum(["private", "friends", "public"]).optional(),
         // One section or several at a time: a partial record, not an exhaustive one.
         audiences: z.partialRecord(z.enum(SECTIONS), z.enum(AUDIENCES)).optional(),
-        birthday: birthdaySchema.nullable().optional(),
+        // "account": the day and month of the date of birth given at sign-up, which itself stays here (O-02).
+        birthday: z.union([birthdaySchema, z.literal("account")]).nullable().optional(),
         hiddenVenues: z.array(uuid).max(500).optional(),
         hiddenReviews: z.array(uuid).max(500).optional(),
         hiddenStats: z.array(z.enum(STATS)).max(STATS.length).optional(),
@@ -315,10 +327,16 @@ export function profileRoutes(app: FastifyInstance, ctx: Context): void {
     if (input.hiddenReviews) await ctx.db.query("update profiles set hidden_reviews = $2 where user_id = $1", [user.id, JSON.stringify(input.hiddenReviews)]);
     if (input.hiddenStats) await ctx.db.query("update profiles set hidden_stats = $2 where user_id = $1", [user.id, JSON.stringify([...new Set(input.hiddenStats)])]);
     if (input.birthday !== undefined) {
-      const b = input.birthday;
+      const b = input.birthday === "account" ? await birthdayOnFile(ctx, user.id) : input.birthday;
+      if (input.birthday && !b) throw new HttpError(404, "not_found");
       await ctx.db.query("update profiles set birth_month = $2, birth_day = $3, birth_year = $4 where user_id = $1", [user.id, b?.month ?? null, b?.day ?? null, b?.year ?? null]);
     }
-    return { audiences: audiencesOf(audiences) };
+    if (audiencesOf(audiences).identity !== audiencesOf(current ? (JSON.parse(current.audiences) as Record<string, unknown>) : {}).identity) await facesChanged(ctx, user.id);
+    const row = (await ctx.db.query<{ birth_month: number | null; birth_day: number | null; birth_year: number | null }>("select birth_month, birth_day, birth_year from profiles where user_id = $1", [user.id]))[0];
+    return {
+      audiences: audiencesOf(audiences),
+      birthday: row?.birth_month && row.birth_day ? { month: row.birth_month, day: row.birth_day, ...(row.birth_year ? { year: row.birth_year } : {}) } : null,
+    };
   });
 
   /**
@@ -442,9 +460,10 @@ export function profileRoutes(app: FastifyInstance, ctx: Context): void {
       "select m.muted, u.display_name as name from mutes m join users u on u.id = m.muted where m.muter = $1",
       [user.id],
     );
+    const faces = rows.length ? await facesFor(ctx, user.id) : new Map<string, string>();
     return {
       muted: muted.map((m) => ({ userId: m.muted, name: m.name })),
-      friends: rows.filter((r) => r.status === "accepted").map((r) => ({ userId: r.other, name: r.name })),
+      friends: rows.filter((r) => r.status === "accepted").map((r) => ({ userId: r.other, name: r.name, photoUrl: faces.get(r.other) })),
       incoming: rows.filter((r) => r.status === "pending" && r.requested_by !== user.id).map((r) => ({ userId: r.other, name: r.name })),
       outgoing: rows.filter((r) => r.status === "pending" && r.requested_by === user.id).map((r) => ({ userId: r.other, name: r.name })),
       blocked: blocked.map((b) => ({ userId: b.blocked, name: b.name })),
