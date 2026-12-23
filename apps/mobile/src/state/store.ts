@@ -98,7 +98,7 @@ export interface AppState {
   /** HUB-02: the iOS Live Activity of tonight, so a relaunch updates it instead of starting another. */
   liveActivityId: string | null;
   /** SLOP-11: the last variant shown of each recurring line, and for which occasion. */
-  copyVariants: Record<string, { index: number; occasion: string }>;
+  copyVariants: Record<string, { index: number; occasion: string; /** The last ones shown, oldest first. */ recent?: number[] }>;
   /** QOL-32: when the logging nudge was last answered. */
   nudgeDismissedAt: number | null;
   /** QOL-30: party reminders muted until this morning time. */
