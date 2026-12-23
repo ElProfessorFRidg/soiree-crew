@@ -1,20 +1,20 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { partyWhen } from "@/crew/CrewPage";
-import { crewErrorMessage } from "@/crew/invite";
 import { moodIcon } from "@/crew/moods";
 import { useT } from "@/i18n";
 import { haptic } from "@/motion/haptics";
-import { respondToParty, useCrewData, type Party } from "@/server/crewData";
+import { useCrewData, type Party } from "@/server/crewData";
 import { showFailure } from "@/server/errors";
 import { useSession } from "@/server/session";
 import { bringCrew } from "@/server/socialData";
 import { useAppStore } from "@/state/store";
 import { useTheme } from "@/theme";
-import { Chip, Panel, Segmented } from "@/ui/controls";
+import { Chip, Panel } from "@/ui/controls";
 import { Icon } from "@/ui/Icon";
 import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
+import { PartyAnswer } from "./PartyAnswer";
 import { placeText } from "./PartyPlace";
 
 /** O-36: a party someone asked me to, with the answer in one tap. */
@@ -39,19 +39,7 @@ export function InvitationCard({ party, crewName }: { party: Party; crewName: st
         {party.guest ? i18n.t("crew.guestInvite", { name: party.guest.invitedBy ?? "?" }) : crewName}, {partyWhen(party, i18n, hourCycle)}
         {party.place ? `, ${placeText(party.place, me, i18n)}` : null}
       </Text>
-      <Segmented<"going" | "declined" | "invited">
-        accessibilityLabel={party.name}
-        value={party.myResponse}
-        items={[
-          { value: "going", label: i18n.t("crew.going") },
-          { value: "declined", label: i18n.t("crew.declined") },
-        ]}
-        onChange={(response) => {
-          if (response === "invited") return;
-          haptic.select();
-          respondToParty(party.id, response).catch((error: unknown) => showToast({ tone: "danger", message: crewErrorMessage(error, i18n) }));
-        }}
-      />
+      <PartyAnswer party={party} title={party.name || i18n.t(`newParty.moods.${party.mood}`)} />
       {mayBring ? (
         <>
           <Text variant="small">{i18n.t("crew.bringCrewHint")}</Text>

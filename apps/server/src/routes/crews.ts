@@ -12,6 +12,7 @@ import { joinPartyByInvite } from "./partyInvites";
 import { assertCleanText } from "../textFilter";
 import { invitePage, pickLanguage } from "../invitePage";
 import { RateLimiter } from "../ratelimit";
+import { facesFor } from "../faces";
 
 const INVITE_TTL_MS = 7 * 24 * 3_600_000;
 /** QOL-11: short enough to fit under an avatar. */
@@ -63,7 +64,7 @@ export function crewRoutes(app: FastifyInstance, ctx: Context): void {
     return reply.status(201).send({ crew: { id, name: input.name, role: "admin", kind: input.kind, open: input.open } });
   });
 
-  /** My crews and their members. Members see each other's display name and username only (SEC-01). */
+  /** My crews and their members. Members see each other's display name and username (SEC-01), and the photo of those who show it. */
   app.get("/v1/crews", async (request) => {
     const user = requireUser(request);
     const crews = await ctx.db.query<{
@@ -93,6 +94,7 @@ export function crewRoutes(app: FastifyInstance, ctx: Context): void {
           [crews.map((c) => c.id)],
         )
       : [];
+    const faces = members.length ? await facesFor(ctx, user.id) : new Map<string, string>();
     return {
       crews: crews.map((crew) => ({
         id: crew.id,
@@ -111,7 +113,7 @@ export function crewRoutes(app: FastifyInstance, ctx: Context): void {
         me: { leaderboardOptOut: crew.leaderboard_opt_out, territoryOptOut: crew.territory_opt_out },
         members: members
           .filter((m) => m.crew_id === crew.id)
-          .map((m) => ({ id: m.user_id, username: m.username, displayName: m.display_name, nickname: m.nickname, nicknameSetBy: m.nickname_set_by, role: m.role })),
+          .map((m) => ({ id: m.user_id, username: m.username, displayName: m.display_name, nickname: m.nickname, nicknameSetBy: m.nickname_set_by, role: m.role, photoUrl: faces.get(m.user_id) })),
       })),
     };
   });

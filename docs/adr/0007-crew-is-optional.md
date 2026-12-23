@@ -30,5 +30,5 @@ Everything social required a crew first: create it, name it, share a code, every
 
 - A new query that means "people of the same crew" keeps reading `crew_members`. A query that means "people of tonight" goes through `PART_OF_PARTY`.
 - A crewless party earns nothing on crew leaderboards or territories: there is no crew to earn it for.
-- A new app on a server without migration 060 cannot start a party without a crew. The app says so and points to the crews.
+- A new app on a server without migration 061 cannot start a party without a crew. The app says so and points to the crews.
 - `apps/server/src/partyWithoutCrew.test.ts` holds the privacy promise: a one-night guest sees no more of the others than a stranger does.

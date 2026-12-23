@@ -303,14 +303,14 @@ async function scheduleNightExtras(estimate: BacEstimate, i18n: Translator, pref
   await plan("ride", RIDE_ID, high && stillNight && !home ? rideAt : null, i18n.t("reminders.rideTitle"), i18n.t(variantKey("reminders.rideBody", nightOf(now))), party ? `/home?id=${party.id}` : "/(tabs)");
 
   // The morning after: the next morning at a decent hour, opening the morning screen.
-  // One beer after work is not a night to wake up from.
+  // One beer after work is not a night to wake up from. Without a party there is no recap to promise.
   if (nightNudges.morning && (tonight.filter(fullDrink).length >= NIGHT_DRINKS || party !== null)) {
     const morning = new Date(now);
     if (morning.getHours() >= MORNING_HOUR) morning.setDate(morning.getDate() + 1);
     const latest = new Date(morning).setHours(MORNING_LATEST_HOUR, 0, 0, 0);
     morning.setHours(MORNING_HOUR, 0, 0, 0);
     const at = afterQuietHours(Math.min(Math.max(morning.getTime(), backToZero), latest), preferences.quietFromHour, preferences.quietToHour);
-    await schedule(MORNING_ID, at, i18n.t("reminders.morningTitle"), i18n.t(variantKey("reminders.morningBody", nightOf(now))), undefined, party ? `/morning?id=${party.id}` : "/morning");
+    await schedule(MORNING_ID, at, i18n.t("reminders.morningTitle"), i18n.t(variantKey(party ? "reminders.morningBody" : "reminders.morningSolo", nightOf(now))), undefined, party ? `/morning?id=${party.id}` : "/morning");
     useAppStore.setState((s) => ({ nightNudgesAt: { ...s.nightNudgesAt, morning: at } }));
   } else {
     await Notifications.cancelScheduledNotificationAsync(MORNING_ID).catch(() => undefined);

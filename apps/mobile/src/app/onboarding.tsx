@@ -156,7 +156,7 @@ export default function Onboarding() {
       onboardedAt: Date.now(),
       onboarding: null,
       // Back to an account: its photo came with it, and its first steps were made long ago.
-      ...(draft.existing ? {} : { profilePhoto: draft.photo, firstRun: { ...state.firstRun, active: true } }),
+      ...(draft.existing ? {} : { profilePhoto: draft.photo, photoShown: draft.photoShown ?? false, firstRun: { ...state.firstRun, active: true } }),
     }));
     router.replace("/(tabs)");
     if (route) router.push(route);
@@ -208,7 +208,7 @@ export default function Onboarding() {
   useEffect(() => {
     if (!session || !draft.photo || draft.photoSent) return;
     let current = true;
-    uploadProfilePhoto(draft.photo)
+    uploadProfilePhoto(draft.photo, draft.photoShown ?? false)
       .then(() => current && update({ photoSent: true }))
       .catch(() => current && showToast({ tone: "danger", message: i18n.t("crew.offline") }));
     return () => {
@@ -375,7 +375,7 @@ export default function Onboarding() {
           <PhotoStep
             photo={draft.photo}
             onChange={(photo) => {
-              update({ photo, photoSent: false });
+              update({ photo, photoSent: false, photoShown: photo !== null });
               if (!photo && session) void removeProfilePhoto().catch(() => undefined);
             }}
             personId={personId}

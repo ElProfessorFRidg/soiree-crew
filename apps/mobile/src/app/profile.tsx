@@ -15,7 +15,7 @@ import { ReportPanel } from "@/moderation/ReportPanel";
 import { befriend, block, mute, unfriend, unmute } from "@/server/profileData";
 import { useSession } from "@/server/session";
 import { useAppStore } from "@/state/store";
-import { Avatar } from "@/ui/Avatar";
+import { Avatar, FacesShown } from "@/ui/Avatar";
 import { Button } from "@/ui/Button";
 import { Panel, Segmented, Tag } from "@/ui/controls";
 import { Screen } from "@/ui/Screen";
@@ -106,7 +106,10 @@ export default function ProfileScreen() {
       {error ? <ProfileLoadState connected={connected} loading={false} error={error} onRetry={load} /> : null}
       <View style={styles.head}>
         <HeroTarget heroKey={`avatar:${profile.userId}`}>
-          <Avatar personId={profile.userId} name={name || "?"} size={72} />
+          {/* Seen as someone else, my own face shows only if they would see it. */}
+          <FacesShown.Provider value={viewAs === "me" || !!s.identity?.photoUrl}>
+            <Avatar personId={profile.userId} name={name || "?"} size={72} />
+          </FacesShown.Provider>
         </HeroTarget>
         <View style={styles.flex}>
           {name ? <Text variant="h1" accessibilityRole="header">{name}</Text> : null}

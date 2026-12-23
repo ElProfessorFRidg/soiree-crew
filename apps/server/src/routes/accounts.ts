@@ -195,8 +195,8 @@ export function accountRoutes(app: FastifyInstance, ctx: Context): void {
   app.get("/v1/me", async (request) => {
     const user = requireUser(request);
     const row = (await ctx.db.query<{ birth_date: string | null }>("select birth_date from users where id = $1", [user.id]))[0];
-    const photo = (await ctx.db.query<{ id: string }>("select id from profile_photos where user_id = $1", [user.id]))[0];
-    return { user, age: row?.birth_date ? ageOn(row.birth_date, ctx.now()) : null, photoUrl: photo ? signedPhotoUrl(ctx, photo.id) : null, capabilities: { serverDiagnostics: canInspectServer(ctx, user) } };
+    const photo = (await ctx.db.query<{ id: string; shown: boolean }>("select id, shown from profile_photos where user_id = $1", [user.id]))[0];
+    return { user, age: row?.birth_date ? ageOn(row.birth_date, ctx.now()) : null, photoUrl: photo ? signedPhotoUrl(ctx, photo.id) : null, photoShown: photo?.shown ?? false, capabilities: { serverDiagnostics: canInspectServer(ctx, user) } };
   });
 
   /** O-02: the date of birth, set once. Under the minimum age is refused here too; the date is stored, only the age comes back. */
@@ -335,6 +335,7 @@ export function accountRoutes(app: FastifyInstance, ctx: Context): void {
 
     const reviews = await all("select r.id, v.name as venue, r.ratings, r.text, r.audience, r.visited_at, r.created_at, r.updated_at from place_reviews r join venues v on v.id = r.venue_id where r.user_id = $1 order by r.created_at");
     const photos = await all("select id, party_id, width, height, bytes, created_at from photos where user_id = $1 order by created_at");
+    const profilePhoto = (await all("select id, bytes, updated_at, shown from profile_photos where user_id = $1"))[0] ?? null;
 
     const data = {
       exportedAt: ctx.now(),
@@ -363,6 +364,7 @@ export function accountRoutes(app: FastifyInstance, ctx: Context): void {
       games,
       reviews,
       photos,
+      profilePhoto,
     };
     // N-17: the same records as one CSV file, a `category` column first (see csv.ts).
     return format === "csv" ? { csv: exportToCsv(data) } : data;

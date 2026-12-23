@@ -8,10 +8,12 @@ import { assertNightTakes, HttpError, PART_OF_PARTY, requireUser, type Context }
 import { seenAlive } from "../partyLife";
 import { assertCanPost } from "../posting";
 import { RateLimiter } from "../ratelimit";
+import { facesChanged } from "../faces";
 
 const uuid = z.string().uuid();
 /** Decoded size cap; the app sends about 300 KB once resized to 1600 px. */
 const MAX_BYTES = 4 * 1024 * 1024;
+const DAY_MS = 86_400_000;
 const LINK_TTL_MS = 60 * 60_000;
 
 export function photoDir(ctx: Context): string {
@@ -29,6 +31,12 @@ function signature(ctx: Context, id: string, exp: number): string {
 /** A link to one photo that works for an hour: album photos shown elsewhere (N-22), review photos and moderation (COM-02, COM-08). */
 export function signedPhotoUrl(ctx: Context, id: string): string {
   const exp = ctx.now() + LINK_TTL_MS;
+  return `${ctx.publicUrl}/v1/photos/${id}?exp=${exp}&sig=${signature(ctx, id, exp)}`;
+}
+
+/** The same link all day, so phones keep the face they already have: it changes with the day or with the photo. */
+export function stablePhotoUrl(ctx: Context, id: string): string {
+  const exp = (Math.floor(ctx.now() / DAY_MS) + 2) * DAY_MS;
   return `${ctx.publicUrl}/v1/photos/${id}?exp=${exp}&sig=${signature(ctx, id, exp)}`;
 }
 
@@ -112,23 +120,38 @@ export function photoRoutes(app: FastifyInstance, ctx: Context): void {
   app.put("/v1/me/photo", { bodyLimit: 8 * 1024 * 1024 }, async (request) => {
     const user = requireUser(request);
     profilePhotos.check(user.id);
-    const input = z.object({ data: z.string().min(100).max(7_000_000) }).parse(request.body);
+    // An app that says nothing about it still promises that nobody else sees the photo.
+    const input = z.object({ data: z.string().min(100).max(7_000_000), shown: z.boolean().optional() }).parse(request.body);
     const previous = (await ctx.db.query<{ id: string }>("select id from profile_photos where user_id = $1", [user.id]))[0];
     const id = randomUUID();
     const bytes = await storeJpeg(ctx, id, input.data);
     await ctx.db.query(
-      `insert into profile_photos (user_id, id, bytes, updated_at) values ($1, $2, $3, $4)
-       on conflict (user_id) do update set id = excluded.id, bytes = excluded.bytes, updated_at = excluded.updated_at`,
-      [user.id, id, bytes, ctx.now()],
+      `insert into profile_photos (user_id, id, bytes, updated_at, shown) values ($1, $2, $3, $4, $5)
+       on conflict (user_id) do update set id = excluded.id, bytes = excluded.bytes, updated_at = excluded.updated_at, shown = excluded.shown`,
+      [user.id, id, bytes, ctx.now(), input.shown ?? false],
     );
+    await facesChanged(ctx, user.id);
     if (previous) await unlink(photoPath(ctx, previous.id)).catch(() => undefined);
     return { photoUrl: signedPhotoUrl(ctx, id) };
+  });
+
+  /** Shows my photo to my crew mates and friends, or takes it back. */
+  app.patch("/v1/me/photo", async (request) => {
+    const user = requireUser(request);
+    const { shown } = z.object({ shown: z.boolean() }).parse(request.body);
+    const rows = await ctx.db.query("update profile_photos set shown = $2 where user_id = $1 returning id", [user.id, shown]);
+    if (!rows.length) throw new HttpError(404, "not_found");
+    await facesChanged(ctx, user.id);
+    return { shown };
   });
 
   app.delete("/v1/me/photo", async (request, reply) => {
     const user = requireUser(request);
     const rows = await ctx.db.query<{ id: string }>("delete from profile_photos where user_id = $1 returning id", [user.id]);
-    if (rows[0]) await unlink(photoPath(ctx, rows[0].id)).catch(() => undefined);
+    if (rows[0]) {
+      await unlink(photoPath(ctx, rows[0].id)).catch(() => undefined);
+      await facesChanged(ctx, user.id);
+    }
     return reply.status(204).send();
   });
 
@@ -170,7 +193,7 @@ export function photoRoutes(app: FastifyInstance, ctx: Context): void {
     if (!exists.length) throw new HttpError(404, "not_found");
     const file = await readFile(photoPath(ctx, id)).catch(() => null);
     if (!file) throw new HttpError(404, "not_found");
-    return reply.header("content-type", "image/jpeg").header("cache-control", "private, max-age=3600").send(file);
+    return reply.header("content-type", "image/jpeg").header("cache-control", `private, max-age=${Math.min(DAY_MS, exp - ctx.now()) / 1_000 | 0}`).send(file);
   });
 
   app.delete<{ Params: { id: string } }>("/v1/photos/:id", async (request, reply) => {

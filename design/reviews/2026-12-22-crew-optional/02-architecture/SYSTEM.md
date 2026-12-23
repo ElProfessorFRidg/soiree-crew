@@ -121,4 +121,4 @@ Each step ships alone and leaves the app usable.
 3. **Keep this group** is built. The arrival lost its crew steps; the rest of the short arrival is not started.
 4. **One map** (not started). The largest unknown: the same bar can exist once per crew, with its own reviews and bosses, and must be merged without losing either.
 
-Built on top of PR #60, whose migrations go up to 058, so these are 059 and 060. Chat for parties without a crew has to be checked with #52.
+Built on top of PR #60, whose migrations go up to 059, so these are 060 and 061. Chat for parties without a crew has to be checked with #52.

@@ -372,6 +372,18 @@ describe("what a guest of one night can reach", () => {
     expect((await home(tom)).statusCode).toBe(200);
   });
 
+  it("sees nobody's face before they share a crew", async () => {
+    const { jade, tom, id, crewId } = await night();
+    await db.query("insert into profile_photos (user_id, id, bytes, updated_at, shown) values ($1, $2, 400, $3, true)", [jade.id, randomUUID(), clock]);
+    const seen = async () => JSON.stringify([await get(tom, `/v1/users/${jade.id}/profile`), await get(tom, "/v1/crews"), await get(tom, `/v1/parties/${id}/live`)]);
+    expect(await seen()).not.toContain("photoUrl");
+    await close(jade, id);
+    await post(jade, `/v1/parties/${id}/keep`, { name: "Les Quais" });
+    expect(await seen()).not.toContain("photoUrl");
+    await post(tom, `/v1/crew-offers/${crewId}`, { accept: true });
+    expect(await seen()).toContain("photoUrl");
+  });
+
   it("vouches for someone whose phone is in a pocket, like anyone who is there", async () => {
     const { jade, tom, max, id } = await night();
     const seen = async () => (await get<{ members: { userId: string; lastSeenAt: number | null; quiet: boolean }[] }>(jade, `/v1/parties/${id}/live`)).members.find((m) => m.userId === max.id)!;

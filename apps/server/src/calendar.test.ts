@@ -162,6 +162,16 @@ describe("calendar feed (N-06)", () => {
 });
 
 describe("birthdays (QOL-21)", () => {
+  it("shows the day of the date given at sign-up in one tap, never its year", async () => {
+    const jade = await account("jade");
+    const profile = async () => (await app.inject({ method: "GET", url: "/v1/users/me/profile", headers: jade.auth })).json() as { birthdayOnFile: boolean; sections: { birthday?: object } };
+    expect(await profile()).toMatchObject({ birthdayOnFile: true });
+    expect((await profile()).sections.birthday).toBeUndefined();
+    const saved = await app.inject({ method: "PUT", url: "/v1/me/profile", headers: jade.auth, payload: { birthday: "account" } });
+    expect(saved.json()).toMatchObject({ birthday: { month: 1, day: 1 } });
+    expect((await profile()).sections.birthday).toEqual({ month: 1, day: 1 });
+  });
+
   it("reminds crew mates a few days before, without the year, and respects the audience", async () => {
     const [jade, malik, stranger] = [await account("jade"), await account("malik"), await account("stranger")];
     const crewId = await crewOf(jade, malik);

@@ -36,11 +36,18 @@ export async function pickProfilePhoto(source: "camera" | "library"): Promise<Ph
 }
 
 /** O-04: sends the profile photo to the server (a JPEG, base64, the same checks as album photos). */
-export async function uploadProfilePhoto(photo: string): Promise<void> {
+export async function uploadProfilePhoto(photo: string, shown: boolean): Promise<void> {
   await api("/v1/me/photo", {
     method: "PUT",
-    body: { data: photo.replace(/^data:image\/jpeg;base64,/, "") },
+    body: { data: photo.replace(/^data:image\/jpeg;base64,/, ""), shown },
   });
+  useAppStore.setState({ photoShown: shown });
+}
+
+/** PROF-02: my crews and friends see my photo, or my initials again. */
+export async function showProfilePhoto(shown: boolean): Promise<void> {
+  await api("/v1/me/photo", { method: "PATCH", body: { shown } });
+  useAppStore.setState({ photoShown: shown });
 }
 
 async function asDataAddress(url: string): Promise<string> {
@@ -61,13 +68,14 @@ export async function linkProfilePhoto(first: boolean): Promise<void> {
   const { session } = useSession.getState();
   const mine = useAppStore.getState().profilePhoto;
   if (!session || (mine && !first)) return;
-  const { photoUrl } = await api<{ photoUrl: string | null }>("/v1/me");
+  const { photoUrl, photoShown } = await api<{ photoUrl: string | null; photoShown?: boolean }>("/v1/me");
   if (!photoUrl) {
-    if (mine) await uploadProfilePhoto(mine);
+    if (mine) await uploadProfilePhoto(mine, useAppStore.getState().photoShown);
     return;
   }
   const photo = await asDataAddress(photoUrl);
-  if (sessionStillCurrent(session)) useAppStore.setState({ profilePhoto: photo });
+  // The question belongs to the phone the photo was picked on: a new phone does not ask it again.
+  if (sessionStillCurrent(session)) useAppStore.setState({ profilePhoto: photo, photoShown: photoShown ?? false, photoAsked: true });
 }
 
 export async function removeProfilePhoto(): Promise<void> {

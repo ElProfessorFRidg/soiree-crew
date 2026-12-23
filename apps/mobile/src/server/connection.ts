@@ -11,6 +11,7 @@ import { useGamesStore } from "@/games/store";
 import { stopOuting } from "@/location/outing";
 import { sendPendingAudiences } from "@/onboarding/pendingAudiences";
 import { linkProfilePhoto } from "@/onboarding/profilePhoto";
+import { forgetFaces } from "./faces";
 import { cancelEveryNotification, refreshReminders } from "@/reminders/reminders";
 import { dropForeignUploads } from "@/photos/uploads";
 import { useLastAccount } from "./lastAccount";
@@ -155,6 +156,7 @@ export function wipePreviousAccount(userId: string | null): void {
   void stopOuting().catch(() => undefined);
   void cancelEveryNotification().then(refreshReminders).catch(() => undefined);
   useCrewData.setState({ crews: [], parties: [], live: {}, checkIn: { open: null, askedAt: Date.now() } });
+  forgetFaces();
   useCrewCards.setState({ byCrew: {} });
   useRadar.setState({ byCrew: {}, sos: [], mine: [] });
   closeSosAlert();

@@ -10,6 +10,7 @@ import { useCrewNames } from "@/crew/names";
 import { formatClock, formatDayTime, formatDuration } from "@/i18n/format";
 import { easings } from "@/motion/easing";
 import { haptic } from "@/motion/haptics";
+import { PartyAnswer } from "@/party/PartyAnswer";
 import { ApiError } from "@/server/api";
 import { cancelParty, closeParty, hostsAtHome, refreshLiveParty, reopenParty, setPartyStatus, setQuietAfter, useCrewData, type LiveMember } from "@/server/crewData";
 import { mapUrl } from "@/party/NightAlerts";
@@ -268,6 +269,9 @@ export default function LiveScreen() {
   // Without a crew anyone there brings a friend in; a crew's party opens to outsiders by its crew.
   const canInvite = !!party && !ended && party.myResponse === "going" && (party.withoutCrew === true || (party.withoutCrew === false && !party.guest));
 
+  // Nothing left to answer once I am there. Whoever scanned the code of a night going on said it already.
+  const asksAnswer = !!party && !ended && !(party.live && party.myArrivedAt) && !(party.withoutCrew && stage === "on" && party.myResponse === "going");
+
   const toggle = (status: { homeSafe?: boolean; designatedDriver?: boolean }) => {
     haptic.select();
     setPartyStatus(id, status).catch(showFailure(i18n));
@@ -303,6 +307,7 @@ export default function LiveScreen() {
       {live && stage === "on" ? <Text variant="small">{i18n.t("live.updated", { time: formatClock(live.fetchedAt, i18n.language, hourCycle) })}</Text> : null}
       {/* Above the people: each one who comes in would push it from under the next camera. */}
       {canInvite && live ? <PartyCode party={party} startOpen={code === "1" || (others === 0 && party.withoutCrew === true)} /> : null}
+      {asksAnswer ? <PartyAnswer party={party} title={party.name || i18n.t("live.title")} /> : null}
       <View>
         {members.map((member) => (
           <Animated.View key={member.userId} {...(listShown.current ? { entering: FadeIn.duration(duration.enter) } : {})} layout={LinearTransition.duration(duration.reorder).easing(easings.reorder)}>

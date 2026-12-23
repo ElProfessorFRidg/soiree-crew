@@ -1,20 +1,16 @@
-import { useState } from "react";
 import { Image, StyleSheet, View } from "react-native";
 import { radius } from "@crew/design-tokens";
 import { useT } from "@/i18n";
-import { haptic } from "@/motion/haptics";
 import { useSession } from "@/server/session";
 import { useAppStore } from "@/state/store";
-import { openAppSettings } from "@/system/permissions";
 import { useTheme } from "@/theme";
 import { Avatar } from "@/ui/Avatar";
 import { Button } from "@/ui/Button";
 import { Panel } from "@/ui/controls";
 import { Text } from "@/ui/Text";
-import { showToast } from "@/ui/Toast";
+import { usePhotoPick } from "@/profile/usePhotoPick";
 import { ProfileFields, type ProfileDraft } from "@/profile/ProfileFields";
 import { ageFromBirthDate } from "./flow";
-import { pickProfilePhoto } from "./profilePhoto";
 
 // O-04: the photo and the body profile of the arrival flow.
 
@@ -22,34 +18,7 @@ import { pickProfilePhoto } from "./profilePhoto";
 export function PhotoStep({ photo, onChange, personId, name }: { photo: string | null; onChange: (photo: string | null) => void; personId: string; name: string }) {
   const i18n = useT();
   const theme = useTheme();
-  const [busy, setBusy] = useState<"camera" | "library" | null>(null);
-  const pick = async (source: "camera" | "library") => {
-    setBusy(source);
-    try {
-      const result = await pickProfilePhoto(source);
-      if ("photo" in result) {
-        haptic.confirmed();
-        onChange(result.photo);
-      } else if ("refused" in result) {
-        showToast({
-          message: i18n.t("journey.photoDenied"),
-          durationMs: 8_000,
-          ...(result.refused === "settings"
-            ? {
-                action: {
-                  label: i18n.t("common.openSettings"),
-                  onPress: openAppSettings,
-                },
-              }
-            : {}),
-        });
-      }
-    } catch {
-      showToast({ tone: "danger", message: i18n.t("journey.photoDenied") });
-    } finally {
-      setBusy(null);
-    }
-  };
+  const { busy, pick } = usePhotoPick(onChange);
   return (
     <>
       <Text variant="h1">{i18n.t("journey.photoTitle")}</Text>

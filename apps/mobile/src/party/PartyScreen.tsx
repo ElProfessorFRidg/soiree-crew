@@ -63,21 +63,39 @@ import { DetectedSettingsCard, FirstNightPreview, FirstRunChecklist, NoEstimateC
 import { EstimatePreview } from "@/onboarding/ValueCards";
 import { useContentLayout, useScreenSpacing } from "@/ui/layout";
 
+const DAY_MS = 86_400_000;
+
 /** JOY-02: the line above the title, from the night as it goes. */
-function Greeting({ i18n, live, now, drinksTonight }: { i18n: Translator; live: LiveBac; now: number; drinksTonight: number }) {
+function Greeting({ i18n, live, now, tonight }: { i18n: Translator; live: LiveBac; now: number; tonight: LevelProps["tonight"] }) {
   const current = useLiveParty();
+  const parties = useCrewData((state) => state.parties);
+  const drinks = useAppStore((state) => state.drinks);
+  const boundary = useAppStore((state) => state.preferences.dayBoundaryHour);
+  const hourCycle = useAppStore((state) => state.preferences.hourCycle);
   const me = useSession((state) => state.session?.userId);
   const mine = current?.live?.members.find((m) => m.userId === me);
+  const evening = new Date(now - boundary * 3_600_000);
+  const dayEnds = new Date(evening.getFullYear(), evening.getMonth(), evening.getDate() + 1, boundary).getTime();
+  const dayStarts = dayEnds - DAY_MS;
+  const later = parties.find((p) => p.myResponse === "going" && p.closedAt === null && p.startsAt > now && p.startsAt < dayEnds);
   const key = greetingKey({
     hour: new Date(now).getHours(),
+    weekday: evening.getDay(),
+    newYearsEve: evening.getMonth() === 11 && evening.getDate() === 31,
+    waterTonight: tonight.water.length,
+    outLastNight:
+      drinks.some((d) => d.abv > 0 && d.consumedAt >= dayStarts - DAY_MS && d.consumedAt < now) ||
+      parties.some((p) => p.myResponse === "going" && p.startsAt >= dayStarts - DAY_MS && p.startsAt < now),
+    partyLater: later !== undefined,
     bac: live.estimate.bac,
     trend: live.estimate.trend,
-    drinksTonight,
+    drinksTonight: tonight.drinks.length,
     partyStartedMs: current && current.party.startsAt <= now ? now - current.party.startsAt : null,
     designatedDriver: mine?.designatedDriver ?? false,
     homeSafe: mine?.homeSafeAt != null,
   });
-  return <Text variant="small">{i18n.t(variantKey(key, new Date(now).toDateString()))}</Text>;
+  const about = later ? { party: later.name, time: formatClock(later.startsAt, i18n.language, hourCycle) } : undefined;
+  return <Text variant="small">{i18n.t(variantKey(key, evening.toDateString()), about)}</Text>;
 }
 
 /** O-85: what was eaten tonight; changing it moves every drink of tonight with it. */
@@ -610,7 +628,7 @@ function LevelZero(props: LevelProps) {
       <View style={styles.header}>
         <View style={styles.flex}>
           <BrandMark />
-          <Greeting i18n={i18n} live={props.live} now={now} drinksTonight={props.tonight.drinks.length} />
+          <Greeting i18n={i18n} live={props.live} now={now} tonight={props.tonight} />
           <PartyTitle i18n={i18n} morning={props.morning} />
         </View>
         <NotificationBell />
@@ -686,7 +704,7 @@ function LevelOne(props: LevelProps) {
       <View style={styles.header}>
         <View style={styles.flex}>
           <BrandMark />
-          <Greeting i18n={i18n} live={props.live} now={props.now} drinksTonight={props.tonight.drinks.length} />
+          <Greeting i18n={i18n} live={props.live} now={props.now} tonight={props.tonight} />
           <Text variant="h3">{i18n.t(props.morning ? "party.thisMorning" : "party.tonight")}</Text>
         </View>
         <Tag label={i18n.t("party.level", { level: 1 })} tone="amber" />

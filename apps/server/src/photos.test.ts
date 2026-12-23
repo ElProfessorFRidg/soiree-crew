@@ -131,3 +131,66 @@ describe("photo files (QOL-09, O-04)", () => {
     expect(existsSync(file(mine))).toBe(true);
   });
 });
+
+describe("the profile photo and who sees it (O-04, PROF-02)", () => {
+  const jpeg = () => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), randomBytes(400), Buffer.from([0xff, 0xd9])]).toString("base64");
+  const put = (user: User, payload: object) => app.inject({ method: "PUT", url: "/v1/me/photo", headers: user.auth, payload });
+  const show = (user: User, shown: boolean) => app.inject({ method: "PATCH", url: "/v1/me/photo", headers: user.auth, payload: { shown } });
+  const faceOf = async (viewer: User, id: string) => {
+    const { crews } = (await app.inject({ method: "GET", url: "/v1/crews", headers: viewer.auth })).json() as { crews: { members: { id: string; photoUrl?: string }[] }[] };
+    return crews.flatMap((c) => c.members).find((m) => m.id === id)?.photoUrl;
+  };
+  const onProfile = async (viewer: User, id: string) =>
+    ((await app.inject({ method: "GET", url: `/v1/users/${id}/profile`, headers: viewer.auth })).json() as { sections: { identity?: { photoUrl?: string } } }).sections.identity?.photoUrl;
+  async function together(owner: User, guest: User) {
+    const crewId = ((await app.inject({ method: "POST", url: "/v1/crews", headers: owner.auth, payload: { name: "Crew" } })).json() as { crew: { id: string } }).crew.id;
+    const { code } = (await app.inject({ method: "POST", url: `/v1/crews/${crewId}/invites`, headers: owner.auth, payload: {} })).json() as { code: string };
+    await app.inject({ method: "POST", url: `/v1/invites/${code}/accept`, headers: guest.auth });
+  }
+
+  it("stays with its owner until they show it, then reaches the crew and nobody else", async () => {
+    const [jade, malik, zoe] = (await Promise.all(["jade", "malik", "zoe"].map(account))) as [User, User, User];
+    await together(jade, malik);
+    expect((await show(jade, true)).statusCode).toBe(404);
+    await put(jade, { data: jpeg() });
+    expect(await faceOf(malik, jade.id)).toBeUndefined();
+    expect(await onProfile(malik, jade.id)).toBeUndefined();
+    expect(await onProfile(jade, jade.id)).toBeDefined();
+
+    expect((await show(jade, true)).statusCode).toBe(200);
+    const face = (await faceOf(malik, jade.id))!;
+    const { pathname, search } = new URL(face);
+    expect((await app.inject({ method: "GET", url: pathname + search })).statusCode).toBe(200);
+    expect(await onProfile(malik, jade.id)).toBe(face);
+    // The same link an hour later, so the phone keeps the picture it has.
+    clock += 3_600_000;
+    expect(await faceOf(malik, jade.id)).toBe(face);
+    // A public identity opens the name to strangers, not the face.
+    await app.inject({ method: "PUT", url: "/v1/me/profile", headers: jade.auth, payload: { preset: "public" } });
+    expect(await onProfile(zoe, jade.id)).toBeUndefined();
+
+    await show(jade, false);
+    expect(await faceOf(malik, jade.id)).toBeUndefined();
+  });
+
+  it("follows the identity's audience and blocks", async () => {
+    const [jade, malik] = (await Promise.all(["jade", "malik"].map(account))) as [User, User];
+    await together(jade, malik);
+    await put(jade, { data: jpeg(), shown: true });
+    expect(await faceOf(malik, jade.id)).toBeDefined();
+    await app.inject({ method: "PUT", url: "/v1/me/profile", headers: jade.auth, payload: { audiences: { identity: "me" } } });
+    expect(await faceOf(malik, jade.id)).toBeUndefined();
+    await app.inject({ method: "PUT", url: "/v1/me/profile", headers: jade.auth, payload: { audiences: { identity: "crews" } } });
+    expect(await faceOf(malik, jade.id)).toBeDefined();
+    await app.inject({ method: "POST", url: `/v1/users/${malik.id}/block`, headers: jade.auth });
+    expect(await faceOf(malik, jade.id)).toBeUndefined();
+  });
+
+  it("keeps the old promise when an older app sends a new photo", async () => {
+    const [jade, malik] = (await Promise.all(["jade", "malik"].map(account))) as [User, User];
+    await together(jade, malik);
+    await put(jade, { data: jpeg() });
+    expect(await faceOf(malik, jade.id)).toBeUndefined();
+    expect(((await app.inject({ method: "GET", url: "/v1/me", headers: jade.auth })).json() as { photoShown: boolean }).photoShown).toBe(false);
+  });
+});
