@@ -85,6 +85,16 @@
       },
       "versions": [
         {
+          "version": "0.2.92",
+          "buildVersion": "465",
+          "marketingVersion": "0.2.92 (465)",
+          "date": "2026-12-23T15:25:04Z",
+          "localizedDescription": "• Les 15 jeux ont été entièrement redessinés : une bombe qui porte ton prénom, une vraie roue, une fusée, deux portes, un coffre par personne, un carnet à dessin. Tes tables, tes réglages et tes records restent.\n• Dessine vite en ligne : le code te fait entrer tout seul, la feuille reste grande au-dessus du clavier, et tu reprends ta partie si l'app se ferme.\n• Une soirée, c'est une soirée : verres, eau et rappels repartent de zéro à chaque nouvelle soirée. Si tu ne notes pas ton eau, l'app ne dit plus que tu n'en as pas bu.\n• Le lendemain a son propre écran, l'eau d'abord, avec ta dernière soirée à portée de main.\n• Tu te reconnectes sur un autre téléphone : tu vois ce qui est revenu, et rien ne t'est demandé deux fois.\n• La carte des bars s'ouvre là où tu es, avec Plans d'Apple à partir d'iOS 18.\n• Une soirée peut être déplacée, annulée ou rouverte pendant 30 minutes, et elle a un lieu avec l'itinéraire.\n• Ta photo de profil peut être vue par ton crew et tes amis, seulement si tu dis oui.\n• L'alerte de silence attend plus longtemps quand quelqu'un de réveillé est avec toi, et « Je suis rentré·e » répond toujours depuis l'écran verrouillé.",
+          "downloadURL": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.92%2Bbuild.465/soiree-crew-ipad-unsigned.ipa",
+          "size": 26820391,
+          "minOSVersion": "16.4"
+        },
+        {
           "version": "0.2.64",
           "buildVersion": "380",
           "marketingVersion": "0.2.64 (380)",
@@ -829,11 +839,11 @@
           ]
         }
       ],
-      "version": "0.2.64",
-      "versionDate": "2026-11-26T11:19:29Z",
-      "versionDescription": "• Améliorer les diagnostics et ajouter un journal local (#39)\n• Bump the other-patches group with 2 updates (#45)\n• Bump vitest (#40)\n• Update settings and changelog UX (OTA) (#38)\n• Reorganise Settings: groups, icons, search, text size, gentler haptics (#36)\n• Show the OTA state in Settings (#35)",
-      "downloadURL": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.64%2Bbuild.380/soiree-crew-ipad-unsigned.ipa",
-      "size": 25937449,
+      "version": "0.2.92",
+      "versionDate": "2026-12-23T15:25:04Z",
+      "versionDescription": "• Les 15 jeux ont été entièrement redessinés : une bombe qui porte ton prénom, une vraie roue, une fusée, deux portes, un coffre par personne, un carnet à dessin. Tes tables, tes réglages et tes records restent.\n• Dessine vite en ligne : le code te fait entrer tout seul, la feuille reste grande au-dessus du clavier, et tu reprends ta partie si l'app se ferme.\n• Une soirée, c'est une soirée : verres, eau et rappels repartent de zéro à chaque nouvelle soirée. Si tu ne notes pas ton eau, l'app ne dit plus que tu n'en as pas bu.\n• Le lendemain a son propre écran, l'eau d'abord, avec ta dernière soirée à portée de main.\n• Tu te reconnectes sur un autre téléphone : tu vois ce qui est revenu, et rien ne t'est demandé deux fois.\n• La carte des bars s'ouvre là où tu es, avec Plans d'Apple à partir d'iOS 18.\n• Une soirée peut être déplacée, annulée ou rouverte pendant 30 minutes, et elle a un lieu avec l'itinéraire.\n• Ta photo de profil peut être vue par ton crew et tes amis, seulement si tu dis oui.\n• L'alerte de silence attend plus longtemps quand quelqu'un de réveillé est avec toi, et « Je suis rentré·e » répond toujours depuis l'écran verrouillé.",
+      "downloadURL": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.92%2Bbuild.465/soiree-crew-ipad-unsigned.ipa",
+      "size": 26820391,
       "screenshotURLs": [
         "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.64%2Bbuild.380/ipad/01-party.png",
         "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.64%2Bbuild.380/ipad/08-add-drink.png",
@@ -5839,6 +5849,17 @@
   ],
   "news": [
     {
+      "identifier": "release-0.2.92-465",
+      "title": "Soirée Crew 0.2.92 (465)",
+      "caption": "• Les 15 jeux ont été entièrement redessinés : une bombe qui porte ton prénom, une vraie roue, une fusée, deux portes, un coffre par personne, un carnet à dessin. Tes tables, tes réglages et tes records restent.\n• Dessine vite en ligne : le code te fait entrer tout seul, la feuille reste grande au-dessus du clavier, et tu reprends ta partie si l'app se ferme.\n• Une soirée, c'est une soirée : verres, eau et rappels repartent de zéro à chaque nouvelle soirée. Si tu ne notes pas ton eau, l'app ne dit plus que tu n'en as pas bu.\n• Le lendemain a son propre écran, l'eau d'abord, avec ta dernière soirée à portée de main.\n• Tu te reconnectes sur un autre téléphone : tu vois ce qui est revenu, et rien ne t'est demandé deux fois.\n• La carte des bars s'ouvre là où tu es, avec Plans d'Apple à partir d'iOS 18.\n• Une soirée peut être déplacée, annulée ou rouverte pendant 30 minutes, et elle a un lieu avec l'itinéraire.\n• Ta photo de profil peut être vue par ton crew et tes amis, seulement si tu dis oui.\n• L'alerte de silence attend plus longtemps quand quelqu'un de réveillé est avec toi, et « Je suis rentré·e » répond toujours depuis l'écran verrouillé.",
+      "date": "2026-12-23T15:25:04Z",
+      "tintColor": "F4B33D",
+      "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/header.png",
+      "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.92%2Bbuild.465/soiree-crew-ipad-unsigned.ipa",
+      "appID": "app.soireecrew.mobile",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51355641549.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Release notes no longer ask for a new IPA, and carry the number the public version will have\n• Write the notes of the public version, and test the online game when somebody leaves for good",
@@ -6005,15 +6026,6 @@
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Keep the games redesign prototypes and their critiques",
       "date": "2026-12-23T09:17:25Z",
-      "appID": "app.soireecrew.mobile.preview",
-      "tintColor": "F4B33D",
-      "notify": false
-    },
-    {
-      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51291003765.1",
-      "title": "Soirée Crew Preview 0.2.89 · OTA",
-      "caption": "• Always answer \"I'm home\" from the lock screen",
-      "date": "2026-12-23T09:07:32Z",
       "appID": "app.soireecrew.mobile.preview",
       "tintColor": "F4B33D",
       "notify": false
@@ -6463,6 +6475,13 @@
   ],
   "allowDowngrades": true,
   "changelog": [
+    {
+      "bundleIdentifier": "app.soireecrew.mobile",
+      "version": "0.2.92",
+      "buildVersion": "465",
+      "date": "2026-12-23T15:25:04Z",
+      "localizedDescription": "• Les 15 jeux ont été entièrement redessinés : une bombe qui porte ton prénom, une vraie roue, une fusée, deux portes, un coffre par personne, un carnet à dessin. Tes tables, tes réglages et tes records restent.\n• Dessine vite en ligne : le code te fait entrer tout seul, la feuille reste grande au-dessus du clavier, et tu reprends ta partie si l'app se ferme.\n• Une soirée, c'est une soirée : verres, eau et rappels repartent de zéro à chaque nouvelle soirée. Si tu ne notes pas ton eau, l'app ne dit plus que tu n'en as pas bu.\n• Le lendemain a son propre écran, l'eau d'abord, avec ta dernière soirée à portée de main.\n• Tu te reconnectes sur un autre téléphone : tu vois ce qui est revenu, et rien ne t'est demandé deux fois.\n• La carte des bars s'ouvre là où tu es, avec Plans d'Apple à partir d'iOS 18.\n• Une soirée peut être déplacée, annulée ou rouverte pendant 30 minutes, et elle a un lieu avec l'itinéraire.\n• Ta photo de profil peut être vue par ton crew et tes amis, seulement si tu dis oui.\n• L'alerte de silence attend plus longtemps quand quelqu'un de réveillé est avec toi, et « Je suis rentré·e » répond toujours depuis l'écran verrouillé."
+    },
     {
       "bundleIdentifier": "app.soireecrew.mobile",
       "version": "0.2.64",
