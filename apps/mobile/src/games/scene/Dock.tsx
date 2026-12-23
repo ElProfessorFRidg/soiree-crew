@@ -159,7 +159,8 @@ export function ThenLine({ template, personId, name, onPress, hint }: { template
 }
 
 interface GridProps {
-  title: string;
+  /** None when what holds the names already says it. */
+  title?: string;
   /** Table order, always: nobody has to look for their own name twice. */
   players: readonly { id: string; name: string }[];
   /** Keeps an empty outlined cell, so that nobody else moves. */
@@ -177,9 +178,11 @@ export const NamePicker = memo(function NamePicker({ title, players, holderId, g
   for (let i = 0; i < players.length; i += grid.columns) rows.push(players.slice(i, i + grid.columns));
   return (
     <View style={[styles.picks, { gap: grid.gap }]}>
-      <Text style={styles.picksTitle} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.1}>
-        {title}
-      </Text>
+      {title ? (
+        <Text style={styles.picksTitle} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.1}>
+          {title}
+        </Text>
+      ) : null}
       {rows.map((row) => {
         const free = room - (row.length - 1) * grid.gap;
         const shared = Math.min(grid.cell * 0.57, (free - row.length * 17) / Math.max(0.1, row.reduce((sum, p) => sum + textWidth(p.name, "numeral", 1), 0)));
@@ -234,7 +237,7 @@ const styles = StyleSheet.create({
   thenText: { fontFamily: "Archivo-Heading", fontSize: 22, lineHeight: 27, color: paint.softCream },
   link: { height: 44, flexShrink: 1, justifyContent: "center" },
   linkText: { fontFamily: FONT.bold, fontSize: 17, lineHeight: 22, color: paint.cream },
-  say: { justifyContent: "center", paddingHorizontal: 28 },
+  say: { flex: 1, justifyContent: "center", paddingHorizontal: 12 },
   sayText: { fontFamily: FONT.title, fontSize: 21, lineHeight: 26, textAlign: "center", color: paint.cream },
   note: { fontFamily: FONT.body, fontSize: 16, lineHeight: 21, color: paint.softCream },
   picks: { paddingHorizontal: SIDE },

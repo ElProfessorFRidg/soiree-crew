@@ -56,6 +56,8 @@ export function fingerPickReducer(state: FingerPickState, action: FingerPickActi
       return { ...state, fingers, changedAt: action.at, phase: fingers.length >= FINGER_MIN ? "settling" : "waiting" };
     }
     case "move": {
+      // Once one is chosen nothing moves any more: the table is looking at where it was.
+      if (state.phase === "chosen") return state;
       // Moving a held finger does not restart the countdown; only adding or lifting one does.
       const fingers = state.fingers.map((f) => (f.id === action.id ? { ...f, x: action.x, y: action.y } : f));
       return { ...state, fingers };

@@ -1,103 +1,47 @@
-import { useEffect, useRef, useState } from "react";
-import { StyleSheet, View, type GestureResponderEvent } from "react-native";
-import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
-import { duration, palette, space, scaled } from "@crew/design-tokens";
-import { createFingerPick, fingerPickReducer, type Finger } from "@crew/games";
-import { easings } from "@/motion/easing";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Platform, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
+import Animated, { FadeIn } from "react-native-reanimated";
+import { space } from "@crew/design-tokens";
+import { createFingerPick, FINGER_SETTLE_MS, FINGER_SIPS, fingerPickReducer, type FingerPickState, type PenaltyLine } from "@crew/games";
 import { haptic } from "@/motion/haptics";
-import { useEcoLoop } from "@/power/eco";
-import { useTheme } from "@/theme";
-import { Button } from "@/ui/Button";
-import { Text } from "@/ui/Text";
+import { ThemeProvider } from "@/theme";
 import { useEngine, useGameUi, useTicker, useWastedIds } from "../hooks";
 import { useGameT } from "../i18n";
-import { DrinkFab } from "../ui/DrinkFab";
-import { GameShell } from "../ui/GameShell";
-import { PenaltyList } from "../ui/PenaltyList";
-import { PlayerGrid } from "../ui/PlayerGrid";
+import { bigWords } from "../scene/bigWords";
+import { DANGER, paint, TABLE, type GroundTones } from "../scene/colours";
+import { DockLine, DockLink, DockNote, DockRow, DockSay, NamePicker } from "../scene/Dock";
+import { endPlace, tiles, tooManyFor } from "../scene/finger/layout";
+import { dudAt, HEATS, HIT, SNAP } from "../scene/finger/steps";
+import { Tiles, TRAP_ON_SHELF } from "../scene/finger/TrapArt";
+import { Hero, Traps } from "../scene/finger/Traps";
+import type { Key } from "../scene/keys";
+import { LEAVE } from "../scene/leave";
+import { MainRow } from "../scene/MainRow";
+import { FONT } from "../scene/metrics";
+import { Part } from "../scene/Part";
+import { LastScene } from "../scene/SceneEnd";
+import { SlipSpot } from "../scene/SlipSpot";
+import { Stage } from "../scene/Stage";
+import { useClock } from "../scene/useClock";
+import { useLagged } from "../scene/useLagged";
+import { useScene, type Scene } from "../scene/useScene";
+import { useTimers } from "../scene/useTimers";
+import { Words } from "../scene/Words";
+import type { TablePlayer } from "../store";
+import { GameShell, type ShellActions } from "../ui/GameShell";
+import type { GameEndInput } from "../ui/gameEnd";
+import { usePayers } from "../ui/penalties";
 import { Sheet } from "../ui/Sheet";
 import { ids, useTable, type GameScreenProps } from "./common";
 
-const DISC = 86;
-
-/** One finger: a disc in a stable colour, ripples while the phone decides, then it grows or fades. */
-function FingerDisc({ finger, settling, chosen, lost }: { finger: Finger; settling: boolean; chosen: boolean; lost: boolean }) {
-  const reduceMotion = useReducedMotion();
-  const ripple = useSharedValue(0);
-  const loop = useEcoLoop(false);
-  const pick = useSharedValue(0);
-  useEffect(() => {
-    if (settling && !reduceMotion) ripple.value = withRepeat(withTiming(1, { duration: duration.ripple * loop.slow, easing: Easing.out(Easing.quad) }), loop.count, false);
-    else ripple.value = withTiming(0, { duration: scaled(150) });
-  }, [settling, reduceMotion, ripple, loop.count, loop.slow]);
-  useEffect(() => {
-    pick.value = withTiming(chosen || lost ? 1 : 0, { duration: scaled(400), easing: easings.out });
-  }, [chosen, lost, pick]);
-
-  const discStyle = useAnimatedStyle(() => ({
-    opacity: lost ? 1 - pick.value * 0.85 : 1,
-    transform: [{ scale: reduceMotion ? 1 : chosen ? 1 + pick.value * 0.35 : 1 }],
-  }));
-  const rippleStyle = useAnimatedStyle(() => ({ opacity: 0.9 * (1 - ripple.value), transform: [{ scale: 0.5 + ripple.value * 1.7 }] }));
-  const colour = palette.avatar[finger.slot % palette.avatar.length] ?? palette.accent.amber;
-  return (
-    <View pointerEvents="none" style={[styles.finger, { left: finger.x - DISC / 2, top: finger.y - DISC / 2 }]}>
-      <Animated.View style={[styles.ripple, { borderColor: palette.accent.amber }, rippleStyle]} />
-      <Animated.View style={[styles.disc, { backgroundColor: colour, borderColor: chosen ? palette.dark.text : "transparent" }, discStyle]} />
-    </View>
-  );
-}
-
-export function FingerPickScreen({ session, content }: GameScreenProps) {
-  const g = useGameT();
+export function FingerPickScreen({ session, content, onAgain }: GameScreenProps) {
   const ui = useGameUi();
-  const theme = useTheme();
   const table = useTable(session);
   const [state, dispatch] = useEngine(() => createFingerPick(session.level), fingerPickReducer);
   const wasted = useWastedIds(table.all);
-  const known = useRef(new Set<string>());
-  const [naming, setNaming] = useState(false);
-  const [surfaceHeight, setSurfaceHeight] = useState(0);
-  const chosen = state.fingers.find((f) => f.id === state.chosenId);
-
-  useTicker(state.phase === "settling", () => dispatch({ type: "tick", at: Date.now() }), 100);
-  useEffect(() => {
-    if (state.phase === "chosen") haptic.heavy();
-  }, [state.phase]);
-
-  /**
-   * Real multi-touch through the responder system: every touch has its own identifier, so each finger
-   * is tracked on its own and the chosen one is a touch, never a name.
-   */
-  const sync = (event: GestureResponderEvent) => {
-    const now = Date.now();
-    const touches = event.nativeEvent.touches ?? [];
-    const present = new Set<string>();
-    for (const touch of touches) {
-      const id = String(touch.identifier);
-      present.add(id);
-      if (!known.current.has(id)) {
-        known.current.add(id);
-        haptic.select();
-        dispatch({ type: "down", id, x: touch.locationX, y: touch.locationY, at: now });
-      } else dispatch({ type: "move", id, x: touch.locationX, y: touch.locationY });
-    }
-    for (const id of [...known.current]) {
-      if (!present.has(id)) {
-        known.current.delete(id);
-        dispatch({ type: "up", id, at: now });
-      }
-    }
-  };
-  const liftAll = () => {
-    const now = Date.now();
-    for (const id of known.current) dispatch({ type: "up", id, at: now });
-    known.current.clear();
-  };
-
-  const message =
-    state.phase === "chosen" ? g.t("games.fingerPick.chosen") : state.phase === "settling" ? g.t("games.fingerPick.hold") : g.t("games.fingerPick.place");
-
+  // It has no last round: leaving is what ends it, once there is something to show.
+  const [ended, setEnded] = useState(false);
+  const counted = Object.values(state.ledger).some((sips) => sips > 0);
   return (
     <GameShell
       gameId={session.gameId}
@@ -106,97 +50,247 @@ export function FingerPickScreen({ session, content }: GameScreenProps) {
       ledger={state.ledger}
       onStop={() => undefined}
       over
-      onBack={naming ? () => setNaming(false) : undefined}
-      drink={false}
-      scroll={false}
-      bleed
-    >
-      <View style={styles.screen}>
-        <View style={styles.flex}>
-          <View
-            style={[styles.surface, { backgroundColor: theme.bg }]}
-            accessible
-            accessibilityLabel={g.t("games.fingerPick.surface")}
-            onLayout={(event) => setSurfaceHeight(event.nativeEvent.layout.height)}
-            onStartShouldSetResponder={() => true}
-            onMoveShouldSetResponder={() => true}
-            onResponderTerminationRequest={() => false}
-            onResponderGrant={sync}
-            onResponderStart={sync}
-            onResponderMove={sync}
-            onResponderEnd={sync}
-            onResponderRelease={sync}
-            onResponderTerminate={liftAll}
-          >
-            <View pointerEvents="none" style={styles.overlay}>
-              <Text variant="small">{g.plural("games.fingerPick.fingers", state.fingers.length)}</Text>
-              <Text variant="h2" accessibilityLiveRegion="assertive">
-                {message}
-              </Text>
-            </View>
-            {state.fingers.map((finger) => (
-              <FingerDisc
-                key={finger.id}
-                finger={finger}
-                settling={state.phase === "settling"}
-                chosen={state.phase === "chosen" && finger.id === state.chosenId}
-                lost={state.phase === "chosen" && finger.id !== state.chosenId}
-              />
-            ))}
-          </View>
-          {/* Over the play area and next to it, never inside: the surface takes every touch that moves. Away from the chosen disc. */}
-          {state.phase === "chosen" && chosen ? (
-            <Button
-              label={g.t("games.fingerPick.whose")}
-              variant="secondary"
-              height={ui.secondary}
-              style={[styles.whose, chosen.y > surfaceHeight / 2 ? styles.whoseTop : styles.whoseBottom]}
-              onPress={() => setNaming(true)}
-            />
-          ) : null}
-        </View>
+      onBack={counted && !ended ? () => setEnded(true) : undefined}
+      scene={(shell) => (
+        <ThemeProvider force="dark">
+          <FingerScene shell={shell} state={state} dispatch={dispatch} players={table.all} wasted={wasted} forfeits={content.forfeits} drunk={ui.big} endInput={ended ? { session, players: table.all, activeIds: ids(table.all), ledger: state.ledger, endReason: "stopped", record: null } : null} onAgain={onAgain} />
+        </ThemeProvider>
+      )}
+    />
+  );
+}
 
-        <View style={[styles.bar, { borderTopColor: theme.line }]}>
-          <View style={styles.barRow}>
-            {/* O-32 sits in the bottom bar here: a floating button would catch fingers on the play area. */}
-            <DrinkFab />
-            <Button
-              label={g.t("games.fingerPick.again")}
-              variant={state.phase === "chosen" ? "primary" : "secondary"}
-              height={ui.action}
-              style={styles.flex}
-              disabled={state.phase !== "chosen"}
-              onPress={() => {
-                known.current.clear();
-                setNaming(false);
-                dispatch({ type: "reset" });
-              }}
-            />
+interface SceneProps {
+  shell: ShellActions;
+  state: FingerPickState;
+  dispatch: (action: Parameters<typeof fingerPickReducer>[1]) => void;
+  players: readonly TablePlayer[];
+  wasted: ReadonlySet<string>;
+  forfeits: GameScreenProps["content"]["forfeits"];
+  drunk: boolean;
+  endInput: GameEndInput | null;
+  onAgain: GameScreenProps["onAgain"];
+}
+
+/** The floor warms up while nobody moves. */
+const FLOORS: readonly Pick<GroundTones, "wall" | "dock">[] = [TABLE, { wall: "#5E6B22", dock: "#1F2409" }, { wall: "#96660F", dock: "#2A1A03" }];
+const NOBODY = "nobody";
+const IPHONE = Platform.OS === "ios" && !Platform.isPad;
+
+function FingerScene({ shell, state, dispatch, players, wasted, forfeits, drunk, endInput, onAgain }: SceneProps) {
+  const g = useGameT();
+  const scene = useScene(drunk);
+  const { frame, calm, lock, act } = scene;
+  const { after, cancel } = useTimers<"warm" | "hot" | "hit" | "paper" | `dud${number}`>();
+  const { phase, fingers, changedAt } = state;
+  const chosen = phase === "chosen" ? fingers.find((f) => f.id === state.chosenId) : undefined;
+
+  // --- the fingers. Every touch has its own number: the one that is chosen is a touch, never a name.
+  const known = useRef(new Set<string>());
+  /** How many were down just before the last event. */
+  const were = useRef(0);
+  const [dropped, setDropped] = useState(false);
+  const sync = (event: GestureResponderEvent) => {
+    const now = Date.now();
+    were.current = known.current.size;
+    const present = new Set<string>();
+    for (const touch of event.nativeEvent.touches ?? []) {
+      const id = String(touch.identifier);
+      const at = { x: touch.locationX, y: touch.locationY + frame.head };
+      present.add(id);
+      if (known.current.has(id)) dispatch({ type: "move", id, ...at });
+      else {
+        known.current.add(id);
+        haptic.select();
+        setDropped(false);
+        dispatch({ type: "down", id, ...at, at: now });
+      }
+    }
+    for (const id of [...known.current]) {
+      if (present.has(id)) continue;
+      known.current.delete(id);
+      dispatch({ type: "up", id, at: now });
+    }
+  };
+  /** The system took the touches back, right after it lifted them: on an iPhone that is what a sixth finger does. */
+  const liftAll = () => {
+    const now = Date.now();
+    if (phase !== "chosen" && Math.max(were.current, known.current.size) > 1) setDropped(true);
+    for (const id of known.current) dispatch({ type: "up", id, at: now });
+    known.current.clear();
+  };
+
+  // --- the wait
+  useTicker(phase === "settling", () => dispatch({ type: "tick", at: Date.now() }), 100);
+  const [heat, setHeat] = useState(0);
+  useEffect(() => {
+    setHeat(0);
+    if (phase !== "settling") return cancel("warm", "hot");
+    const warm = (n: number) => () => {
+      setHeat(n);
+      haptic.select();
+    };
+    after("warm", HEATS[0] * FINGER_SETTLE_MS, warm(1));
+    after("hot", HEATS[1] * FINGER_SETTLE_MS, warm(2));
+  }, [phase, changedAt]);
+
+  // --- the choice
+  useLayoutEffect(() => {
+    if (!chosen) return cancel("hit", "paper");
+    lock.lock(SNAP.lock);
+    const others = fingers.length - 1;
+    if (!calm) for (let i = 0; i < others; i++) after(`dud${i}`, dudAt(i, others) + 60, haptic.select);
+    after("hit", calm ? 0 : HIT, haptic.heavy);
+    after("paper", calm ? 0 : SNAP.slip + 100, haptic.error);
+  }, [chosen?.id]);
+  const snapped = useLagged(chosen ?? null, chosen && !calm ? HIT : 0);
+  const told = useLagged(snapped, snapped && !calm ? SNAP.dock - HIT : 0);
+
+  // --- who pays: nobody has to say it, so the paper and its forfeit are there without a name
+  const sips = FINGER_SIPS[state.level];
+  const someone = useMemo((): TablePlayer[] => [{ ...players[0]!, id: NOBODY, name: "", noAlcohol: false }], [players]);
+  const open = useMemo((): PenaltyLine[] => (snapped ? [{ playerId: NOBODY, sips }] : []), [snapped, sips]);
+  const unnamed = usePayers(open, someone, wasted, forfeits);
+  const named = usePayers(snapped ? state.lastPenalties : NO_LINES, players, wasted, forfeits);
+  // A forfeit already drawn stays the one to do once the table has said whose finger it is.
+  const payer = named.length > 0 && !unnamed[0]?.forfeit ? named[0] : unnamed[0];
+  const owner = players.find((p) => p.id === state.lastPenalties[0]?.playerId) ?? null;
+  const [naming, setNaming] = useState(false);
+  const askWhose = act(() => setNaming(true));
+
+  const floor = useMemo(() => tiles(frame), [frame]);
+  const end = useMemo(() => (chosen ? endPlace(frame, chosen) : null), [frame, chosen?.x, chosen?.y]);
+  const tones = snapped ? DANGER : FLOORS[phase === "settling" || chosen ? (chosen ? 2 : heat) : 0]!;
+  const crowded = tooManyFor(players.length, IPHONE) && IPHONE;
+  const say = dropped && fingers.length === 0 ? g.t("games.fingerPick.limit") : phase === "waiting" ? g.t("games.fingerPick.place") : g.t("games.fingerPick.hold");
+  const whose = g.t("games.fingerPick.whose");
+  if (endInput) return <LastScene scene={scene} shell={shell} gameId="fingerPick" input={endInput} object={TRAP_ON_SHELF} record={null} onAgain={onAgain} />;
+  const sheet = Math.min(frame.width, 760) - 2 * space.screenX;
+  return (
+    <>
+      <Stage
+        scene={scene}
+        shell={shell}
+        gameId="fingerPick"
+        status={null}
+        helpHidden={phase === "settling"}
+        tones={tones}
+        from={snapped}
+        dockColour={tones.dock}
+        dockKey={told ? "again" : "play"}
+        spoken={chosen ? `${g.t("games.fingerPick.chosen")} ${payer?.label ?? ""}` : null}
+        dock={
+          told ? (
+            <>
+              <View style={frame.wide ? styles.beside : null}>
+                {/* Lying down there is one line only: the name is asked for beside the buttons. */}
+                {frame.wide && !owner ? <DockLink label={whose} onPress={askWhose} disabled={lock.locked} /> : null}
+                <View style={styles.main}>
+                  <MainRow
+                    scene={scene}
+                    label={g.t("games.fingerPick.again")}
+                    step={`again-${state.round}`}
+                    payer={payer}
+                    onPress={act(() => {
+                      known.current.clear();
+                      setNaming(false);
+                      dispatch({ type: "reset" });
+                    })}
+                  />
+                </View>
+              </View>
+              {frame.wide ? null : <DockLine>{owner ? <DockLink label={g.t("shell.players")} onPress={shell.showPlayers} /> : <DockLink label={whose} onPress={askWhose} disabled={lock.locked} />}</DockLine>}
+            </>
+          ) : (
+            <>
+              <DockRow>
+                <DockSay height={frame.button}>{say}</DockSay>
+              </DockRow>
+              {frame.wide ? null : <DockLine>{fingers.length > 0 ? <DockNote>{g.plural("games.fingerPick.fingers", fingers.length)}</DockNote> : <DockLink label={g.t("shell.players")} onPress={shell.showPlayers} />}</DockLine>}
+            </>
+          )
+        }
+      >
+        <View style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+          <Tiles width={frame.width} height={frame.height} d={floor} />
+          {/* A trap runs off the edge rather than away from its finger. The header stays readable. */}
+          <View style={[styles.table, { top: frame.head, height: frame.room }]}>
+            <View style={[styles.origin, { top: -frame.head, width: frame.width, height: frame.height }]}>
+              {fingers.length === 0 ? <Hero scene={scene} /> : null}
+              <Traps key={state.round} scene={scene} fingers={fingers} changedAt={changedAt} settling={phase === "settling"} chosenId={chosen?.id ?? null} owner={owner} />
+            </View>
           </View>
+          <View style={[styles.lip, { top: frame.head - 4 }]} />
+          {end ? <Verdict scene={scene} text={g.t("games.fingerPick.chosen")} {...end.words} /> : null}
         </View>
-      </View>
-      <Sheet visible={naming && state.phase === "chosen"} title={table.nameOf(state.lastPenalties[0]?.playerId) || g.t("games.fingerPick.whose")} onClose={() => setNaming(false)}>
-        {state.lastPenalties.length === 0 ? (
-          <PlayerGrid players={table.all} onPress={(id) => dispatch({ type: "assign", playerId: id })} />
-        ) : (
-          <PenaltyList lines={state.lastPenalties} players={table.all} wasted={wasted} forfeits={content.forfeits} />
-        )}
+        {crowded && fingers.length === 0 && !dropped ? (
+          <Text style={[styles.limit, { top: frame.head + 8 }]} maxFontSizeMultiplier={1.15}>
+            {g.t("games.fingerPick.limit")}
+          </Text>
+        ) : null}
+        <View
+          style={[styles.surface, { top: frame.head, height: frame.room }]}
+          accessible={!chosen}
+          accessibilityLabel={g.t("games.fingerPick.surface")}
+          accessibilityHint={say}
+          onStartShouldSetResponder={() => true}
+          onMoveShouldSetResponder={() => true}
+          onResponderTerminationRequest={() => false}
+          onResponderGrant={sync}
+          onResponderStart={sync}
+          onResponderMove={sync}
+          onResponderEnd={sync}
+          onResponderRelease={sync}
+          onResponderTerminate={liftAll}
+        />
+        {snapped && end && payer ? <SlipSpot key={`slip-${state.round}`} scene={scene} payers={[payer]} seats={players.length} at={SNAP.slip - HIT} {...end.slip} alone /> : null}
+      </Stage>
+      <Sheet visible={naming && phase === "chosen"} title={whose} onClose={() => setNaming(false)}>
+        <View style={styles.names}>
+          <NamePicker
+            players={players}
+            holderId=""
+            grid={{ columns: frame.wide ? 4 : 2, cell: drunk ? 70 : 56, gap: 10, byName: false }}
+            width={sheet + 32}
+            held={false}
+            label={(name) => name}
+            onPick={(id) => {
+              setNaming(false);
+              lock.lock(700);
+              haptic.confirmed();
+              dispatch({ type: "assign", playerId: id });
+            }}
+          />
+        </View>
       </Sheet>
-    </GameShell>
+    </>
+  );
+}
+
+const NO_LINES: readonly PenaltyLine[] = [];
+const WORD: readonly Key[] = [{ at: SNAP.word, s: 1.5, o: 0 }, { at: SNAP.word + 30, s: 1.4, o: 1, ease: "slam" }, { at: SNAP.word + 210, s: 1 }];
+
+function Verdict({ scene, text, x, y, width, height }: { scene: Scene; text: string; x: number; y: number; width: number; height: number }) {
+  const { calm } = scene;
+  const clock = useClock(SNAP.length, calm);
+  const words = useMemo(() => bigWords(text, width - 24, height * 1.06, height, 1), [text, width, height]);
+  return (
+    <Animated.View entering={calm ? FadeIn.duration(150) : undefined} exiting={calm ? undefined : LEAVE.up} style={[styles.words, { left: x, top: y, width, height }]}>
+      <Part clock={clock} keys={WORD} style={{ width, height }}>
+        <Words words={words} width={width} />
+      </Part>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  surface: { flex: 1, overflow: "hidden" },
-  overlay: { position: "absolute", top: 8, left: space.screenX, right: space.screenX, gap: 6 },
-  finger: { position: "absolute", width: DISC, height: DISC, alignItems: "center", justifyContent: "center" },
-  disc: { width: DISC, height: DISC, borderRadius: DISC / 2, borderWidth: 3 },
-  ripple: { position: "absolute", width: DISC, height: DISC, borderRadius: DISC / 2, borderWidth: 3 },
-  whose: { position: "absolute", left: space.screenX, right: space.screenX },
-  whoseTop: { top: 76 },
-  whoseBottom: { bottom: 12 },
-  bar: { paddingHorizontal: space.screenX, paddingTop: 12, paddingBottom: 28, gap: 12, borderTopWidth: 1 },
-  barRow: { flexDirection: "row", alignItems: "center", gap: 12 },
-  flex: { flex: 1 },
+  table: { position: "absolute", left: 0, right: 0, overflow: "hidden" },
+  origin: { position: "absolute", left: 0 },
+  lip: { position: "absolute", left: 0, right: 0, height: 4, backgroundColor: paint.ink },
+  beside: { flexDirection: "row", alignItems: "center", paddingLeft: 16 },
+  main: { flexGrow: 1, flexShrink: 1 },
+  names: { marginHorizontal: -16, paddingBottom: 6 },
+  surface: { position: "absolute", left: 0, right: 0 },
+  words: { position: "absolute", zIndex: 4 },
+  limit: { position: "absolute", left: 20, right: 20, textAlign: "center", fontFamily: FONT.title, fontSize: 19, lineHeight: 24, color: paint.cream },
 });

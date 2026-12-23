@@ -27,7 +27,7 @@ export function MainRow({ scene, label, onPress, step, waiting = false, second =
   const side =
     second ??
     (payer && (offer || payer.forfeit)
-      ? { label: g.t(payer.draw ? "penalty.drawForfeit" : "penalty.otherOne"), accessibilityLabel: g.t(payer.draw ? "penalty.drawForfeitFor" : "penalty.anotherFor", { name: payer.player.name }), onPress: offer ? act(offer) : () => undefined }
+      ? { label: g.t(payer.draw ? "penalty.drawForfeit" : "penalty.otherOne"), accessibilityLabel: payer.player.name ? g.t(payer.draw ? "penalty.drawForfeitFor" : "penalty.anotherFor", { name: payer.player.name }) : undefined, onPress: offer ? act(offer) : () => undefined }
       : null);
   const room = Math.min(frame.width, DOCK_WIDTH) - 32 - 26;
   const button = { height: frame.button, big: drunk, held: lock.locked || waiting, waiting, step };
