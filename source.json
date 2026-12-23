@@ -2733,6 +2733,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51338063098.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• Odd One Out is a safe each, and Moles is a miner's helmet each: a finger opens your secret, lifting it hides it",
+      "date": "2026-12-23T13:07:12Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51334419850.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Point Blank is a giant foam hand: it asks, counts to zero, then every finger comes back on the name",
@@ -2902,18 +2911,17 @@
       "appID": "app.soireecrew.mobile.preview",
       "tintColor": "F4B33D",
       "notify": false
-    },
-    {
-      "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51280712852.1",
-      "title": "Soirée Crew Preview 0.2.89 · OTA",
-      "caption": "• Offer the driver nothing with alcohol, and write evening dares in every language",
-      "date": "2026-12-23T08:04:11Z",
-      "appID": "app.soireecrew.mobile.preview",
-      "tintColor": "F4B33D",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-iphone-51338063098.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T13:07:12Z",
+      "notes": "• Odd One Out is a safe each, and Moles is a miner's helmet each: a finger opens your secret, lifting it hides it"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-iphone-51334419850.1",
       "channel": "preview",
