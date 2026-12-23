@@ -19,6 +19,8 @@ export * from "./games/fingerPick";
 export * from "./games/hiddenWord";
 export * from "./games/quickDraw";
 export * from "./games/crash";
+export * from "./missions";
+export * from "./teams";
 export { contentFor, type ContentLanguage } from "./content";
 export * from "./gribouille/engine";
 export * from "./gribouille/words";

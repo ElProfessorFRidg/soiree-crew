@@ -9,6 +9,15 @@ updates:
       time: "06:00"
       timezone: Europe/Paris
     open-pull-requests-limit: 15
+    # The Expo SDK chooses these three: a newer one does not build with it, and it held back every other
+    # update of its group for weeks. They move by hand, with the SDK. Their patches still come here.
+    ignore:
+      - dependency-name: "react-native"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "react"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "react-dom"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
     rebase-strategy: auto
     cooldown:
       default-days: 3

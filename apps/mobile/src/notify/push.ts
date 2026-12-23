@@ -11,6 +11,7 @@ import { useAppStore } from "@/state/store";
 import { showToast } from "@/ui/Toast";
 import { CHANNEL_OF, isSafety } from "./channels";
 import { CHANNELS, isKind, itemRoute, markRead, refreshInbox, type InboxItem, type NotificationKind } from "./inbox";
+import { isOnScreen } from "./onScreen";
 import { REMOTE_PUSH } from "./remote";
 import { genericCopy, itemText } from "./text";
 
@@ -170,6 +171,12 @@ export async function onNotificationHint(hint: { id: string; kind: string; alert
     // The chat has its own unread marks; the rest gets a short toast that opens it.
     if (kind === "chatMessage") return;
     if (isSafety(kind)) haptic.error();
+    // It has just changed under their eyes: a toast would only cover it.
+    if (isOnScreen(itemRoute(item))) {
+      haptic.confirmed();
+      void markRead([item.id]).catch(() => undefined);
+      return;
+    }
     const { language, hourCycle } = useAppStore.getState().preferences;
     const i18n = createTranslator(language);
     showToast({

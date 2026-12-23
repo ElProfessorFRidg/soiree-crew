@@ -16,6 +16,9 @@ export const NOTIFICATION_KINDS = [
   "partyMoved",
   "partyCancelled",
   "closingSoon",
+  "missionsOpen",
+  "missionClaim",
+  "moveOn",
   "outCall",
   "round",
   "recapReady",
@@ -127,6 +130,11 @@ export function itemRoute(item: Pick<InboxItem, "kind" | "partyId" | "refId"> & 
       return "/settings?section=security";
     case "pollOpened":
       return crew ? `/polls?crewId=${crew}` : "/(tabs)/crew";
+    case "missionsOpen":
+    case "missionClaim":
+      return party ? `/missions?partyId=${party}` : "/(tabs)";
+    case "moveOn":
+      return party ? `/plan?partyId=${party}` : "/(tabs)";
     case "outCall":
     case "gathering":
     case "partyCancelled":

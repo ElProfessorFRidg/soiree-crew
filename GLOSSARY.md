@@ -121,6 +121,10 @@ One word per concept, everywhere: code, database, API, docs, UI. Code and every 
 | Leaving the curve before the crash | `CurveExit` / get out | sortir | games.md §6, design-c.md §6 | O-64. design-c.md named it `CashOut`; games.md bans casino vocabulary, so `CurveExit`. Crash point: `CrashPoint` / crash. |
 | Hidden role and secret word | `HiddenRole` (impostor, double_agent), `SecretWord` | imposteur, agent double, mot | design-c.md §6 | O-61, O-62. |
 | Game records board | `HallOfFame` / hall of fame | Panthéon | design-b.md §6 | N-24. |
+| Secret missions, one player's task | `MissionRound`, `Mission` / secret missions, mission | missions secrètes, mission | games builder | N-41. The person a mission is about is the `target` (cible). |
+| Yes or no question with a penalty for the losing side | `Bet` / bet | pari | games builder | N-42. Sips or a forfeit, never money, coins or odds. The ban on the word in games.md §5 is about the mines and the curve, which look like casino games. |
+| One stop of the night, all of them | `Stop`, `stops` / stop, plan | étape, programme | party builder | N-43. Not the `Trip` (séjour). |
+| Teams drawn for a tournament | `teams`, `Bracket` / team, tournament | équipe, tournoi | games builder | O-92. A team is a side in a game for one evening, never the `Crew`. |
 | Game difficulty labels | `GameLevel` normal, hard, extreme / Normal, Hard, Extreme | Normal, Difficile, Extrême | games builder | O-45. One set for every game, from the Jeux board; settles C-03 for the labels. |
 | O-50 mixed deck game | `bigDeck` / The Big Deck | Le Grand Paquet | games builder | Our name, not S2M's. |
 | O-51 checkpoint card game | `tollRoad` / Toll Road | Le Péage | games builder | Checkpoint = booth / péage, customs = customs / douane. |

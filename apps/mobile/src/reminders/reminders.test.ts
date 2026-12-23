@@ -34,7 +34,7 @@ import { useAppStore } from "@/state/store";
 import type { DrinkEntry } from "@/sync/types";
 import { fr } from "@/i18n/fr";
 import { providePartyNow } from "./context";
-import { cancelHomeCheck, crossesPersonalLimit, muteUntilMorning, notifyRecapReady, refreshReminders, scheduleBirthdayReminders, scheduleHomeCheck, schedulePartyReminders, shownAt, takeBackRecap } from "./reminders";
+import { cancelHomeCheck, crossesPersonalLimit, muteUntilMorning, notifyRecapReady, refreshReminders, scheduleBirthdayReminders, scheduleHomeCheck, schedulePartyReminders, scheduleStopReminders, shownAt, takeBackRecap } from "./reminders";
 
 const MIN = 60_000;
 const start = new Date(2026, 5, 20, 22, 0).getTime();
@@ -249,6 +249,28 @@ describe("a party I said yes to (N-06)", () => {
     const said = [...Array(40).keys()].map((n) => `h${n}`);
     for (const id of said) await plan({ id, crewName: "", guest: { invitedBy: "Ana", mayBringCrew: false } });
     expect(said.some((id) => bodies.get(`party-soon-${id}`)!.includes("Ana"))).toBe(true);
+  });
+});
+
+describe("the next stop of the night (N-43)", () => {
+  const bar = { id: "bar", partyId: "p", name: "Le Zinc", at: start + 90 * MIN };
+  it("comes a quarter of an hour before, follows a stop that moves and goes with one that is removed", async () => {
+    await scheduleStopReminders([bar]);
+    expect(scheduled.get("stop-bar")).toBe(start + 75 * MIN);
+    expect(bodies.get("stop-bar")).toBe("Le Zinc");
+    expect(urls.get("stop-bar")).toBe("/plan?partyId=p");
+    await scheduleStopReminders([{ ...bar, at: start + 120 * MIN }]);
+    expect(scheduled.get("stop-bar")).toBe(start + 105 * MIN);
+    await scheduleStopReminders([]);
+    expect(scheduled.has("stop-bar")).toBe(false);
+  });
+
+  it("says nothing for a stop that is almost here, nor once reminders are muted until the morning", async () => {
+    await scheduleStopReminders([{ ...bar, at: start + 10 * MIN }]);
+    expect(scheduled.size).toBe(0);
+    useAppStore.setState({ remindersMutedUntil: start + 600 * MIN });
+    await scheduleStopReminders([bar]);
+    expect(scheduled.size).toBe(0);
   });
 });
 

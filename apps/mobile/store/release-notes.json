@@ -1,4 +1,18 @@
 {
+  "0.2.97": {
+    "fr": [
+      "Missions secrètes : chaque personne reçoit en secret une cible et une mission pour la soirée. Réussis la tienne, récupère celle de ta cible, et reste en jeu jusqu'au bout.",
+      "Paris de la soirée : pose une question, tout le monde répond oui ou non, et le camp qui perd prend les gorgées ou un gage.",
+      "Programme : les étapes de la soirée avec leurs heures, un rappel 15 minutes avant, et « On bouge » pour prévenir tout le monde d'un coup.",
+      "Équipes et tournoi : l'app tire les équipes au sort et tient le tableau, de la première manche à la finale."
+    ],
+    "en": [
+      "Secret missions: everyone gets a secret target and a mission for the night. Pull yours off, take over your target's, and stay in to the end.",
+      "Bets of the night: ask a question, everyone answers yes or no, and the losing side takes the sips or a forfeit.",
+      "Plan: the stops of the night with their times, a reminder 15 minutes before, and \"Let's move\" to tell everyone at once.",
+      "Teams and tournament: the app draws the teams and keeps the bracket, from the first round to the final."
+    ]
+  },
   "0.2.92": {
     "fr": [
       "Les 15 jeux ont été entièrement redessinés : une bombe qui porte ton prénom, une vraie roue, une fusée, deux portes, un coffre par personne, un carnet à dessin. Tes tables, tes réglages et tes records restent.",

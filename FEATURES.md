@@ -108,6 +108,7 @@ Phase 0 merge (2026-10-26): proposed IDs carry their source report in the summar
 | O-89 | P0 | Backstage (near Jeux.dc.html) | build | Penalty model shared by every game: N sips or a forfeit of the same size, per-player "no alcohol" switch, water-or-forfeit swap for a player at UI level 3, penalty counter never creates a drink. Source: games.md §2.0, §5 (proposed there as N-xx). |
 | O-90 | P0 | Backstage (near Jeux.dc.html) | build | Forfeit deck: forfeit cards in three sizes (small, medium, large), FR and EN, counted in the O-65 content budget. Source: games.md §5. |
 | O-91 | P1 | Backstage (near JeuxAction.dc.html) | build | Table style for passing games: the phone stays on the table and the holder taps their name; suggested automatically at UI levels 2 and 3. Source: games.md §2.2, §5. |
+| O-92 | P1 | Games tab | build | Teams and tournament: teams drawn among the people at the table, with a knockout bracket for any game that has a winner. Stays on the phone, for one evening. |
 
 ## The Bar (recipes)
 
@@ -222,6 +223,9 @@ O-71 to O-75, O-79 and O-80 are retired as-is per the `<decision>` in `PROMPT.md
 | N-38 | P1 | Crew tab | build | Several crews per person with a kind (friends, school, family, work, sport, other); the radar shows the crew picked at the top. |
 | N-39 | P1 | Crew tab | build | Open crews: an admin lists the crew on the server and anyone signed in there joins without an invite; the crew tab searches them. |
 | N-40 | P1 | Connect screen | build | Public servers: a server presents itself (GET /v1/info: name, description, public); builds list known public servers to pick from instead of typing an address. |
+| N-41 | P1 | Party screen | build | Secret missions: a game that runs all night on everyone's phone. Each player gets a target and a mission in an envelope read by holding a finger on it; the target confirms, leaves the game, and the hunter inherits their target. The last one in wins. The server deals, keeps the secrets and settles. |
+| N-42 | P1 | Party screen | build | Bets of the night: yes or no questions between the people at a party, for sips or a forfeit, never money. A pick is final; the losing side admits it, or two people agree on the result. |
+| N-43 | P1 | Party screen | build | Plan of the night: the stops with their times, a signal to leave that reaches everyone, and a reminder on the phone 15 minutes before each stop. |
 
 ## Crew safety
 

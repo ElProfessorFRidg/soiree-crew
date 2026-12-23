@@ -40,6 +40,12 @@ export const KINDS = {
   closingSoon: { channel: "party", safety: false, canWait: false, category: null },
   /** AC-07: a member logged a drink in the live party; the others present can confirm it so it counts on the crew board. */
   confirmDrink: { channel: "party", safety: false, canWait: false, category: "party" },
+  /** N-41: someone opened a round of missions; it starts once enough people are in. */
+  missionsOpen: { channel: "party", safety: false, canWait: false, category: "party" },
+  /** N-41: to the target alone: "got you", true or not? */
+  missionClaim: { channel: "party", safety: false, canWait: false, category: "party" },
+  /** N-43: everyone moves to the next stop of the plan. */
+  moveOn: { channel: "party", safety: false, canWait: false, category: "party" },
   /** O-41 */
   recapReady: { channel: "party", safety: false, canWait: true, category: "party" },
   /** TER-04: a venue changed boss; `mine` when it was taken from the recipient. */
@@ -67,7 +73,7 @@ export const KINDS = {
 } as const satisfies Record<string, KindSpec>;
 
 /** About one moment of one night: a day later there is nothing left to do or to check. */
-export const PASSING_KINDS = ["crewNearby", "gathering", "partyStarted", "partySoon", "closingSoon", "confirmDrink", "overtaken", "quietMember", "danger", "unwell", "homeCheck", "notHome"] as const satisfies readonly (keyof typeof KINDS)[];
+export const PASSING_KINDS = ["crewNearby", "gathering", "partyStarted", "partySoon", "closingSoon", "confirmDrink", "missionsOpen", "missionClaim", "moveOn", "overtaken", "quietMember", "danger", "unwell", "homeCheck", "notHome"] as const satisfies readonly (keyof typeof KINDS)[];
 
 export type NotificationKind = keyof typeof KINDS;
 export const KIND_NAMES = Object.keys(KINDS) as NotificationKind[];
