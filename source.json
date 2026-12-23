@@ -2733,6 +2733,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51292802132.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• Keep the games redesign prototypes and their critiques",
+      "date": "2026-12-23T09:17:14Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51291003765.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Always answer \"I'm home\" from the lock screen",
@@ -2902,18 +2911,17 @@
       "appID": "app.soireecrew.mobile.preview",
       "tintColor": "F4B33D",
       "notify": false
-    },
-    {
-      "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51250227744.1",
-      "title": "Soirée Crew Preview 0.2.89 · OTA",
-      "caption": "• Ask for tonight's answer where the person is, with who is already there",
-      "date": "2026-12-23T04:59:03Z",
-      "appID": "app.soireecrew.mobile.preview",
-      "tintColor": "F4B33D",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-iphone-51292802132.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T09:17:14Z",
+      "notes": "• Keep the games redesign prototypes and their critiques"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-iphone-51291003765.1",
       "channel": "preview",
