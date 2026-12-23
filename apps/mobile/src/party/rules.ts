@@ -114,6 +114,22 @@ export function planActions(
 /** JOY-12: a dare is for the evening: not over breakfast on a trip, not in bed. */
 export const dareTime = (kind: string | undefined, home: boolean, hour: number, dayBoundaryHour: number): boolean => !home && (kind !== "trip" || hour >= TRIP_EVENING_HOUR || hour < dayBoundaryHour);
 
+/**
+ * The dare of a crew's night: the same on every phone, and never one of the last nights again.
+ * The crew's own dares take every other night, so three of them do not come back every weekend.
+ */
+export function dareOf(own: readonly string[], deck: readonly string[], crewId: string, night: string): { dare: string | undefined; ours: boolean } {
+  const day = Math.round(Date.parse(`${night}T00:00:00Z`) / 86_400_000);
+  const ours = own.length > 0 && (day % 2 === 0 || deck.length === 0);
+  const pool = ours ? own : deck;
+  if (!pool.length) return { dare: undefined, ours: false };
+  let start = 0;
+  for (const c of crewId) start = (start * 31 + c.charCodeAt(0)) >>> 0;
+  // One step per night the pool is used: every card goes by before the first one comes back.
+  const turn = own.length > 0 && deck.length > 0 ? Math.floor(day / 2) : day;
+  return { dare: pool[(start + turn) % pool.length], ours };
+}
+
 export const liveRoute = (partyId: string) => ({ pathname: "/live" as const, params: { id: partyId } });
 
 /** A night leads to what it is now: the live screen while it goes on, its recap once over. */

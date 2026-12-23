@@ -67,6 +67,16 @@ export function useHousePintHere(): HousePintHere | null {
   };
 }
 
+/** The same, outside React: the strength this phone last heard of. */
+export function housePintAbvAt(venueId: string | null): number | null {
+  if (!venueId) return null;
+  const entry = useHousePints.getState().byVenue[venueId];
+  const summary = Object.values(useVenueData.getState().byCrew).flatMap((crew) => crew.venues).find((v) => v.id === venueId);
+  const kind = entry?.kind ?? summary?.kind;
+  if (!kind || kind === "home") return null;
+  return entry ? entry.abv : (summary?.housePintAbv ?? null);
+}
+
 /** Shown at once, sent to the server, rolled back with the reason if it refuses (SYNC-03). */
 export async function setHousePint(here: HousePintHere, abv: number | null, i18n: Translator): Promise<void> {
   const before = useHousePints.getState().byVenue[here.venueId];

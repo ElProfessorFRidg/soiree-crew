@@ -1,6 +1,6 @@
 import { AppState, Platform } from "react-native";
-import { lastDrink, logDrink } from "@/drinks/actions";
-import { defaultPreset, presetFromEntry } from "@/drinks/presets";
+import { logDrink } from "@/drinks/actions";
+import { pourNow } from "@/drinks/pourNow";
 import { useCrewData } from "@/server/crewData";
 import { buildWater, useAppStore, whenHydrated } from "@/state/store";
 import { submit } from "@/sync/engine";
@@ -12,15 +12,12 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 /** QOL-25: what was tapped on the widget becomes real drinks and water, at the time of each tap. */
 export async function drainWidgetQueue(): Promise<void> {
   if (Platform.OS !== "android") return;
-  // "Same again" repeats the last drink, so the app's own state comes first.
+  // "Same again" reads what was drunk so far, so the app's own state comes first.
   await whenHydrated();
   const taps = await takeQueue();
   for (const tap of taps) {
     if (tap.kind === "water") submit({ kind: "water.add", water: buildWater(tap.at) });
-    else {
-      const last = lastDrink();
-      logDrink(last ? presetFromEntry(last) : defaultPreset(useAppStore.getState().preferences.unitSystem), tap.at, null, true);
-    }
+    else logDrink(pourNow(tap.at), tap.at, null, true);
   }
 }
 

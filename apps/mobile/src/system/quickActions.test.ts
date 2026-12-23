@@ -6,7 +6,7 @@ vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
 vi.mock("expo-quick-actions", () => ({}));
 vi.mock("expo-quick-actions/router", () => ({ useQuickActionRouting: () => undefined }));
 vi.mock("@/drinks/actions", () => ({}));
-vi.mock("@/drinks/presets", () => ({}));
+vi.mock("@/drinks/pourNow", () => ({}));
 vi.mock("@/drinks/undoToast", () => ({}));
 vi.mock("@/motion/haptics", () => ({ haptic: { confirmed: () => undefined } }));
 vi.mock("@/state/store", () => ({}));

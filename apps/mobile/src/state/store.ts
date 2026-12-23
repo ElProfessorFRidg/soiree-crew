@@ -107,6 +107,8 @@ export interface AppState {
   nudgesOn: boolean;
   /** The curve was zoomed once: its hint has done its job. */
   zoomKnown: boolean;
+  /** The dare of the night already done: `partyId:night`. */
+  dareDone: string | null;
   /** The reminder an hour before a party I go to; follows the "partySoon" switch of the notification settings. */
   partyReminderOn: boolean;
   /** "Rappel quand t'es de sortie": background location, off until switched on (location/outing.ts). */
@@ -243,6 +245,7 @@ export const useAppStore = create<AppState>()(
       nudgesOn: true,
       partyReminderOn: true,
       zoomKnown: false,
+      dareDone: null,
       outingNudgeOn: false,
       crewDetectOn: false,
       driveAlertOn: null,

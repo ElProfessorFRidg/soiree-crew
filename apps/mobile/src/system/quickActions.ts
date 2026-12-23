@@ -2,8 +2,8 @@ import { useEffect } from "react";
 import { Platform } from "react-native";
 import * as QuickActions from "expo-quick-actions";
 import { useQuickActionRouting } from "expo-quick-actions/router";
-import { lastDrink, logDrink, logWater } from "@/drinks/actions";
-import { defaultPreset, presetFromEntry } from "@/drinks/presets";
+import { logDrink, logWater } from "@/drinks/actions";
+import { pourNow } from "@/drinks/pourNow";
 import { offerUndo, offerWaterUndo } from "@/drinks/undoToast";
 import type { Translator } from "@/i18n";
 import { haptic } from "@/motion/haptics";
@@ -42,8 +42,7 @@ export function runQuickAction(action: QuickAction, i18n: Translator): void {
     return;
   }
   const { preferences } = useAppStore.getState();
-  const last = lastDrink();
-  const drink = logDrink(last ? presetFromEntry(last) : defaultPreset(preferences.unitSystem), Date.now());
+  const drink = logDrink(pourNow(), Date.now());
   if (drink) offerUndo(drink, i18n, preferences.hourCycle);
 }
 

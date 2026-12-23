@@ -6,12 +6,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { POISONING_CARD_THRESHOLD, type UiLevel } from "@crew/bac";
 import { duration, size, space } from "@crew/design-tokens";
 import type { BacUnit } from "@crew/units";
-import { lastDrink, logDrink, logWater } from "@/drinks/actions";
+import { logDrink, logWater } from "@/drinks/actions";
 import { offerUndo, offerWaterUndo } from "@/drinks/undoToast";
 import { againLabel, alternateUnit, bacText, drinkShortLabel, firstLabel, glassesText, unitCycle } from "@/drinks/display";
 import { lastEveningOf, tonightOf } from "@/drinks/evening";
-import { defaultPreset, presetFromEntry } from "@/drinks/presets";
-import { withHousePint } from "@/drinks/catalogue";
+import { pourNow } from "@/drinks/pourNow";
 import { useHousePintHere } from "@/drinks/housePint";
 import { drinkKey } from "@/drinks/myRow";
 import { MyDrinksRow } from "@/drinks/MyDrinksRow";
@@ -200,8 +199,8 @@ export function PartyScreen() {
   const tonight = useTonight(now);
   const { level, manual } = useUiLevel(live?.estimate.bac ?? 0, now);
   const pendingDrink = tonight.drinks.some((d) => d.sync !== "saved");
-  // At a bar whose house pint the crew set, Encore pours that strength.
-  const houseAbv = useHousePintHere()?.abv ?? null;
+  // At a bar whose house pint the crew set, Encore pours that strength (pourNow reads it).
+  useHousePintHere();
 
   useEffect(() => {
     useLevelNow.setState({ level });
@@ -221,8 +220,8 @@ export function PartyScreen() {
   if (!live) return <NoEstimateParty />;
 
   const again = (() => {
-    const last = lastDrink();
-    const preset = withHousePint(last ? presetFromEntry(last) : defaultPreset(preferences.unitSystem), houseAbv);
+    // The clock of the phone, not the screen's: the drink logged a second ago is the one to repeat.
+    const preset = pourNow();
     // A named drink shows its short name alone next to the "+", which already says "again": "Encore :
     // Flash vodka Red Bull" does not fit the button. Screen readers still hear the whole sentence.
     const label = tonight.drinks.length ? againLabel(preset, i18n) : firstLabel(preset, i18n);
@@ -323,7 +322,7 @@ function NoEstimateParty() {
       <ScrollView contentContainerStyle={[styles.content, { paddingLeft: spacing.left, paddingRight: spacing.right, paddingTop: spacing.top, paddingBottom: spacing.bottom }]} contentInsetAdjustmentBehavior="never">
         <SosBanner />
         <View style={styles.header}>
-          <View style={styles.flex}>
+          <View style={styles.headerText}>
             <BrandMark />
             <PartyTitle i18n={i18n} />
           </View>
@@ -626,7 +625,7 @@ function LevelZero(props: LevelProps) {
   return (
     <>
       <View style={styles.header}>
-        <View style={styles.flex}>
+        <View style={styles.headerText}>
           <BrandMark />
           <Greeting i18n={i18n} live={props.live} now={now} tonight={props.tonight} />
           <PartyTitle i18n={i18n} morning={props.morning} />
@@ -700,7 +699,7 @@ function LevelOne(props: LevelProps) {
   return (
     <>
       <View style={styles.header}>
-        <View style={styles.flex}>
+        <View style={styles.headerText}>
           <BrandMark />
           <Greeting i18n={i18n} live={props.live} now={props.now} tonight={props.tonight} />
           <Text variant="h3">{i18n.t(props.morning ? "party.thisMorning" : "party.tonight")}</Text>
@@ -884,6 +883,7 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   header: { flexDirection: "row", alignItems: "center", gap: 12 },
+  headerText: { flex: 1, minWidth: 0, gap: 6 },
   dashboard: { gap: 24, alignItems: "stretch" },
   dashboardColumn: { minWidth: 0, gap: 14 },
   flex: { flex: 1 },

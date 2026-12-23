@@ -128,3 +128,11 @@ export function presetFromEntry(entry: { presetId: string; kind: DrinkKind; volu
     ...(entry.name ? { name: entry.name } : {}),
   };
 }
+
+/** Draught kinds poured from the bar's tap: the house pint strength applies to them. */
+const DRAUGHT_KINDS: ReadonlySet<DrinkKind> = new Set(["demi", "pint", "halfPint"]);
+
+/** The bar's house strength on a draught pint or demi, when nothing more precise was said. */
+export function withHousePint(preset: DrinkPreset, houseAbv: number | null): DrinkPreset {
+  return houseAbv !== null && DRAUGHT_KINDS.has(preset.kind) ? { ...preset, abv: houseAbv } : preset;
+}

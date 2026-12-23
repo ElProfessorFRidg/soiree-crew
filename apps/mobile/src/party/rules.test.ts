@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { currentParty, endedParty, eveningStart, homeActionParty, homeCheckPlan, homeCheckView, homeStill, liveRoute, paceTrend, planActions, silenceMs, wasThere, type PartyTimes } from "./rules";
+import { currentParty, dareOf, endedParty, eveningStart, homeActionParty, homeCheckPlan, homeCheckView, homeStill, liveRoute, paceTrend, planActions, silenceMs, wasThere, type PartyTimes } from "./rules";
 
 const HOUR = 3_600_000;
 const at = (hour: number, minute = 0, day = 19) => new Date(2026, 11, day, hour, minute).getTime();
@@ -157,6 +157,29 @@ describe("where the evening starts", () => {
     expect(eveningStart(night("a"))).toBe(at(21));
     expect(eveningStart(night("a", { kind: "trip" }))).toBeNull();
     expect(eveningStart(null)).toBeNull();
+  });
+});
+
+describe("the dare of the night", () => {
+  const deck = ["a", "b", "c", "d", "e"];
+  const nights = Array.from({ length: 10 }, (_, i) => `2026-12-${String(i + 10)}`);
+
+  it("goes through the whole deck before one comes back", () => {
+    const seen = nights.slice(0, 5).map((night) => dareOf([], deck, "crew", night).dare);
+    expect(new Set(seen).size).toBe(5);
+    expect(dareOf([], deck, "crew", nights[5]!).dare).toBe(seen[0]);
+  });
+
+  it("shares the nights with the crew's own", () => {
+    const drawn = nights.map((night) => dareOf(["x", "y"], deck, "crew", night));
+    expect(new Set(drawn.filter((d) => d.ours).map((d) => d.dare))).toEqual(new Set(["x", "y"]));
+    expect(drawn.filter((d) => d.ours)).toHaveLength(5);
+    expect(new Set(drawn.filter((d) => !d.ours).map((d) => d.dare)).size).toBe(5);
+  });
+
+  it("does without a deck, and says nothing without any card", () => {
+    expect(nights.slice(0, 2).map((night) => dareOf(["x"], [], "crew", night).dare)).toEqual(["x", "x"]);
+    expect(dareOf([], [], "crew", nights[0]!)).toEqual({ dare: undefined, ours: false });
   });
 });
 

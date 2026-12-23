@@ -18,7 +18,7 @@ import {
 import { createTranslator, type Translator } from "@/i18n";
 import { useAppStore } from "@/state/store";
 import { drinkLabel, strengthText } from "./display";
-import { CATALOGUE_PREFIX, type CustomDrink, type DrinkKind, type DrinkPreset } from "./presets";
+import { CATALOGUE_PREFIX, withHousePint, type CustomDrink, type DrinkKind, type DrinkPreset } from "./presets";
 
 const FR = createTranslator("fr");
 const EN = createTranslator("en");
@@ -42,9 +42,6 @@ export const GROUP_OF_KIND: Readonly<Record<DrinkKind, DrinkGroup | null>> = {
 
 /** Tiles named after their glass: a brand picked under them keeps the tile's size ("Pinte" + Kasteel is a pint). */
 export const SIZED_KINDS: ReadonlySet<DrinkKind> = new Set(["demi", "pint", "halfPint", "largeWine", "shot", "double"]);
-
-/** Draught kinds poured from the bar's tap: the house pint strength applies to them. */
-const DRAUGHT_KINDS: ReadonlySet<DrinkKind> = new Set(["demi", "pint", "halfPint"]);
 
 /**
  * A catalogue drink's name in the app language and the country the user drinks in: "Panaché" in
@@ -95,11 +92,6 @@ export function presetFromCatalogue(drink: CatalogueDrink, i18n: Translator, vol
     feminine: false,
     name: catalogueLabel(drink, i18n),
   };
-}
-
-/** The bar's house strength on a draught pint or demi, when nothing more precise was said. */
-export function withHousePint(preset: DrinkPreset, houseAbv: number | null): DrinkPreset {
-  return houseAbv !== null && DRAUGHT_KINDS.has(preset.kind) ? { ...preset, abv: houseAbv } : preset;
 }
 
 /**

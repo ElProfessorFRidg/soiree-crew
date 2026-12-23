@@ -122,6 +122,15 @@ describe("client feature failures", () => {
     await expect(api("/v1/sos", { method: "POST", body: {} })).resolves.toEqual({ ok: true });
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
+  it("says a plain refusal without a support code, and keeps it where someone may have to report it", () => {
+    const translator = { t: (key: string) => key } as unknown as Parameters<typeof failureMessage>[1];
+    const said = (status: number, code: string) => failureMessage(new ApiError({ kind: "http", status, code } as ConstructorParameters<typeof ApiError>[0]), translator);
+    expect(said(401, "credentials_invalid")).toBe("serverCodes.credentials_invalid");
+    expect(said(403, "not_going")).toBe("serverCodes.not_going");
+    expect(said(400, "invalid")).toBe("serverCodes.invalid (SC_HTTP_400)");
+    expect(said(400, "never_heard_of")).toBe("crew.serverError (SC_HTTP_400)");
+    expect(said(500, "internal")).toBe("diagnostics.serverFailure (SC_HTTP_500)");
+  });
   it("honors server retry delays across reads without delaying safety actions", async () => {
     const fetcher = vi.fn().mockResolvedValueOnce(new Response('{"error":"too_many_attempts"}', { status: 429, headers: { "retry-after": "30" } })).mockResolvedValueOnce(new Response('{"ok":true}', { status: 201 })).mockResolvedValueOnce(new Response('{"places":[]}', { status: 200 }));
     vi.stubGlobal("fetch", fetcher);

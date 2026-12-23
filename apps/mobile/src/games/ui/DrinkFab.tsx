@@ -1,7 +1,7 @@
 import { StyleSheet, type StyleProp, type ViewStyle } from "react-native";
 import { radius, size } from "@crew/design-tokens";
-import { lastDrink, logDrink } from "@/drinks/actions";
-import { defaultPreset, presetFromEntry } from "@/drinks/presets";
+import { logDrink } from "@/drinks/actions";
+import { pourNow } from "@/drinks/pourNow";
 import { offerUndo } from "@/drinks/undoToast";
 import { useT } from "@/i18n";
 import { useAppStore } from "@/state/store";
@@ -20,14 +20,12 @@ export function DrinkFab({ style, inHeader = false }: { style?: StyleProp<ViewSt
   const i18n = useT();
   const g = useGameT();
   const ui = useGameUi();
-  const preferences = useAppStore((s) => s.preferences);
+  const hourCycle = useAppStore((s) => s.preferences.hourCycle);
   const box = inHeader ? size.iconButton : ui.big ? 72 : size.fab;
 
   const onPress = () => {
-    const last = lastDrink();
-    const preset = last ? presetFromEntry(last) : defaultPreset(preferences.unitSystem);
-    const drink = logDrink(preset, Date.now());
-    if (drink) offerUndo(drink, i18n, preferences.hourCycle);
+    const drink = logDrink(pourNow(), Date.now());
+    if (drink) offerUndo(drink, i18n, hourCycle);
   };
 
   return (

@@ -18,7 +18,6 @@ import {
   readOrder,
   searchCatalogue,
   SIZED_KINDS,
-  withHousePint,
 } from "@/drinks/catalogue";
 import { CustomDrinkEditor } from "@/drinks/CustomDrinkEditor";
 import { DrinkThumb } from "@/drinks/DrinkThumb";
@@ -33,7 +32,7 @@ import { HousePintRow } from "@/drinks/HousePintRow";
 import { keepInMyDrinks } from "@/drinks/keep";
 import { SuggestionCard, type Suggestion } from "@/drinks/OrderSuggestions";
 import { offerUndo } from "@/drinks/undoToast";
-import { presetFromCustom, presetsFor, type CustomDrink, type DrinkPreset } from "@/drinks/presets";
+import { presetFromCustom, presetsFor, withHousePint, type CustomDrink, type DrinkPreset } from "@/drinks/presets";
 import { createTranslator, useT, type Translator } from "@/i18n";
 import { formatClock } from "@/i18n/format";
 import { easings } from "@/motion/easing";

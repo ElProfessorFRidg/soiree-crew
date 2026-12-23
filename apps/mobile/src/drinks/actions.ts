@@ -81,11 +81,3 @@ export function removeWater(water: WaterEntry): void {
   submit({ kind: "water.remove", water });
   void refreshReminders();
 }
-
-/** "Same again" (QOL-01): the most recent drink by the time it was drunk. */
-export function lastDrink(): DrinkEntry | undefined {
-  const drinks = useAppStore.getState().drinks;
-  let latest: DrinkEntry | undefined;
-  for (const drink of drinks) if (!latest || drink.consumedAt > latest.consumedAt) latest = drink;
-  return latest;
-}
