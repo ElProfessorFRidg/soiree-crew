@@ -27,11 +27,13 @@ interface Props {
   toggles?: boolean;
   label: string;
   calm: boolean;
+  /** The name in the middle, as on the tiles it stands in for. */
+  centred?: boolean;
   onPress: (id: string) => void;
 }
 
 /** A painted board with somebody's name: the way to point at a person in every game. */
-export const PersonBoard = memo(function PersonBoard({ id, name, width, height, largest, count = 0, dry = false, on = false, held, toggles = false, label, calm, onPress }: Props) {
+export const PersonBoard = memo(function PersonBoard({ id, name, width, height, largest, count = 0, dry = false, on = false, held, toggles = false, label, calm, centred = false, onPress }: Props) {
   const tones = personTones(id);
   const pad = Math.min(14, width * 0.07);
   const icon = Math.min(30, height * 0.4);
@@ -50,7 +52,7 @@ export const PersonBoard = memo(function PersonBoard({ id, name, width, height, 
       style={{ width, height }}
     >
       {({ pressed }) => (
-        <View style={[styles.board, { paddingHorizontal: pad, backgroundColor: on ? paint.ink : tones.band, borderColor: on ? paint.cream : paint.ink, transform: [{ translateY: pressed ? SINK : 0 }] }]}>
+        <View style={[styles.board, centred && styles.centred, { paddingHorizontal: pad, backgroundColor: on ? paint.ink : tones.band, borderColor: on ? paint.cream : paint.ink, transform: [{ translateY: pressed ? SINK : 0 }] }]}>
           {on ? null : <View style={[styles.shade, { backgroundColor: tones.edge }]} />}
           <Text style={{ fontFamily: FONT.numeral, fontSize: size, lineHeight: size * 1.12, color: on ? tones.band : paint.ink }} numberOfLines={1} allowFontScaling={false}>
             {name}
@@ -72,6 +74,7 @@ export const PersonBoard = memo(function PersonBoard({ id, name, width, height, 
 
 const styles = StyleSheet.create({
   board: { flex: 1, borderWidth: EDGE, borderRadius: 8, overflow: "hidden", flexDirection: "row", alignItems: "center", gap: 8 },
+  centred: { justifyContent: "center", borderRadius: 12 },
   shade: { position: "absolute", left: 0, right: 0, bottom: 0, height: 7 },
   right: { marginLeft: "auto", flexDirection: "row", alignItems: "center", gap: 6 },
 });

@@ -509,11 +509,11 @@ export const it: GameMessages = {
     },
     crash: {
       name: "Più su",
-      tagline: "La curva sale, il numero pure. Esci prima del crash.",
+      tagline: "Il razzo sale, il numero pure. Esci prima del crash.",
       rule1: "Il numero è quanto costa il crash a chi è ancora dentro.",
       rule2: "Tocca il tuo nome per uscire, quando vuoi. Non si torna indietro.",
       rule3: "Chi esce prima di tutti paga un po' se escono anche altri. In Difficile ed Estremo, l'uscita migliore distribuisce.",
-      start: "Fai partire la curva",
+      start: "Accendi il razzo",
       atStake: "in gioco",
       hint: "Tocca il tuo nome per uscire.",
       exitAt: "Fuori a {stake}",
@@ -522,7 +522,8 @@ export const it: GameMessages = {
       everyoneOut: "Tutti fuori in tempo.",
       award: { one: "{name} dà {count} penalità. A chi?", other: "{name} dà {count} penalità. A chi?" },
       next: "Manche successiva",
-      curve: "Curva a {stake}",
+      curve: "Razzo a {stake}",
+      firstOut: "Prima uscita",
     },
   },
 };

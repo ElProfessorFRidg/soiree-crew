@@ -509,11 +509,11 @@ export const es: GameMessages = {
     },
     crash: {
       name: "Sube que sube",
-      tagline: "La curva sube y la cifra también. Sal antes del crash.",
+      tagline: "El cohete sube y la cifra también. Sal antes del crash.",
       rule1: "La cifra es lo que cuesta el crash a quien siga dentro.",
       rule2: "Toca tu nombre para salir cuando quieras. No hay vuelta atrás.",
       rule3: "Quien sale primero paga un poco si otras personas salen también. En Difícil y Extremo, la mejor salida reparte.",
-      start: "Lanzar la curva",
+      start: "Encender la mecha",
       atStake: "en juego",
       hint: "Toca tu nombre para salir.",
       exitAt: "Fuera en {stake}",
@@ -522,7 +522,8 @@ export const es: GameMessages = {
       everyoneOut: "Todo el mundo ha salido a tiempo.",
       award: { one: "{name} reparte {count} castigo. ¿A quién?", other: "{name} reparte {count} castigos. ¿A quién?" },
       next: "Siguiente ronda",
-      curve: "Curva en {stake}",
+      curve: "Cohete en {stake}",
+      firstOut: "Primera salida",
     },
   },
 };

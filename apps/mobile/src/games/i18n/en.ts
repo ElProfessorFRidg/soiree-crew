@@ -509,11 +509,11 @@ export const en: GameMessages = {
     },
     crash: {
       name: "Bail Out",
-      tagline: "The curve climbs and so does the number. Get out before it crashes.",
+      tagline: "The rocket climbs and so does the number. Get out before it crashes.",
       rule1: "The number is what the crash costs anyone still in.",
       rule2: "Tap your name to get out, whenever you like. No going back.",
       rule3: "First one out pays a little if others get out too. On Hard and Extreme, the best exit hands some out.",
-      start: "Start the curve",
+      start: "Light it",
       atStake: "at stake",
       hint: "Tap your name to get out.",
       exitAt: "Out at {stake}",
@@ -522,7 +522,8 @@ export const en: GameMessages = {
       everyoneOut: "Everyone got out in time.",
       award: { one: "{name} hands out {count} penalty. To who?", other: "{name} hands out {count} penalties. To who?" },
       next: "Next round",
-      curve: "Curve at {stake}",
+      curve: "Rocket at {stake}",
+      firstOut: "First one out",
     },
   },
 };
