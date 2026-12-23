@@ -5839,6 +5839,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51252841636.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• Let an encrypted chat start again when none of its phones can answer",
+      "date": "2026-12-23T05:12:45Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51250227744.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Ask for tonight's answer where the person is, with who is already there",
@@ -6024,20 +6033,17 @@
       "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.79-preview.52%2Bbuild.401/soiree-crew-ipad-unsigned.ipa",
       "appID": "app.soireecrew.mobile.preview",
       "notify": false
-    },
-    {
-      "identifier": "preview-0.2.78-400",
-      "title": "Soirée Crew Preview 0.2.78 (400)",
-      "caption": "• Bump the expo-sdk group across 1 directory with 12 updates\n• Bump react-native-qrcode-svg (#49)\n• Bump the other-patches group with 4 updates (#47)",
-      "date": "2026-12-04T06:02:44Z",
-      "tintColor": "F4B33D",
-      "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.78-preview.51%2Bbuild.400/ipad/banner.png",
-      "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.78-preview.51%2Bbuild.400/soiree-crew-ipad-unsigned.ipa",
-      "appID": "app.soireecrew.mobile.preview",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-ipad-51252841636.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T05:12:45Z",
+      "notes": "• Let an encrypted chat start again when none of its phones can answer"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-ipad-51250227744.1",
       "channel": "preview",
