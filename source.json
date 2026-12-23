@@ -2733,6 +2733,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51329059380.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• Never Have I Ever is a machine of trapdoors: own up, and everybody falls at the same time",
+      "date": "2026-12-23T12:27:39Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51327967508.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Short Straw is a mousetrap under every finger: they snap one after the other, and the last one is for you",
@@ -2902,18 +2911,17 @@
       "appID": "app.soireecrew.mobile.preview",
       "tintColor": "F4B33D",
       "notify": false
-    },
-    {
-      "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51272199314.1",
-      "title": "Soirée Crew Preview 0.2.89 · OTA",
-      "caption": "• Start every game with cards nobody has seen, and write 190 more",
-      "date": "2026-12-23T07:11:44Z",
-      "appID": "app.soireecrew.mobile.preview",
-      "tintColor": "F4B33D",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-iphone-51329059380.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T12:27:39Z",
+      "notes": "• Never Have I Ever is a machine of trapdoors: own up, and everybody falls at the same time"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-iphone-51327967508.1",
       "channel": "preview",
