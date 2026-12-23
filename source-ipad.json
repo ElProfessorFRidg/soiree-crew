@@ -5839,6 +5839,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51326523318.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• Face-off is two fists that hit each other: the loser ends flat, with their name on it",
+      "date": "2026-12-23T12:07:16Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51324904086.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• The Toll Road is a real road now: your car, five gates, and a boom that lifts or lands on the roof",
@@ -6008,18 +6017,17 @@
       "appID": "app.soireecrew.mobile.preview",
       "tintColor": "F4B33D",
       "notify": false
-    },
-    {
-      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51268194939.1",
-      "title": "Soirée Crew Preview 0.2.89 · OTA",
-      "caption": "• Say where a party is, and remind each person once",
-      "date": "2026-12-23T06:48:35Z",
-      "appID": "app.soireecrew.mobile.preview",
-      "tintColor": "F4B33D",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-ipad-51326523318.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T12:07:16Z",
+      "notes": "• Face-off is two fists that hit each other: the loser ends flat, with their name on it"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-ipad-51324904086.1",
       "channel": "preview",
