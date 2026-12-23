@@ -139,6 +139,7 @@ export const es: GameMessages = {
     round: "Ronda {round} de {rounds}",
     roundOpen: "Ronda {round}",
     then: "luego {name}",
+    to: "Turno de {name}",
     timeLeft: "{seconds} s",
     timerLabel: "Tiempo de la ronda",
   },
@@ -153,6 +154,9 @@ export const es: GameMessages = {
     anotherFor: "Otra prenda para {name}",
     forfeitFor: "Prenda para {name}",
     nobody: "Nadie se lleva nada.",
+    everyone: "Todo el mundo",
+    people: { one: "{count} persona", other: "{count} personas" },
+    forfeits: "Prendas",
   },
   end: {
     title: "Fin de la partida",
@@ -216,6 +220,8 @@ export const es: GameMessages = {
       confirm: "Confirmar",
       activeRule: "Regla activa",
       brokeRule: "Alguien se la ha saltado",
+      brokeShort: "¿Se la saltó?",
+      drawsNext: "Roba {name}",
       whoBroke: "¿Quién se la ha saltado?",
     },
     tollRoad: {
@@ -299,7 +305,7 @@ export const es: GameMessages = {
     wheel: {
       name: "La Ruleta",
       tagline: "Gira, frena y elige.",
-      rule1: "Una porción por participante.",
+      rule1: "Cada participante tiene la misma parte de la ruleta.",
       rule2: "Frena de verdad. El resultado sale cuando se para, ni un segundo antes.",
       rule3: "El nombre que quede bajo la flecha se lleva el castigo.",
       spin: "Girar la ruleta",
@@ -360,6 +366,7 @@ export const es: GameMessages = {
       stop: "Me planto",
       give: { one: "{name} tiene {count} castigo para repartir. Toca quién se lo lleva.", other: "{name} tiene {count} castigos para repartir. Toca quién se lleva cada uno." },
       giveAll: { one: "{name} reparte {count} castigo. Toca quién se lo lleva.", other: "{name} reparte {count} castigos. Toca quién se los lleva todos." },
+      given: "Todo repartido.",
       boom: "Mina.",
       continue: "Siguiente",
       gridEnd: "Cuadrícula terminada.",

@@ -3,9 +3,9 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 import Svg, { Path } from "react-native-svg";
 import { paint } from "./colours";
+import { HEADER_HEIGHT } from "./frame";
 import { FONT } from "./metrics";
 
-export const HEADER_HEIGHT = 44;
 const TARGET = 44;
 /** Late in the night a near miss on the players must not log a drink. */
 const CUP_APART = 12;

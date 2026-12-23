@@ -1,20 +1,26 @@
-import { lerp } from "../shapes";
-import { R } from "./geometry";
+import { lerp } from "./shapes";
 
 export interface ShelfItem {
   index: number;
   x: number;
-  radius: number;
+  /** What one unit of the drawing measures. */
+  unit: number;
 }
 export interface Shelf {
-  /** Where the bombs of this row stand. */
+  /** Where the objects of this row stand. */
   y: number;
   items: ShelfItem[];
 }
 
-/** Height of a bomb with its collar, in radii, and the width it takes with some air. */
-const TALL = 2.32;
-const WIDE = 2.14;
+/** The room an object takes, in units: width with some air, and height. */
+export interface ShelfSpec {
+  wide: number;
+  tall: number;
+}
+
+/** The biggest one never takes more of the screen than this. */
+const WIDEST = 0.77;
+const LARGEST = 407;
 const BETWEEN = 24;
 const AIR = 0.08;
 
@@ -45,20 +51,20 @@ function split(widths: readonly number[], parts: number): number[][] {
   return fill(high);
 }
 
-/** One bomb each, as big as what they took, in order, at the largest size that holds in the room. */
-export function shelves(counts: readonly number[], width: number, top: number, height: number): Shelf[] {
+/** One object each, as big as what they took, in order, at the largest size that holds in the room. */
+export function shelves(counts: readonly number[], width: number, top: number, height: number, { wide, tall }: ShelfSpec): Shelf[] {
   const most = Math.max(0, ...counts);
   const small = counts.length > 8 ? 0.66 : 0.52;
   const share = counts.map((n) => (most ? lerp(small, 1, n / most) : 0.8));
-  const widthOf = (row: readonly number[]) => row.reduce((sum, i) => sum + WIDE * share[i]! + AIR, 0);
-  const heightOf = (row: readonly number[]) => Math.max(...row.map((i) => share[i]!)) * TALL;
-  // As many shelves as give the biggest bombs; on each number of shelves, the widest one as short as can be.
+  const widthOf = (row: readonly number[]) => row.reduce((sum, i) => sum + wide * share[i]! + AIR, 0);
+  const heightOf = (row: readonly number[]) => Math.max(...row.map((i) => share[i]!)) * tall;
+  // As many shelves as give the biggest objects; on each number of shelves, the widest one as short as can be.
   let best: { rows: number[][]; unit: number } = { rows: [], unit: 0 };
   for (let shelfCount = 1; shelfCount <= counts.length; shelfCount++) {
-    const rows = split(share.map((f) => WIDE * f + AIR), shelfCount);
+    const rows = split(share.map((f) => wide * f + AIR), shelfCount);
     const across = (width - 24) / Math.max(...rows.map(widthOf));
     const down = (height - rows.length * BETWEEN) / rows.reduce((sum, row) => sum + heightOf(row), 0);
-    const unit = Math.min(across, down, width * 0.36, 190);
+    const unit = Math.min(across, down, (width * WIDEST) / wide, LARGEST / wide);
     if (unit > best.unit) best = { rows, unit };
   }
   const { rows, unit: low } = best;
@@ -67,16 +73,16 @@ export function shelves(counts: readonly number[], width: number, top: number, h
   let y = top + Math.max(0, (height - total) / 2);
   return rows.map((row) => {
     y += rowHeight(row, low);
-    const taken = row.reduce((sum, i) => sum + WIDE * share[i]! * low, 0);
+    const taken = row.reduce((sum, i) => sum + wide * share[i]! * low, 0);
     // On a tablet they stand together instead of at the two ends of the room.
     const gap = Math.min(low * 0.6, (width - taken) / (row.length + 1));
     let x = (width - taken - gap * (row.length - 1)) / 2;
     const shelf: Shelf = {
       y,
       items: row.map((index) => {
-        const radius = share[index]! * low;
-        const item = { index, x: x + (WIDE * radius) / 2, radius };
-        x += WIDE * radius + gap;
+        const unit = share[index]! * low;
+        const item = { index, x: x + (wide * unit) / 2, unit };
+        x += wide * unit + gap;
         return item;
       }),
     };
@@ -84,6 +90,3 @@ export function shelves(counts: readonly number[], width: number, top: number, h
     return shelf;
   });
 }
-
-/** Box of a mini bomb around the point where it stands. */
-export const miniBox = (radius: number) => ({ width: (368 * radius) / R, height: (410 * radius) / R });

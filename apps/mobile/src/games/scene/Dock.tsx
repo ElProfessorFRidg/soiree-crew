@@ -12,12 +12,13 @@ const SIDE = 16;
 const DEPTH = 4;
 
 /** Full width, in the darkest tone of whoever holds the object, with one line of ink on top. */
-export function Dock({ height, colour, padding, children }: { height: number; colour: string; padding: number; children?: ReactNode }) {
+export function Dock({ height, colour, padding, fade = 0, children }: { height: number; colour: string; padding: number; /** ms to go from one colour to the next. */ fade?: number; children?: ReactNode }) {
+  const ground = useAnimatedStyle(() => ({ backgroundColor: fade > 0 ? withTiming(colour, { duration: fade }) : colour }), [colour, fade]);
   return (
-    <View style={[styles.dock, { height, backgroundColor: colour }]} pointerEvents="box-none">
+    <Animated.View style={[styles.dock, { height }, ground]} pointerEvents="box-none">
       <View style={styles.lip} />
       <View style={[styles.inner, { paddingTop: padding }]}>{children}</View>
-    </View>
+    </Animated.View>
   );
 }
 

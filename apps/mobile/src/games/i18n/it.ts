@@ -139,6 +139,7 @@ export const it: GameMessages = {
     round: "Manche {round} di {rounds}",
     roundOpen: "Manche {round}",
     then: "poi {name}",
+    to: "Tocca a {name}",
     timeLeft: "{seconds} s",
     timerLabel: "Tempo della manche",
   },
@@ -153,6 +154,9 @@ export const it: GameMessages = {
     anotherFor: "Un'altra penitenza per {name}",
     forfeitFor: "Penitenza per {name}",
     nobody: "Stavolta non paga nessuno.",
+    everyone: "Tutti",
+    people: { one: "{count} persona", other: "{count} persone" },
+    forfeits: "Penitenze",
   },
   end: {
     title: "Fine della partita",
@@ -216,6 +220,8 @@ export const it: GameMessages = {
       confirm: "Conferma",
       activeRule: "Regola in corso",
       brokeRule: "Qualcuno ha sgarrato",
+      brokeShort: "Sgarrato?",
+      drawsNext: "Pesca {name}",
       whoBroke: "Chi ha sgarrato?",
     },
     tollRoad: {
@@ -299,7 +305,7 @@ export const it: GameMessages = {
     wheel: {
       name: "La Ruota",
       tagline: "Gira, rallenta, sceglie.",
-      rule1: "Uno spicchio per giocatore.",
+      rule1: "Ognuno ha la stessa parte della ruota.",
       rule2: "Rallenta davvero. Il risultato arriva quando si ferma, non prima.",
       rule3: "Il nome sotto la freccia prende la penalità.",
       spin: "Gira la ruota",
@@ -360,6 +366,7 @@ export const it: GameMessages = {
       stop: "Mi fermo",
       give: { one: "{name} ha {count} penalità da dare. Tocca chi la prende.", other: "{name} ha {count} penalità da dare. Tocca chi le prende." },
       giveAll: { one: "{name} dà {count} penalità. Tocca chi la prende.", other: "{name} dà {count} penalità. Tocca chi le prende tutte." },
+      given: "Tutto distribuito.",
       boom: "Mina.",
       continue: "Cambio turno",
       gridEnd: "Griglia finita.",

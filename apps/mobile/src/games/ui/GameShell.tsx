@@ -20,7 +20,7 @@ import { ToastHost } from "@/ui/Toast";
 import { useGameUi } from "../hooks";
 import { useGameT, type GameMessageKey } from "../i18n";
 import { addTablePlayer, useGamesStore, type TablePlayer } from "../store";
-import { HEADER_HEIGHT } from "../scene/SceneHeader";
+import { HEADER_HEIGHT } from "../scene/frame";
 import { DrinkFab } from "./DrinkFab";
 import { RulesList } from "./Rules";
 import { Sheet } from "./Sheet";

@@ -137,6 +137,7 @@ export const fr = {
     round: "Manche {round} sur {rounds}",
     roundOpen: "Manche {round}",
     then: "puis {name}",
+    to: "À {name}",
     timeLeft: "{seconds} s",
     timerLabel: "Temps de la manche",
   },
@@ -151,6 +152,9 @@ export const fr = {
     anotherFor: "Un autre gage pour {name}",
     forfeitFor: "Gage pour {name}",
     nobody: "Personne ne prend rien.",
+    everyone: "Tout le monde",
+    people: { one: "{count} personne", other: "{count} personnes" },
+    forfeits: "Gages",
   },
   end: {
     title: "Fin de la partie",
@@ -214,6 +218,8 @@ export const fr = {
       confirm: "Valider",
       activeRule: "Règle en cours",
       brokeRule: "Quelqu'un a craqué",
+      brokeShort: "Craqué ?",
+      drawsNext: "{name} pioche",
       whoBroke: "Qui a craqué ?",
     },
     tollRoad: {
@@ -297,7 +303,7 @@ export const fr = {
     wheel: {
       name: "La Roue",
       tagline: "Une part par personne, la flèche décide.",
-      rule1: "Une part par personne.",
+      rule1: "Chacun a la même part de la roue.",
       rule2: "Touche le bouton, la roue fait le reste.",
       rule3: "Le nom sous la flèche prend la pénalité.",
       spin: "Lancer la roue",
@@ -358,6 +364,7 @@ export const fr = {
       stop: "Je m'arrête",
       give: { one: "{name} a {count} pénalité à donner. Touche qui la prend.", other: "{name} a {count} pénalités à donner. Touche qui prend." },
       giveAll: { one: "{name} donne {count} pénalité. Touche qui la prend.", other: "{name} donne {count} pénalités. Touche qui prend tout." },
+      given: "C'est donné.",
       boom: "Mine.",
       continue: "Au suivant",
       gridEnd: "Grille terminée.",

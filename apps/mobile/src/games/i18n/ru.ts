@@ -148,6 +148,7 @@ export const ru: GameMessages = {
     round: "Раунд {round} из {rounds}",
     roundOpen: "Раунд {round}",
     then: "потом {name}",
+    to: "Ходит {name}",
     timeLeft: "{seconds} с",
     timerLabel: "Время раунда",
   },
@@ -162,6 +163,9 @@ export const ru: GameMessages = {
     anotherFor: "Другой фант: {name}",
     forfeitFor: "{name}: фант",
     nobody: "Никому ничего.",
+    everyone: "Все",
+    people: { one: "{count} человек", few: "{count} человека", many: "{count} человек", other: "{count} человека" },
+    forfeits: "Фанты",
   },
   end: {
     title: "Конец партии",
@@ -280,6 +284,8 @@ export const ru: GameMessages = {
       confirm: "Подтвердить",
       activeRule: "Действующее правило",
       brokeRule: "Кто-то нарушил правило",
+      brokeShort: "Нарушили?",
+      drawsNext: "Берёт {name}",
       whoBroke: "Кто нарушил?",
     },
     tollRoad: {
@@ -363,7 +369,7 @@ export const ru: GameMessages = {
     wheel: {
       name: "Колесо",
       tagline: "Крутится, замедляется, выбирает.",
-      rule1: "По сектору на игрока.",
+      rule1: "У каждого одинаковая часть колеса.",
       rule2: "Оно правда замедляется. Результат известен, когда колесо остановится, не раньше.",
       rule3: "Имя под стрелкой получает штраф.",
       spin: "Крутить колесо",
@@ -434,6 +440,7 @@ export const ru: GameMessages = {
         many: "{name} отдаёт {count} штрафов. Нажми, кому достанутся все.",
         other: "{name} отдаёт {count} штрафа. Нажми, кому достанутся все.",
       },
+      given: "Всё роздано.",
       boom: "Мина.",
       continue: "Следующий",
       gridEnd: "Поле пройдено.",

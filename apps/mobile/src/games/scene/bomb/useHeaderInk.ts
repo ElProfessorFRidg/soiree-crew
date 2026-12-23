@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useDerivedValue, type SharedValue } from "react-native-reanimated";
-import { HEADER_HEIGHT, headerSpots } from "../SceneHeader";
+import { HEADER_HEIGHT } from "../frame";
+import { headerSpots } from "../SceneHeader";
 import { ropeTip, type BombLayout } from "./layout";
 import { burnt, fireWave, leaveEdge, TIMES } from "./motion";
 import type { BombMotion } from "./useBombMotion";

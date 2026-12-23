@@ -1,10 +1,8 @@
-import { router } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Animated, { Easing, FadeInDown, ReduceMotion, useFrameCallback, useReducedMotion, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { createFuse, fuseEscalation, fuseHolder, fuseReducer, fuseTickInterval, mathRandom, PASS_LOCK_MS, type FuseState, type PenaltyLine } from "@crew/games";
-import { useT } from "@/i18n";
 import { haptic } from "@/motion/haptics";
 import { useEco } from "@/power/eco";
 import { ThemeProvider } from "@/theme";
@@ -18,19 +16,21 @@ import { BombShelf } from "../scene/bomb/BombShelf";
 import { crackStep, fractureOf, type Fracture } from "../scene/bomb/geometry";
 import { bombLayout } from "../scene/bomb/layout";
 import { dangerStep, TIMES } from "../scene/bomb/motion";
-import { run, runOnceDrawn, useBombMotion } from "../scene/bomb/useBombMotion";
+import { useBombMotion } from "../scene/bomb/useBombMotion";
 import { useHeaderInk } from "../scene/bomb/useHeaderInk";
+import { run, runOnceDrawn } from "../scene/clock";
 import { paint, personTones } from "../scene/colours";
-import { Dock, DockLine, DockLink, DockNote, DockRow, NamePicker, secondaryWidth, SinkButton, ThenLine, DOCK_WIDTH } from "../scene/Dock";
+import { Dock, DockLine, DockNote, DockRow, NamePicker, secondaryWidth, SinkButton, ThenLine, DOCK_WIDTH } from "../scene/Dock";
 import { FONT } from "../scene/metrics";
+import { SceneEnd } from "../scene/SceneEnd";
 import { SceneHeader } from "../scene/SceneHeader";
 import { useEvent } from "../scene/useEvent";
+import { useShellHeader } from "../scene/useShellHeader";
 import { useSceneLock } from "../scene/useSceneLock";
 import { useTimers } from "../scene/useTimers";
 import { lastSeen, useSeenCard } from "../seenCards";
 import { toEnginePlayer, type NextGame, type TablePlayer } from "../store";
-import { useQuickDrink } from "../ui/DrinkFab";
-import { SharePicture, topOf, useGameEnd, type GameEndInput } from "../ui/gameEnd";
+import { topOf, type GameEndInput } from "../ui/gameEnd";
 import { GameShell, type ShellActions } from "../ui/GameShell";
 import { usePayers } from "../ui/penalties";
 import { ids, useTable, type GameScreenProps } from "./common";
@@ -123,7 +123,6 @@ interface SceneProps {
 
 function FuseScene({ shell, state, now, dispatch, players, wasted, forfeits, hold, endInput, onAgain, drunk }: SceneProps) {
   const g = useGameT();
-  const i18n = useT();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const reduce = useReducedMotion();
@@ -134,7 +133,6 @@ function FuseScene({ shell, state, now, dispatch, players, wasted, forfeits, hol
   const m = useBombMotion();
   const lock = useSceneLock(TIMES.sameTap);
   const { after, cancel } = useTimers<"cross" | "ready" | "arm" | "land" | "clean" | "count" | "resume" | "bang">();
-  const addDrink = useQuickDrink();
 
   const { phase, round, order } = state;
   const burning = phase === "burning";
@@ -414,15 +412,8 @@ function FuseScene({ shell, state, now, dispatch, players, wasted, forfeits, hol
   const payer = boom && payers.length === 1 ? payers[0] : undefined;
   const forfeitLabel = payer?.draw ? g.t("penalty.drawForfeit") : payer?.swap ? g.t("penalty.another") : null;
   const passTo = useCallback((name: string) => g.t("games.fuse.pass", { name }), [g]);
-  const onBack = useEvent(shell.back);
-  const onHelp = useEvent(shell.showRules);
-  const onPlayers = useEvent(shell.showPlayers);
-  const onDrink = useEvent(addDrink);
-  const onHome = useEvent(() => shell.goHome?.());
-  const canGoHome = shell.goHome !== null;
-  const home = useMemo(() => (canGoHome ? { label: g.t("shell.headHome"), onPress: onHome } : null), [canGoHome, g, onHome]);
-  const labels = useMemo(() => ({ back: i18n.t("common.back"), help: g.t("shell.showRules"), players: g.t("shell.showPlayers"), drink: g.t("shell.addDrink") }), [i18n, g]);
-  const then = (template: string, id: string) => <ThenLine template={template} personId={id} name={nameOf(id)} onPress={onPlayers} hint={g.t("shell.showPlayers")} />;
+  const header = useShellHeader(shell);
+  const then = (template: string, id: string) => <ThenLine template={template} personId={id} name={nameOf(id)} onPress={header.onPlayers} hint={g.t("shell.showPlayers")} />;
 
   let dock = null;
   if (phase === "idle") {
@@ -509,7 +500,17 @@ function FuseScene({ shell, state, now, dispatch, players, wasted, forfeits, hol
       <View style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityElementsHidden={!end} importantForAccessibility={end ? "auto" : "no-hide-descendants"} aria-hidden={!end}>
         <BombGround motion={m} layout={layout} wall={personTones(worst ?? stage.people[stage.front]).wall} floors={floors} step={step} calm={calm} reduce={reduce} bare={end} />
       </View>
-      {end ? <FuseEnd input={endInput} state={state} layout={layout} motion={m} calm={calm} onAgain={onAgain} lock={lock} drunk={drunk} dockColour={dockTones.dock} /> : null}
+      {end ? (
+        <SceneEnd
+          input={endInput}
+          frame={layout}
+          lock={lock}
+          drunk={drunk}
+          dockColour={dockTones.dock}
+          onAgain={onAgain}
+          shelf={(result) => <BombShelf end={result} streaks={state.bestStreaks} notEnough={state.endReason === "notEnoughPlayers"} layout={layout} motion={m} calm={calm} />}
+        />
+      ) : null}
       {!end && (armed || boom) ? (
         <View style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
           <BombBoom.Back motion={m} layout={layout} calm={calm} reduce={reduce} />
@@ -561,51 +562,9 @@ function FuseScene({ shell, state, now, dispatch, players, wasted, forfeits, hol
         ink={ink}
         drunk={drunk}
         helpHidden={burning || phase === "paused" || (phase === "exploded" && !landed)}
-        onBack={onBack}
-        onHelp={onHelp}
-        onPlayers={onPlayers}
-        onDrink={onDrink}
-        home={home}
-        labels={labels}
+        {...header}
       />
     </View>
-  );
-}
-
-interface EndProps {
-  input: GameEndInput;
-  state: FuseState;
-  layout: ReturnType<typeof bombLayout>;
-  motion: ReturnType<typeof useBombMotion>;
-  calm: boolean;
-  onAgain: (next?: NextGame) => void;
-  lock: ReturnType<typeof useSceneLock>;
-  drunk: boolean;
-  dockColour: string;
-}
-
-function FuseEnd({ input, state, layout, motion, calm, onAgain, lock, drunk, dockColour }: EndProps) {
-  const g = useGameT();
-  const end = useGameEnd(input);
-  const again = () => {
-    if (!lock.isLocked()) onAgain({ seats: input.players.map((p) => p.id), gone: end.gone });
-  };
-  return (
-    <>
-      <BombShelf end={end} streaks={state.bestStreaks} notEnough={state.endReason === "notEnoughPlayers"} layout={layout} motion={motion} calm={calm} />
-      <Dock height={layout.dock} colour={dockColour} padding={layout.padding}>
-        <DockRow>
-          <SinkButton label={g.t("end.again")} height={layout.button} big={drunk} held={lock.locked} room={Math.min(layout.width, DOCK_WIDTH) - 58} onPress={again} />
-        </DockRow>
-        {layout.wide ? null : (
-          <DockLine>
-            <DockLink label={g.t("end.share")} disabled={end.sharing} onPress={end.share} />
-            <DockLink label={g.t("end.otherGames")} onPress={() => router.replace("/(tabs)/games")} />
-          </DockLine>
-        )}
-      </Dock>
-      <SharePicture end={end} session={input.session} />
-    </>
   );
 }
 

@@ -1,24 +1,10 @@
+import { bezier } from "../curves";
 import { clamp, lerp, seg } from "../shapes";
 import { MOUTH, R } from "./geometry";
 
 // Every movement of the bomb is a pure function of its own clock, in ms: nothing depends on the frame
 // before, so a tap, a resize or a dropped frame never leaves it halfway. Runs on the UI thread.
 
-function bezier(x: number, a: number, b: number, c: number, d: number): number {
-  "worklet";
-  if (x <= 0) return 0;
-  if (x >= 1) return 1;
-  let low = 0;
-  let high = 1;
-  let t = x;
-  for (let i = 0; i < 14; i++) {
-    const v = 3 * (1 - t) * (1 - t) * t * a + 3 * (1 - t) * t * t * c + t * t * t;
-    if (v < x) low = t;
-    else high = t;
-    t = (low + high) / 2;
-  }
-  return 3 * (1 - t) * (1 - t) * t * b + 3 * (1 - t) * t * t * d + t * t * t;
-}
 export const easeOut = (x: number): number => {
   "worklet";
   return bezier(x, 0.2, 0.8, 0.2, 1);

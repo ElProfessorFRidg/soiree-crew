@@ -1,6 +1,5 @@
 import { useMemo } from "react";
-import { Easing, ReduceMotion, useSharedValue, withDelay, withTiming, type SharedValue } from "react-native-reanimated";
-import { scaled } from "@crew/design-tokens";
+import { useSharedValue, type SharedValue } from "react-native-reanimated";
 import { TIMES } from "./motion";
 
 /** Every clock of the scene, in ms. A clock at the end of its movement is a movement that is over. */
@@ -48,19 +47,4 @@ export function useBombMotion(): BombMotion {
     () => ({ front, pass, enter, arrival, light, danger, tick, lean, step, now, paused, boom, leave, press }),
     [front, pass, enter, arrival, light, danger, tick, lean, step, now, paused, boom, leave, press],
   );
-}
-
-/**
- * Starts a clock. Always at its real speed, Reduce Motion included: the scene then draws short fades on the
- * same clocks (bomb/motion.ts), where Reanimated would jump to the end.
- */
-export function run(clock: SharedValue<number>, length: number): void {
-  clock.value = 0;
-  clock.value = withTiming(length, { duration: scaled(length), easing: Easing.linear, reduceMotion: ReduceMotion.Never });
-}
-
-/** The same, once what it moves is on the screen: a slow first frame delays the movement instead of eating it. */
-export function runOnceDrawn(clock: SharedValue<number>, length: number): void {
-  clock.value = 0;
-  clock.value = withDelay(34, withTiming(length, { duration: scaled(length), easing: Easing.linear, reduceMotion: ReduceMotion.Never }), ReduceMotion.Never);
 }

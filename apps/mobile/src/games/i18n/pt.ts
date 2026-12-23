@@ -138,6 +138,7 @@ export const pt: GameMessages = {
     round: "Ronda {round} de {rounds}",
     roundOpen: "Ronda {round}",
     then: "depois {name}",
+    to: "Vez de {name}",
     timeLeft: "{seconds} s",
     timerLabel: "Tempo da ronda",
   },
@@ -152,6 +153,9 @@ export const pt: GameMessages = {
     anotherFor: "Outra prenda para {name}",
     forfeitFor: "Prenda para {name}",
     nobody: "Ninguém paga nada.",
+    everyone: "Toda a gente",
+    people: { one: "{count} pessoa", other: "{count} pessoas" },
+    forfeits: "Prendas",
   },
   end: {
     title: "Fim da partida",
@@ -215,6 +219,8 @@ export const pt: GameMessages = {
       confirm: "Confirmar",
       activeRule: "Regra em vigor",
       brokeRule: "Alguém quebrou a regra",
+      brokeShort: "Quebrada?",
+      drawsNext: "{name} tira",
       whoBroke: "Quem foi?",
     },
     tollRoad: {
@@ -298,7 +304,7 @@ export const pt: GameMessages = {
     wheel: {
       name: "A Roda",
       tagline: "Gira, abranda e escolhe.",
-      rule1: "Uma fatia por pessoa.",
+      rule1: "Cada pessoa tem a mesma parte da roda.",
       rule2: "Abranda a sério. O resultado só sai quando ela para, nem um segundo antes.",
       rule3: "O nome debaixo da seta apanha o castigo.",
       spin: "Girar a roda",
@@ -359,6 +365,7 @@ export const pt: GameMessages = {
       stop: "Paro aqui",
       give: { one: "{name} tem {count} castigo para dar. Toca em quem o apanha.", other: "{name} tem {count} castigos para dar. Toca em quem apanha cada um." },
       giveAll: { one: "{name} dá {count} castigo. Toca em quem o apanha.", other: "{name} dá {count} castigos. Toca em quem apanha todos." },
+      given: "Tudo distribuído.",
       boom: "Mina.",
       continue: "Passar a vez",
       gridEnd: "Grelha terminada.",

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { band, BENT_MATRIX, BENT_MOUTH, cracks, crackStep, FRACTURES, fractureOf, heatScale, MOUTH, R } from "./bomb/geometry";
-import { shelves } from "./bomb/shelf";
 import { bombLayout, ropeTip, type SceneInput } from "./bomb/layout";
 import { bowlAt, burnPose, burnt, dangerStep, neckAt, nextRoll, pieceAt, PIECE_FLIGHTS, rollIn, rollOut, settlePose, slipLanding, TIMES } from "./bomb/motion";
 import { fitSize, textWidth, wrapText } from "./metrics";
+import { shelves } from "./shelf";
 import { sweep } from "./shapes";
 
 const screen = (over: Partial<SceneInput> = {}): SceneInput => ({
@@ -140,6 +140,9 @@ describe("the movements", () => {
   });
 });
 
+const BOMB = { wide: 2.14, tall: 2.32 };
+const SLICE = { wide: 1.34, tall: 1.06 };
+
 describe("the end shelf", () => {
   const rooms = [
     { width: 390, height: 480 },
@@ -147,25 +150,26 @@ describe("the end shelf", () => {
     { width: 820, height: 860 },
   ];
   it("gives everyone one bomb, inside the room, never one over another", () => {
-    for (const { width, height } of rooms)
+    for (const spec of [BOMB, SLICE])
+      for (const { width, height } of rooms)
       for (let n = 2; n <= 16; n++) {
         const counts = Array.from({ length: n }, (_, i) => (i * 7) % 11).sort((a, b) => b - a);
-        const rows = shelves(counts, width, 100, height);
+        const rows = shelves(counts, width, 100, height, spec);
         expect(rows.flatMap((row) => row.items.map((item) => item.index)).sort((a, b) => a - b)).toEqual(counts.map((_, i) => i));
         for (const row of rows) {
           expect(row.y).toBeLessThanOrEqual(100 + height);
           for (const [i, item] of row.items.entries()) {
-            expect(item.x - item.radius).toBeGreaterThanOrEqual(0);
-            expect(item.x + item.radius).toBeLessThanOrEqual(width);
-            expect(row.y - item.radius * 2.32).toBeGreaterThanOrEqual(99);
+            expect(item.x - (item.unit * spec.wide) / 2.14).toBeGreaterThanOrEqual(0);
+            expect(item.x + (item.unit * spec.wide) / 2.14).toBeLessThanOrEqual(width);
+            expect(row.y - item.unit * spec.tall).toBeGreaterThanOrEqual(99);
             const before = row.items[i - 1];
-            if (before) expect(item.x - item.radius).toBeGreaterThanOrEqual(before.x + before.radius);
+            if (before) expect(item.x - (item.unit * spec.wide) / 2.14).toBeGreaterThanOrEqual(before.x + (before.unit * spec.wide) / 2.14);
           }
         }
       }
   });
   it("draws more penalties bigger, and the same count the same", () => {
-    const sizes = shelves([6, 3, 3, 0], 390, 100, 480).flatMap((row) => row.items).sort((a, b) => a.index - b.index).map((item) => item.radius);
+    const sizes = shelves([6, 3, 3, 0], 390, 100, 480, BOMB).flatMap((row) => row.items).sort((a, b) => a.index - b.index).map((item) => item.unit);
     expect(sizes[0]).toBeGreaterThan(sizes[1]!);
     expect(sizes[1]).toBe(sizes[2]);
     expect(sizes[2]).toBeGreaterThan(sizes[3]!);

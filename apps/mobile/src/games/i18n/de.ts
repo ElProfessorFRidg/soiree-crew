@@ -137,6 +137,7 @@ export const de: GameMessages = {
     round: "Runde {round} von {rounds}",
     roundOpen: "Runde {round}",
     then: "dann {name}",
+    to: "Weiter mit {name}",
     timeLeft: "{seconds} s",
     timerLabel: "Restzeit der Runde",
   },
@@ -151,6 +152,9 @@ export const de: GameMessages = {
     anotherFor: "Andere Aufgabe für {name}",
     forfeitFor: "Aufgabe für {name}",
     nobody: "Diesmal trifft es niemanden.",
+    everyone: "Alle",
+    people: { one: "{count} Person", other: "{count} Personen" },
+    forfeits: "Aufgaben",
   },
   end: {
     title: "Spielende",
@@ -214,6 +218,8 @@ export const de: GameMessages = {
       confirm: "Bestätigen",
       activeRule: "Aktuelle Regel",
       brokeRule: "Jemand hat sie gebrochen",
+      brokeShort: "Gebrochen?",
+      drawsNext: "{name} zieht",
       whoBroke: "Wer hat sie gebrochen?",
     },
     tollRoad: {
@@ -297,7 +303,7 @@ export const de: GameMessages = {
     wheel: {
       name: "Das Rad",
       tagline: "Es dreht sich, wird langsamer und wählt.",
-      rule1: "Ein Feld pro Person.",
+      rule1: "Alle haben gleich viel Platz auf dem Rad.",
       rule2: "Es wird wirklich langsamer. Das Ergebnis steht erst fest, wenn es stoppt, keine Sekunde früher.",
       rule3: "Wer unter dem Pfeil landet, nimmt die Strafe.",
       spin: "Rad drehen",
@@ -358,6 +364,7 @@ export const de: GameMessages = {
       stop: "Ich höre auf",
       give: { one: "{name} hat {count} Strafe zu verteilen. Tipp an, wer sie nimmt.", other: "{name} hat {count} Strafen zu verteilen. Tipp an, wer eine nimmt." },
       giveAll: { one: "{name} verteilt {count} Strafe. Tipp an, wer sie nimmt.", other: "{name} verteilt {count} Strafen. Tipp an, wer alle nimmt." },
+      given: "Alles verteilt.",
       boom: "Mine.",
       continue: "Nächste Person",
       gridEnd: "Raster geschafft.",

@@ -139,6 +139,7 @@ export const en: GameMessages = {
     round: "Round {round} of {rounds}",
     roundOpen: "Round {round}",
     then: "then {name}",
+    to: "Over to {name}",
     timeLeft: "{seconds} s",
     timerLabel: "Time left in the round",
   },
@@ -153,6 +154,9 @@ export const en: GameMessages = {
     anotherFor: "Another forfeit for {name}",
     forfeitFor: "Forfeit for {name}",
     nobody: "Nobody takes anything.",
+    everyone: "Everyone",
+    people: { one: "{count} person", other: "{count} people" },
+    forfeits: "Forfeits",
   },
   end: {
     title: "Game over",
@@ -216,6 +220,8 @@ export const en: GameMessages = {
       confirm: "Confirm",
       activeRule: "Rule in play",
       brokeRule: "Someone broke it",
+      brokeShort: "Broken?",
+      drawsNext: "{name} draws",
       whoBroke: "Who broke it?",
     },
     tollRoad: {
@@ -299,7 +305,7 @@ export const en: GameMessages = {
     wheel: {
       name: "The Wheel",
       tagline: "One slice each. Wherever it stops, that's you.",
-      rule1: "One slice per player.",
+      rule1: "Everyone gets the same share of the wheel.",
       rule2: "Tap the button, the wheel does the rest.",
       rule3: "Whoever ends up under the pointer pays.",
       spin: "Spin the wheel",
@@ -360,6 +366,7 @@ export const en: GameMessages = {
       stop: "I'm stopping",
       give: { one: "{name} has {count} penalty to hand out. Tap who takes it.", other: "{name} has {count} penalties to hand out. Tap who takes one." },
       giveAll: { one: "{name} hands out {count} penalty. Tap who takes it.", other: "{name} hands out {count} penalties. Tap who takes them all." },
+      given: "All handed out.",
       boom: "Mine.",
       continue: "Next player",
       gridEnd: "Grid cleared.",
