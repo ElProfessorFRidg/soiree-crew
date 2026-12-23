@@ -2733,6 +2733,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51341348768.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• Quick Draw is a sketch pad and a pencil that wears out, and a wrong guess can be taken back",
+      "date": "2026-12-23T13:23:06Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51338063098.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Odd One Out is a safe each, and Moles is a miner's helmet each: a finger opens your secret, lifting it hides it",
@@ -2902,18 +2911,17 @@
       "appID": "app.soireecrew.mobile.preview",
       "tintColor": "F4B33D",
       "notify": false
-    },
-    {
-      "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51282038454.1",
-      "title": "Soirée Crew Preview 0.2.89 · OTA",
-      "caption": "• Open the curve again, and catch the mistake that closed it",
-      "date": "2026-12-23T08:16:37Z",
-      "appID": "app.soireecrew.mobile.preview",
-      "tintColor": "F4B33D",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-iphone-51341348768.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T13:23:06Z",
+      "notes": "• Quick Draw is a sketch pad and a pencil that wears out, and a wrong guess can be taken back"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-iphone-51338063098.1",
       "channel": "preview",
