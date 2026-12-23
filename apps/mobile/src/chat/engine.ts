@@ -67,6 +67,10 @@ interface Roster {
   members: string[];
   expected: { deviceId: string; userId: string; signatureKey: string; keyPackages: number }[];
   inGroup: string[];
+  /** Missing on an older server. */
+  restart?: boolean;
+  leader?: string | null;
+  overdue?: boolean;
 }
 
 interface ServerMessage {
@@ -404,8 +408,9 @@ async function pull(conversationId: string, group: ChatGroup, record: GroupRecor
 /**
  * Brings this phone's copy of a group up to date, creating or joining it when needed, then adds the
  * devices that should be in it and removes those that should not (members who left, signed-out
- * phones). `steer` is set while someone looks at the conversation; otherwise only one device,
- * the first in the group, does the membership work, so phones do not race each other.
+ * phones). `steer` is set while someone looks at the conversation; otherwise only one device, named
+ * by the server, does the membership work, so phones do not race each other. Any of them does once
+ * a newcomer has waited too long.
  */
 export function syncConversation(conversationId: string, steer = false): Promise<void> {
   return serial(conversationId, async () => {
@@ -421,7 +426,7 @@ export function syncConversation(conversationId: string, steer = false): Promise
     if (!record) {
       // Nobody runs this group (new, or every device left it): this phone starts it.
       const active = new Set(roster.expected.map((d) => d.deviceId));
-      if (roster.epoch === null || !roster.inGroup.some((d) => active.has(d))) {
+      if (roster.epoch === null || roster.restart || !roster.inGroup.some((d) => active.has(d))) {
         try {
           await api(`/v1/conversations/${conversationId}/init`, { method: "POST" });
           const [own] = await newKeyPackages({ userId: mine.userId, deviceId }, signatureKeys(), 1);
@@ -455,8 +460,8 @@ export function syncConversation(conversationId: string, steer = false): Promise
     ({ group, record } = pulled);
     noticeKeyChanges(roster);
 
-    const leader = [...roster.inGroup].sort()[0] === deviceId;
-    if (group.active && (steer || leader)) {
+    const leader = (roster.leader ?? [...roster.inGroup].sort()[0]) === deviceId;
+    if (group.active && (steer || leader || roster.overdue)) {
       for (let attempt = 0; attempt < COMMIT_ATTEMPTS; attempt++) {
         const outcome = await reconcile(conversationId, group, deviceId, Date.now() - (record.selfUpdatedAt ?? 0) > SELF_UPDATE_MS);
         if (outcome === "done") break;
@@ -471,6 +476,13 @@ export function syncConversation(conversationId: string, steer = false): Promise
     }
     await flushConversation(conversationId, group).catch(() => undefined);
   });
+}
+
+/** The person is looking at a chat this phone is not in yet: look again, then remind the phones that are online. */
+export async function knock(conversationId: string): Promise<void> {
+  await syncConversation(conversationId, true);
+  if (!useChat.getState().waiting[conversationId]) return;
+  await api(`/v1/conversations/${conversationId}/rejoin`, { method: "POST" });
 }
 
 async function reconcile(conversationId: string, group: ChatGroup, deviceId: string, renew: boolean): Promise<"done" | "retry" | { group: ChatGroup; record: GroupRecord }> {
@@ -575,6 +587,13 @@ function receive(conversationId: string, senderId: string, payload: ChatPayload,
         ...(payload.t === "timer" ? { seconds: payload.seconds } : {}),
       };
       setMessages(conversationId, (l) => [...l, message].sort((a, b) => a.at - b.at));
+      // What they were typing is what just arrived.
+      if (useChat.getState().typing[conversationId]?.[senderId]) {
+        useChat.setState((s) => {
+          const { [senderId]: _sent, ...others } = s.typing[conversationId] ?? {};
+          return { typing: { ...s.typing, [conversationId]: others } };
+        });
+      }
       return;
     }
     case "react":

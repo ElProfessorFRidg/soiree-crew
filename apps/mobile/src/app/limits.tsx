@@ -129,9 +129,7 @@ export default function LimitsScreen() {
         <Text variant="h3">{i18n.t("limits.driving")}</Text>
         <Row
           title={i18n.t("limits.country")}
-          subtitle={i18n.t(
-            `countries.${preferences.legalCountry}` as "countries.FR",
-          )}
+          subtitle={[i18n.t(`countries.${preferences.legalCountry}` as "countries.FR"), ...(preferences.driverCategory === "novice" ? [i18n.t("profile.novice")] : [])].join(" · ")}
           trailing={<Icon name="chev" color={theme.textMuted} />}
           onPress={() => router.push({ pathname: "/settings", params: { section: "region" } })}
         />
@@ -147,7 +145,6 @@ export default function LimitsScreen() {
             </Text>
           </View>
         )}
-        <Text variant="small">{i18n.t("limits.changeInMe")}</Text>
       </Panel>
       <Text variant="disclaimer">{i18n.t("party.notice")}</Text>
       {/* QOL-30: one tap for a quiet night, back on its own in the morning. No reminders on web. */}

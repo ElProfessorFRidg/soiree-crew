@@ -166,6 +166,48 @@ describe("messaging delivery service (MSG-01, MSG-02)", () => {
     expect((await app.inject({ method: "POST", url: `/v1/conversations/${conv.id}/init`, headers: malik.auth })).statusCode).toBe(200);
   });
 
+  it("starts a group again when every phone in it was replaced by a newer one, never while one still answers", async () => {
+    const { users } = await crew("jade", "malik");
+    const [jade, malik] = users as [User, User];
+    await phone(jade);
+    const conv = (await conversations(jade)).conversations[0]!;
+    const init = (u: User) => app.inject({ method: "POST", url: `/v1/conversations/${conv.id}/init`, headers: u.auth });
+    const roster = async (u: User) => (await app.inject({ method: "GET", url: `/v1/conversations/${conv.id}/roster`, headers: u.auth })).json() as { restart: boolean; leader: string | null; overdue: boolean };
+    await init(jade);
+    // The app reinstalled: the old session was never signed out, its phone is gone for good.
+    await app.inject({ method: "PUT", url: "/v1/me/credentials", headers: jade.auth, payload: { email: null, password: "motdepasse10" } });
+    clock += 60 * 60_000;
+    const again = (await app.inject({ method: "POST", url: "/v1/sessions/password", payload: { login: "jade", password: "motdepasse10" } })).json() as { token: string };
+    const jadeAgain: User = { id: jade.id, auth: { authorization: `Bearer ${again.token}` } };
+    await phone(jadeAgain);
+    await phone(malik);
+    // Too early to tell: an old phone still in use would show up in a moment.
+    expect((await roster(malik)).restart).toBe(false);
+    expect((await init(malik)).statusCode).toBe(409);
+    clock += 3 * 60_000;
+    expect(await roster(malik)).toMatchObject({ restart: true, leader: null });
+    expect((await init(malik)).statusCode).toBe(200);
+    const after = await roster(jadeAgain);
+    expect(after.restart).toBe(false);
+    expect(after.overdue).toBe(true);
+    expect((await init(jadeAgain)).statusCode).toBe(409);
+  });
+
+  it("does not wait for a phone nobody has opened for two weeks", async () => {
+    const { users } = await crew("jade", "malik");
+    const [jade, malik] = users as [User, User];
+    await phone(jade);
+    const conv = (await conversations(jade)).conversations[0]!;
+    const init = (u: User) => app.inject({ method: "POST", url: `/v1/conversations/${conv.id}/init`, headers: u.auth });
+    await init(jade);
+    clock += 13 * 86_400_000;
+    await phone(malik);
+    expect((await init(malik)).statusCode).toBe(409);
+    clock += 2 * 86_400_000;
+    expect((await init(malik)).statusCode).toBe(200);
+    expect((await app.inject({ method: "GET", url: `/v1/conversations/${conv.id}/messages`, headers: jade.auth })).json()).toMatchObject({ error: "not_in_group" });
+  });
+
   it("drops a signed-out device from the roster and lets disappearing messages go", async () => {
     const { users } = await crew("jade", "malik");
     const [jade, malik] = users as [User, User];

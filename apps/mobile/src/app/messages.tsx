@@ -59,7 +59,8 @@ export default function MessagesScreen() {
             ? i18n.t("chat.videoPreview")
             : i18n.t("chat.photoPreview")
         : (last.body ?? "");
-    return c.kind === "direct" || last.senderId === me ? text : i18n.t("chat.fromName", { name: name(last.senderId, c.crewId), text });
+    if (last.senderId === me) return last.deleted ? text : i18n.t("chat.fromMe", { text });
+    return c.kind === "direct" ? text : i18n.t("chat.fromName", { name: name(last.senderId, c.crewId), text });
   };
 
   const results = useMemo(() => {

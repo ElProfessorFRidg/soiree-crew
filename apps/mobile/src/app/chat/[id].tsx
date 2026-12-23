@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { radius, space } from "@crew/design-tokens";
 import { Bubble } from "@/chat/Bubble";
 import { Composer } from "@/chat/Composer";
-import { canChange, deleteForEveryone, editMessage, markRead, purgeExpired, react, reportMessage, startChat, syncConversation } from "@/chat/engine";
+import { canChange, deleteForEveryone, editMessage, knock, markRead, purgeExpired, react, reportMessage, startChat, syncConversation } from "@/chat/engine";
 import { timerLabel } from "@/chat/format";
 import { releaseChatMedia } from "@/chat/media";
 import { conversationTitle, useNames } from "@/chat/names";
@@ -66,7 +66,7 @@ export default function ConversationScreen() {
         if (expired.length) releaseChatMedia(expired);
         purgeExpired(now);
         tick((n) => n + 1);
-        void syncConversation(id).catch(() => undefined);
+        void (useChat.getState().waiting[id] ? knock(id) : syncConversation(id)).catch(() => undefined);
       }, 20_000);
       return () => clearInterval(timer);
     }, [id]),
@@ -193,7 +193,7 @@ export default function ConversationScreen() {
         }
         ListEmptyComponent={
           <Text variant="small" align="center" style={styles.empty}>
-            {query ? i18n.t("chat.noResults") : i18n.t("chat.emptyConversation")}
+            {query ? i18n.t("chat.noResults") : waiting ? "" : i18n.t("chat.emptyConversation")}
           </Text>
         }
         renderItem={({ item, index }) => {
