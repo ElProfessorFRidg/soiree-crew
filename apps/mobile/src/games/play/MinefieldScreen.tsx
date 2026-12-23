@@ -94,7 +94,7 @@ export function MinefieldScreen({ session, content, onAgain }: GameScreenProps) 
           const column = (index % GRID_SIDE) + 1;
           const count = touchingMines(grid, index);
           const state_ = !unveiled ? g.t("games.minefield.tileClosed") : mine ? g.t("games.minefield.tileMine") : showNumbers ? g.plural("games.minefield.tileSafe", count) : g.t("games.minefield.tileSafeNoCount");
-          const bg = !unveiled ? theme.surfaceRaised : mine ? (open ? theme.danger : palette.tint.dangerBg) : theme.ok;
+          const bg = !unveiled ? theme.surfaceRaised : mine ? (open ? theme.danger : theme.tint.dangerBg) : theme.ok;
           const mineDelay = gridOver && mine && !open ? scaled(grid.mines.indexOf(index) * 160) : 0;
           return (
             <Tremble key={`${state.gridNumber}-${index}`} trigger={state.phase === "boom" && state.lastTile === index ? index : null} calm={ui.calmMotion} style={styles.cellWrap}>
@@ -111,7 +111,7 @@ export function MinefieldScreen({ session, content, onAgain }: GameScreenProps) 
                 {unveiled ? (
                   <Animated.View entering={mineDelay ? FadeIn.delay(mineDelay).duration(duration.pop) : ZoomIn.duration(duration.pop).easing(easings.out)}>
                     {mine ? (
-                      <Icon name="x" size={ui.big ? 30 : 24} color={open ? palette.accent.onAccent : palette.tint.dangerText} strokeWidth={2.6} />
+                      <Icon name="x" size={ui.big ? 30 : 24} color={open ? palette.accent.onAccent : theme.tint.dangerText} strokeWidth={2.6} />
                     ) : showNumbers && count > 0 ? (
                       <Numeral size={ui.big ? 34 : 28} color={palette.accent.onAccent}>
                         {String(count)}

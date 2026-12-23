@@ -11,6 +11,8 @@ export const en: Messages = {
     crashTitle: "This screen crashed.",
     crashBody: "The rest of the app works. Try again, or start from home.",
     crashHome: "Back to home",
+    lostTitle: "This link goes nowhere.",
+    lostBody: "It's too old, or your app needs an update. Start again from home.",
     you: "you",
     close: "Close",
     back: "Back",

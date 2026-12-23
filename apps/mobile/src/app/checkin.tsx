@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, { FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming, ZoomIn } from "react-native-reanimated";
-import { duration, palette, scaled } from "@crew/design-tokens";
+import { duration, scaled } from "@crew/design-tokens";
 import { useT } from "@/i18n";
 import { easings } from "@/motion/easing";
 import { haptic } from "@/motion/haptics";
@@ -63,7 +63,7 @@ export default function CheckInScreen() {
   const [message, setMessage] = useState<string | null>(null);
   const [blocked, setBlocked] = useState(false);
   const venueName = venue?.name ?? "";
-  const alreadyHere = open?.venueId === venueId;
+  const alreadyHere = !!venueId && open?.venueId === venueId;
 
   const run = async () => {
     if (!venueId) return;
@@ -138,7 +138,7 @@ export default function CheckInScreen() {
 
       {verdictText && !tookIt ? (
         <Panel tint={result?.verdict === "accepted" ? "ok" : result?.verdict === "rejected" ? "danger" : "amber"}>
-          <Text variant="h3" color={result?.verdict === "rejected" ? palette.tint.dangerTextStrong : undefined}>
+          <Text variant="h3" color={result?.verdict === "rejected" ? theme.tint.dangerTextStrong : undefined}>
             {verdictText}
           </Text>
         </Panel>

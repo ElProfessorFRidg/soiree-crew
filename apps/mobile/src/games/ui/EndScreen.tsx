@@ -243,10 +243,10 @@ export function EndScreen({
       {takeoverBy ? (
         <FadeInAfter delayMs={0}>
           <View
-            style={[styles.record, { backgroundColor: palette.tint.amberBg }]}
+            style={[styles.record, { backgroundColor: theme.tint.amberBg }]}
             accessibilityLiveRegion="polite"
           >
-            <Text variant="h3" color={palette.tint.amberTextStrong}>
+            <Text variant="h3" color={theme.tint.amberTextStrong}>
               {g.t("end.takeover", { name: takeoverBy })}
             </Text>
           </View>
@@ -254,9 +254,9 @@ export function EndScreen({
       ) : null}
       {recordLine ? (
         <View
-          style={[styles.record, { backgroundColor: palette.tint.amberBg }]}
+          style={[styles.record, { backgroundColor: theme.tint.amberBg }]}
         >
-          <Text variant="h3" color={palette.tint.amberTextStrong}>
+          <Text variant="h3" color={theme.tint.amberTextStrong}>
             {recordLine}
           </Text>
         </View>
@@ -362,6 +362,7 @@ export function EndScreen({
               <View
                 style={[
                   styles.record,
+                  // The shared image is dark whatever the phone's theme.
                   { backgroundColor: palette.tint.amberBg },
                 ]}
               >

@@ -28,6 +28,13 @@ describe("where to next (N-11)", () => {
     expect(names(result([option("zinc", { current: false }), option("tapis", { current: false })], "zinc"), "zinc").suggestion).toBe("zinc");
   });
 
+  it("does not send me to the door I am standing at, even without a check-in", () => {
+    const street = [option("zinc", { distanceM: 0 }), option("voisin", { distanceM: 35 }), option("tapis", { distanceM: 830 })];
+    expect(names(result(street, "zinc"))).toEqual({ suggestion: "voisin", conquest: null, wheel: ["voisin", "tapis"] });
+    // Further than the pavement in front of it, it is a place to go to.
+    expect(names(result([option("zinc", { distanceM: 60 }), option("tapis", { distanceM: 830 })], "zinc")).suggestion).toBe("zinc");
+  });
+
   it("picks nothing among closed places, or when there is nowhere else", () => {
     expect(names(result([option("zinc", { current: true }), option("tapis", { openNow: false })], null))).toEqual({ suggestion: null, conquest: null, wheel: [] });
   });

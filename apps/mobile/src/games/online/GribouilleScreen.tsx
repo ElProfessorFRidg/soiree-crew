@@ -508,10 +508,11 @@ function Room({ initial, me, onLeft }: { initial: GribouilleView; me: string; on
 }
 
 function Offline() {
+  const theme = useTheme();
   const g = useGameT();
   return (
-    <View style={[styles.offline, { backgroundColor: palette.tint.amberBg }]} accessibilityLiveRegion="polite">
-      <Text color={palette.tint.amberTextStrong}>{g.t("games.quickDraw.online.reconnecting")}</Text>
+    <View style={[styles.offline, { backgroundColor: theme.tint.amberBg }]} accessibilityLiveRegion="polite">
+      <Text color={theme.tint.amberTextStrong}>{g.t("games.quickDraw.online.reconnecting")}</Text>
     </View>
   );
 }

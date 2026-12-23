@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { palette } from "@crew/design-tokens";
 import { bigDeckReducer, cardsLeft, createBigDeck, mathRandom, type BigDeckKind } from "@crew/games";
 import { haptic } from "@/motion/haptics";
 import { useTheme } from "@/theme";
@@ -91,10 +90,10 @@ export function BigDeckScreen({ session, content, onAgain }: GameScreenProps) {
       <RoundTimer seconds={session.timerSeconds} roundKey={state.deck.length} paused={!current} />
       {state.activeRule ? (
         <Panel tint="water">
-          <Text variant="label" color={palette.tint.waterText}>
+          <Text variant="label" color={theme.tint.waterText}>
             {g.t("games.bigDeck.activeRule")}
           </Text>
-          <Text color={palette.tint.waterText}>{cardText(state.activeRule.card.text, { player: table.nameOf(state.activeRule.playerId), other: table.nameOf(state.activeRule.otherId) })}</Text>
+          <Text color={theme.tint.waterText}>{cardText(state.activeRule.card.text, { player: table.nameOf(state.activeRule.playerId), other: table.nameOf(state.activeRule.otherId) })}</Text>
           {ruleBreak ? (
             <>
               <Text variant="h3">{g.t("games.bigDeck.whoBroke")}</Text>

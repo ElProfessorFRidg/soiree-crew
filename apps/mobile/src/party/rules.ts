@@ -115,3 +115,7 @@ export function planActions(
 export const dareTime = (kind: string | undefined, home: boolean, hour: number, dayBoundaryHour: number): boolean => !home && (kind !== "trip" || hour >= TRIP_EVENING_HOUR || hour < dayBoundaryHour);
 
 export const liveRoute = (partyId: string) => ({ pathname: "/live" as const, params: { id: partyId } });
+
+/** A night leads to what it is now: the live screen while it goes on, its recap once over. */
+export const nightRoute = (partyId: string, parties: readonly { id: string; closedAt: number | null }[]) =>
+  parties.some((p) => p.id === partyId && p.closedAt === null) ? liveRoute(partyId) : { pathname: "/recap" as const, params: { id: partyId } };

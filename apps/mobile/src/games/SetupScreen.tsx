@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from "react-native";
-import { palette, radius, size, space } from "@crew/design-tokens";
+import { radius, size, space } from "@crew/design-tokens";
 import { GAME_LEVELS, gameById, type GameId } from "@crew/games";
 import { useGameLock } from "./unlocks";
 import { useT } from "@/i18n";
@@ -165,8 +165,8 @@ export function SetupScreen({ gameId }: { gameId: GameId }) {
 
       <View style={[styles.footer, { paddingBottom: spacing.footerBottom, paddingLeft: spacing.left, paddingRight: spacing.right }]}>
         {lock ? (
-          <View style={[styles.lock, { backgroundColor: palette.tint.amberBg }]} accessibilityLiveRegion="polite">
-            <Text color={palette.tint.amberTextStrong}>
+          <View style={[styles.lock, { backgroundColor: theme.tint.amberBg }]} accessibilityLiveRegion="polite">
+            <Text color={theme.tint.amberTextStrong}>
               {lock.kind === "needsFriends"
                 ? g.plural("lock.friends", lock.missing, { friends: lock.friends })
                 : lock.kind === "needsPlayers"

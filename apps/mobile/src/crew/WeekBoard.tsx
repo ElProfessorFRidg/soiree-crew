@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { palette } from "@crew/design-tokens";
 import { useT, type Translator } from "@/i18n";
 import { useCrewNames } from "@/crew/names";
 import { formatClock } from "@/i18n/format";
@@ -38,7 +37,7 @@ export function statusLook(status: NightStatus | undefined, theme: Theme): { bg:
     case "maybe":
       return { bg: theme.ok, fg: theme.onAccent, icon: "flame", border: "transparent" };
     case "home":
-      return { bg: palette.tint.waterBg, fg: palette.tint.waterText, icon: "home", border: "transparent" };
+      return { bg: theme.tint.waterBg, fg: theme.tint.waterText, icon: "home", border: "transparent" };
     case "unavailable":
       return { bg: theme.surfaceRaised, fg: theme.textMuted, icon: "x", border: "transparent" };
     default:

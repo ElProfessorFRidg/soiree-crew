@@ -4,7 +4,7 @@ import { Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { POISONING_CARD_THRESHOLD, type UiLevel } from "@crew/bac";
-import { duration, palette, size, space } from "@crew/design-tokens";
+import { duration, size, space } from "@crew/design-tokens";
 import type { BacUnit } from "@crew/units";
 import { lastDrink, logDrink, logWater } from "@/drinks/actions";
 import { offerUndo, offerWaterUndo } from "@/drinks/undoToast";
@@ -858,13 +858,14 @@ function LevelThree(props: LevelProps) {
 }
 
 function PoisoningCard({ live, i18n }: { live: LiveBac; i18n: Translator }) {
+  const theme = useTheme();
   const number = live.rules.emergency.ambulance ?? live.rules.emergency.primary;
   return (
     <Panel tint="danger">
-      <Text variant="h3" color={palette.tint.dangerTextStrong}>
+      <Text variant="h3" color={theme.tint.dangerTextStrong}>
         {i18n.t("party.poisoningTitle")}
       </Text>
-      <Text color={palette.tint.dangerText}>{i18n.t("party.poisoningBody", { number })}</Text>
+      <Text color={theme.tint.dangerText}>{i18n.t("party.poisoningBody", { number })}</Text>
       <Button label={i18n.t("party.callEmergency", { number })} icon="phone" variant="danger" onPress={() => void Linking.openURL(`tel:${number}`)} />
       {/* O-88: the crew can be called from here too. */}
       <Button label={i18n.t("party.sos")} icon="alert" variant="secondary" onPress={() => router.push("/sos")} />

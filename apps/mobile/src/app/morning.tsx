@@ -145,14 +145,14 @@ export default function MorningScreen() {
 
       <Panel tint="water">
         <View style={styles.water}>
-          <Icon name="drop" color={theme.textMuted} />
-          <Text style={styles.flex} color={theme.textMuted}>
+          <Icon name="drop" color={theme.tint.waterText} />
+          <Text style={styles.flex} color={theme.tint.waterText}>
             {i18n.t("morning.water")}
           </Text>
           <Button
             label={i18n.t("morning.waterDone")}
             variant="water"
-            height={40}
+            height={44}
             disabled={waterDone}
             onPress={() => {
               logWater();

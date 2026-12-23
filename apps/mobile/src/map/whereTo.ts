@@ -10,9 +10,19 @@ export function isCurrent(option: Pick<WhereToOption, "venueId" | "current">, op
   return option.current ?? option.venueId === openVenueId;
 }
 
+/** Closer than this and it is the door I am standing at, checked in or not. */
+const AT_THE_DOOR_M = 40;
+
+/** The bar I am standing at, from the position alone: the nearest, since two doors can share the same forty metres. */
+export function standingAt(options: readonly WhereToOption[]): string | null {
+  const near = options.filter((o) => o.distanceM !== null && o.distanceM <= AT_THE_DOOR_M).sort((a, b) => a.distanceM! - b.distanceM!);
+  return near[0]?.venueId ?? null;
+}
+
 /** N-11: "Where to?" is about the next place, so neither the picks nor the roulette name the bar I am in or a closed one. */
 export function nextPlaces(result: WhereToResult | null, openVenueId: string | null): { suggestion: WhereToOption | null; conquest: WhereToOption | null; wheel: WhereToOption[] } {
-  const wheel = (result?.options ?? []).filter((o) => o.openNow !== false && !isCurrent(o, openVenueId));
+  const door = standingAt(result?.options ?? []);
+  const wheel = (result?.options ?? []).filter((o) => o.openNow !== false && !isCurrent(o, openVenueId) && o.venueId !== door);
   const named = (id: string | null | undefined) => wheel.find((o) => o.venueId === id) ?? null;
   // An older server can pick the bar I am in: the next best one takes its place.
   const suggestion = named(result?.suggestion) ?? (result?.suggestion ? wheel[0] : null) ?? null;

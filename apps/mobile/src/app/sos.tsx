@@ -9,7 +9,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import Svg, { Circle } from "react-native-svg";
-import { palette, scaled } from "@crew/design-tokens";
+import { scaled } from "@crew/design-tokens";
 import { countryRules } from "@crew/units";
 import { useT } from "@/i18n";
 import { haptic } from "@/motion/haptics";
@@ -188,7 +188,7 @@ export default function SosScreen() {
                 cx={RING / 2}
                 cy={RING / 2}
                 r={(RING - STROKE) / 2}
-                stroke={palette.tint.dangerBg}
+                stroke={theme.tint.dangerBg}
                 strokeWidth={STROKE}
                 fill="none"
               />

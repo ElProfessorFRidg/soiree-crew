@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import Animated, { interpolateColor, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
-import { duration, palette, radius, size, space } from "@crew/design-tokens";
+import { duration, radius, size, space } from "@crew/design-tokens";
 import { easings } from "@/motion/easing";
 import { haptic } from "@/motion/haptics";
 import { useTheme } from "@/theme";
@@ -15,10 +15,10 @@ export function Tag({ label, tone = "neutral", icon }: { label: string; tone?: T
   const theme = useTheme();
   const tones: Record<TagTone, { bg: string; fg: string }> = {
     neutral: { bg: theme.surfaceRaised, fg: theme.name === "dark" ? "#E3E7E4" : theme.text },
-    amber: { bg: palette.tint.amberBg, fg: palette.tint.amberText },
-    danger: { bg: palette.tint.dangerBg, fg: palette.tint.dangerText },
-    water: { bg: palette.tint.waterBg, fg: palette.tint.waterText },
-    ok: { bg: palette.tint.okBg, fg: palette.tint.okText },
+    amber: { bg: theme.tint.amberBg, fg: theme.tint.amberText },
+    danger: { bg: theme.tint.dangerBg, fg: theme.tint.dangerText },
+    water: { bg: theme.tint.waterBg, fg: theme.tint.waterText },
+    ok: { bg: theme.tint.okBg, fg: theme.tint.okText },
   };
   const colors = tones[tone];
   return (
@@ -202,10 +202,10 @@ const SEG_GAP = 3;
 export function Panel({ children, style, tint }: { children: ReactNode; style?: StyleProp<ViewStyle>; tint?: TagTone }) {
   const theme = useTheme();
   const tints: Partial<Record<TagTone, string>> = {
-    amber: palette.tint.amberBg,
-    danger: palette.tint.dangerBg,
-    water: palette.tint.waterBg,
-    ok: palette.tint.okBg,
+    amber: theme.tint.amberBg,
+    danger: theme.tint.dangerBg,
+    water: theme.tint.waterBg,
+    ok: theme.tint.okBg,
   };
   return (
     <View style={[styles.panel, { backgroundColor: (tint && tints[tint]) ?? theme.surface }, style]}>{children}</View>

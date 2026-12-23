@@ -2,7 +2,7 @@ import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { Linking, StyleSheet, View } from "react-native";
 import { POISONING_CARD_THRESHOLD } from "@crew/bac";
-import { palette, size } from "@crew/design-tokens";
+import { size } from "@crew/design-tokens";
 import { breathRatio, countryRules, formatBacValue } from "@crew/units";
 import { useChat } from "@/chat/store";
 import { useCrewNames } from "@/crew/names";
@@ -15,6 +15,7 @@ import { useSession } from "@/server/session";
 import { useNow } from "@/state/hooks";
 import { useLevelNow } from "@/state/levelNow";
 import { useAppStore } from "@/state/store";
+import { useTheme } from "@/theme";
 import { Button } from "@/ui/Button";
 import { Panel } from "@/ui/controls";
 import { Text } from "@/ui/Text";
@@ -25,16 +26,17 @@ export const mapUrl = (p: { lat: number; lng: number }) => `https://www.openstre
 
 /** O-88: a crew member's estimate is past 2.0 g/L. The signs, the number to call, the SOS. */
 function DangerCard({ name, partyId, i18n }: { name: string; partyId: string; i18n: Translator }) {
+  const theme = useTheme();
   const preferences = useAppStore((state) => state.preferences);
   const rules = countryRules(preferences.legalCountry);
   const number = rules.emergency.ambulance ?? rules.emergency.primary;
   const threshold = `${formatBacValue(POISONING_CARD_THRESHOLD, preferences.bacUnit, breathRatio(rules), i18n.locale)} ${i18n.t(`units.${preferences.bacUnit}`)}`;
   return (
     <Panel tint="danger" style={styles.panel}>
-      <Text variant="h3" color={palette.tint.dangerTextStrong} accessibilityLiveRegion="assertive">
+      <Text variant="h3" color={theme.tint.dangerTextStrong} accessibilityLiveRegion="assertive">
         {i18n.t("nightAlerts.dangerTitle", { name, value: threshold })}
       </Text>
-      <Text color={palette.tint.dangerText}>{i18n.t("party.poisoningBody", { number })}</Text>
+      <Text color={theme.tint.dangerText}>{i18n.t("party.poisoningBody", { number })}</Text>
       <Button label={i18n.t("party.callEmergency", { number })} icon="phone" variant="danger" height={52} onPress={() => void Linking.openURL(`tel:${number}`)} />
       <View style={styles.row}>
         <Button label={i18n.t("party.sos")} icon="alert" variant="secondary" height={48} style={styles.flex} onPress={() => router.push("/sos")} />

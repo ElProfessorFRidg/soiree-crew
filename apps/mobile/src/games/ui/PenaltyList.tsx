@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
-import { duration, palette, radius } from "@crew/design-tokens";
+import { duration, radius } from "@crew/design-tokens";
 import { drawForfeit, forfeitSize, mathRandom, penaltyOffer, type ForfeitContent, type PenaltyLine } from "@crew/games";
 import { haptic } from "@/motion/haptics";
 import { useTheme } from "@/theme";
@@ -73,7 +73,7 @@ export function PenaltyList({ lines, players, wasted, forfeits, showNobody }: Pr
                 <Text variant="h3" style={ui.big ? styles.bigName : null}>
                   {player.name}
                 </Text>
-                <Text color={offer.kind === "water_or_forfeit" ? palette.tint.waterText : theme.textSoft} style={ui.big ? styles.bigOffer : null}>
+                <Text color={offer.kind === "water_or_forfeit" ? theme.tint.waterText : theme.textSoft} style={ui.big ? styles.bigOffer : null}>
                   {label}
                 </Text>
               </View>
@@ -91,8 +91,8 @@ export function PenaltyList({ lines, players, wasted, forfeits, showNobody }: Pr
               ) : null}
             </View>
             {forfeitText ? (
-              <Animated.View entering={FadeIn.duration(duration.enter)} style={[styles.forfeit, { backgroundColor: palette.tint.amberBg }]} accessibilityLabel={`${g.t("penalty.forfeitFor", { name: player.name })}. ${forfeitText}`}>
-                <Text color={palette.tint.amberTextStrong} style={ui.big ? styles.bigOffer : null}>
+              <Animated.View entering={FadeIn.duration(duration.enter)} style={[styles.forfeit, { backgroundColor: theme.tint.amberBg }]} accessibilityLabel={`${g.t("penalty.forfeitFor", { name: player.name })}. ${forfeitText}`}>
+                <Text color={theme.tint.amberTextStrong} style={ui.big ? styles.bigOffer : null}>
                   {forfeitText}
                 </Text>
               </Animated.View>

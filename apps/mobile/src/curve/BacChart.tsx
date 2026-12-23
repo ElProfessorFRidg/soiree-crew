@@ -216,7 +216,7 @@ export function BacChart({ series, now, legalLimit, personalLimit, formatValue, 
           {legalLimit > 0 && legalLimit < maxValue ? (
             <>
               <Line x1={PAD.left} x2={width - PAD.right} y1={y(legalLimit)} y2={y(legalLimit)} stroke={theme.danger} strokeWidth={1} strokeDasharray="5 5" opacity={0.8} />
-              <SvgText x={width - PAD.right} y={y(legalLimit) - 5} fill={palette.tint.dangerText} fontSize={11} fontFamily="Archivo-Semibold" textAnchor="end">
+              <SvgText x={width - PAD.right} y={y(legalLimit) - 5} fill={theme.tint.dangerText} fontSize={11} fontFamily="Archivo-Semibold" textAnchor="end">
                 {legalLabel}
               </SvgText>
             </>
@@ -224,7 +224,7 @@ export function BacChart({ series, now, legalLimit, personalLimit, formatValue, 
           {personalLimit !== null && personalLimit < maxValue ? (
             <>
               <Line x1={PAD.left} x2={width - PAD.right} y1={y(personalLimit)} y2={y(personalLimit)} stroke={theme.amber} strokeWidth={1} strokeDasharray="2 4" opacity={0.8} />
-              <SvgText x={PAD.left} y={y(personalLimit) - 5} fill={palette.tint.amberText} fontSize={11} fontFamily="Archivo-Semibold">
+              <SvgText x={PAD.left} y={y(personalLimit) - 5} fill={theme.tint.amberText} fontSize={11} fontFamily="Archivo-Semibold">
                 {personalLabel}
               </SvgText>
             </>

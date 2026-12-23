@@ -7,6 +7,7 @@ import { Field } from "@/crew/Field";
 import { useT } from "@/i18n";
 import { formatClock, formatDate, seasonName } from "@/i18n/format";
 import { haptic } from "@/motion/haptics";
+import { nightRoute } from "@/party/rules";
 import { useCrewData } from "@/server/crewData";
 import { useSession } from "@/server/session";
 import {
@@ -160,7 +161,7 @@ export default function VenueScreen() {
   return (
     <Screen back title={page.venue.name} withToasts>
       <Text variant="small">{i18n.t("venue.season", { season: seasonName(page.season, i18n) })}</Text>
-      {page.venue.isHq || page.facts ? (
+      {page.venue.isHq || (page.facts && (page.facts.openNow !== null || page.facts.happyNow)) ? (
         <View style={styles.tags}>
           {page.venue.isHq ? <Tag tone="amber" icon="home" label={i18n.t("venue.hq")} /> : null}
           {page.facts ? <OpenTags openNow={page.facts.openNow} happyNow={page.facts.happyNow} /> : null}
@@ -200,9 +201,6 @@ export default function VenueScreen() {
         ))}
       </View>
 
-      {page.venue.kind !== "home" ? (
-        <Button label={i18n.t("place.open")} icon="eye" variant="outline" height={48} onPress={() => router.push({ pathname: "/place", params: { venueId: page.venue.id } })} />
-      ) : null}
       <Button
         label={i18n.t(imHere ? "bars.imHere" : "bars.checkIn")}
         icon={imHere ? "check" : "pin"}
@@ -210,6 +208,9 @@ export default function VenueScreen() {
         onPress={() => router.push({ pathname: "/checkin", params: { venueId: page.venue.id, crewId: page.venue.crewId } })}
       />
       <DirectionsButton lat={page.venue.lat} lng={page.venue.lng} label={page.venue.address || page.venue.name} />
+      {page.venue.kind !== "home" ? (
+        <Button label={i18n.t("place.open")} icon="eye" variant="outline" height={48} onPress={() => router.push({ pathname: "/place", params: { venueId: page.venue.id } })} />
+      ) : null}
       {page.facts ? (
         <HoursPanel
           facts={page.facts}
@@ -284,7 +285,8 @@ export default function VenueScreen() {
               key={night.partyId}
               title={night.name}
               subtitle={`${formatDate(night.startsAt, i18n, { day: "numeric", month: "long" })}, ${formatClock(night.startsAt, i18n.language, hourCycle)}`}
-              trailing={<Text variant="small">{i18n.plural("crew.members", night.members)}</Text>}
+              trailing={<Text variant="small">{i18n.plural("money.members", night.members)}</Text>}
+              onPress={() => router.push(nightRoute(night.partyId, useCrewData.getState().parties))}
               last={index === page.latestNights.length - 1}
             />
           ))}

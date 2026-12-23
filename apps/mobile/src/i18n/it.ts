@@ -10,6 +10,8 @@ export const it: Messages = {
     crashTitle: "Questa schermata si è bloccata.",
     crashBody: "Il resto dell'app funziona. Riprova o riparti dalla home.",
     crashHome: "Torna alla home",
+    lostTitle: "Questo link non porta da nessuna parte.",
+    lostBody: "È troppo vecchio, o la tua app non è aggiornata. Riparti dalla home.",
     you: "tu",
     close: "Chiudi",
     back: "Indietro",

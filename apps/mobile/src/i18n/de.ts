@@ -9,6 +9,8 @@ export const de: Messages = {
     crashTitle: "Dieser Bildschirm ist abgestürzt.",
     crashBody: "Der Rest der App läuft. Versuch es noch mal oder fang auf der Startseite an.",
     crashHome: "Zur Startseite",
+    lostTitle: "Dieser Link führt nirgendwohin.",
+    lostBody: "Er ist zu alt, oder deine App braucht ein Update. Zurück zum Start.",
     you: "du",
     close: "Schließen",
     back: "Zurück",

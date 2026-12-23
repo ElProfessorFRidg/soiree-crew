@@ -10,6 +10,8 @@ export const es: Messages = {
     crashTitle: "Esta pantalla ha fallado.",
     crashBody: "El resto de la app funciona. Inténtalo de nuevo o vuelve al inicio.",
     crashHome: "Volver al inicio",
+    lostTitle: "Este enlace no lleva a ningún sitio.",
+    lostBody: "Es muy antiguo, o tu app no está al día. Vuelve al inicio.",
     you: "tú",
     close: "Cerrar",
     back: "Atrás",

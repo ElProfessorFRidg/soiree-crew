@@ -7,6 +7,7 @@ import { useCrewLabels } from "@/crew/names";
 import { people } from "@/crew/people";
 import { useT } from "@/i18n";
 import { haptic } from "@/motion/haptics";
+import { nightRoute } from "@/party/rules";
 import { useCrewData } from "@/server/crewData";
 import { showFailure } from "@/server/errors";
 import { useSession } from "@/server/session";
@@ -293,7 +294,7 @@ export default function FeedScreen() {
   // Every line leads to what it talks about: the bar, the night under way, or its recap once over.
   const toVenue = (id: string | undefined) => (id ? () => router.push({ pathname: "/venue", params: { id, crewId } }) : undefined);
   const toParty = (id: string | undefined) =>
-    id ? () => (useCrewData.getState().parties.some((p) => p.id === id && p.closedAt === null) ? router.push({ pathname: "/live", params: { id } }) : router.push({ pathname: "/recap", params: { id } })) : undefined;
+    id ? () => router.push(nightRoute(id, useCrewData.getState().parties)) : undefined;
   const line = (item: Line): { title: string; onPress?: () => void } => {
     switch (item.kind) {
       case "checkins":

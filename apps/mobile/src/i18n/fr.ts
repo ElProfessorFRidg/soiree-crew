@@ -9,6 +9,8 @@ export const fr = {
     crashTitle: "Cet écran a planté.",
     crashBody: "Le reste de l'app marche. Réessaie, ou repars de l'accueil.",
     crashHome: "Retour à l'accueil",
+    lostTitle: "Ce lien ne mène nulle part.",
+    lostBody: "Il est trop vieux, ou ton app n'est pas à jour. Repars de l'accueil.",
     you: "toi",
     close: "Fermer",
     back: "Retour",

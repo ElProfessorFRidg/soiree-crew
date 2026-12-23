@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { StyleSheet, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
 import Animated, { ZoomIn } from "react-native-reanimated";
 import Svg, { Polyline } from "react-native-svg";
-import { duration, palette, radius, scaled } from "@crew/design-tokens";
+import { duration, radius, scaled } from "@crew/design-tokens";
 import { CRASH_MAX_TILES, crashReducer, createCrash, mathRandom, stakeAt, stillIn } from "@crew/games";
 import { easings } from "@/motion/easing";
 import { haptic } from "@/motion/haptics";
@@ -231,7 +231,7 @@ export function CrashScreen({ session, content, onAgain }: GameScreenProps) {
                   styles.tile,
                   {
                     minHeight: ui.big ? 96 : 76,
-                    backgroundColor: out ? theme.text : caught ? palette.tint.dangerBg : theme.surface2,
+                    backgroundColor: out ? theme.text : caught ? theme.tint.dangerBg : theme.surface2,
                   },
                 ]}
               >
