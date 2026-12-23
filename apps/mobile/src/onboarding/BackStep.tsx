@@ -59,7 +59,7 @@ export function BackStep({ name, personId, onOpen }: { name: string; personId: s
       {state === "done" ? (
         <Animated.View entering={FadeIn.duration(duration.enter).easing(easings.out)}>
           <Panel>
-            {party ? <Row title={party.name} subtitle={i18n.t("onboarding.back.now")} leading={<Icon name="glass" color={theme.amber} />} /> : null}
+            {party ? <Row title={party.name} subtitle={i18n.t("onboarding.back.now")} leading={<Icon name="glass" color={theme.amberText} />} /> : null}
             {crews.length ? (
               <Row
                 title={i18n.plural("onboarding.back.crews", crews.length)}

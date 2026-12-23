@@ -8,7 +8,6 @@ import { useGameT } from "@/games/i18n";
 import { haptic } from "@/motion/haptics";
 import { ReportPanel } from "@/moderation/ReportPanel";
 import { api } from "@/server/api";
-import { useCrewData } from "@/server/crewData";
 import { useSession } from "@/server/session";
 import { newId } from "@/state/store";
 import { useTheme } from "@/theme";
@@ -19,6 +18,7 @@ import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
 import { useT } from "@/i18n";
 import { showFailure } from "@/server/errors";
+import { useDefaultCrew } from "@/server/defaultCrew";
 import { useDraft } from "@/state/drafts";
 
 const NO_CARDS: never[] = [];
@@ -29,7 +29,7 @@ export default function CrewCardsScreen() {
   const i18n = useT();
   const theme = useTheme();
   const me = useSession((state) => state.session?.userId);
-  const crew = useCrewData((state) => state.crews[0]);
+  const crew = useDefaultCrew();
   const cards = useCrewCards((state) => (crew ? state.byCrew[crew.id] : undefined)) ?? NO_CARDS;
   const [kind, setKind] = useState<CrewCardKind>("neverEver");
   const [level, setLevel] = useState<GameLevel>("normal");

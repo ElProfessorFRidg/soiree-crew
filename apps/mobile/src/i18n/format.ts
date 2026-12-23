@@ -20,9 +20,15 @@ export function formatClock(at: number, language: UiLanguage, hourCycle: UserPre
   }).format(date);
 }
 
+/** A calendar day in the user's words. French says "1er décembre", which the platform's formatter does not. */
+export function formatDate(at: number | Date, i18n: { locale: string }, options: Intl.DateTimeFormatOptions): string {
+  const text = new Intl.DateTimeFormat(i18n.locale, options).format(at);
+  return i18n.locale.startsWith("fr") && options.month && options.month !== "numeric" && options.month !== "2-digit" ? text.replace(/(^|\s)1(?=\s)/, (_, before: string) => `${before}1er`) : text;
+}
+
 /** A day and its hour: "samedi 19 décembre, 21 h 00". */
 export function formatDayTime(at: number, i18n: { locale: string; language: UiLanguage }, hourCycle: UserPreferences["hourCycle"] = "h23"): string {
-  const day = new Intl.DateTimeFormat(i18n.locale, { weekday: "long", day: "numeric", month: "long" }).format(new Date(at));
+  const day = formatDate(at, i18n, { weekday: "long", day: "numeric", month: "long" });
   return `${day}, ${formatClock(at, i18n.language, hourCycle)}`;
 }
 

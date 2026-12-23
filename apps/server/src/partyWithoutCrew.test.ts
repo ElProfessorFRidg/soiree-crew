@@ -372,6 +372,18 @@ describe("what a guest of one night can reach", () => {
     expect((await home(tom)).statusCode).toBe(200);
   });
 
+  it("vouches for someone whose phone is in a pocket, like anyone who is there", async () => {
+    const { jade, tom, max, id } = await night();
+    const seen = async () => (await get<{ members: { userId: string; lastSeenAt: number | null; quiet: boolean }[] }>(jade, `/v1/parties/${id}/live`)).members.find((m) => m.userId === max.id)!;
+    await post(max, `/v1/parties/${id}/status`, { designatedDriver: false });
+    clock += H;
+    expect((await seen()).quiet).toBe(true);
+    const withMax = (user: User) => post(user, `/v1/parties/${id}/members/${max.id}/with-me`);
+    expect((await withMax(await account("zoe"))).statusCode).toBe(404);
+    expect((await withMax(tom)).statusCode).toBe(200);
+    expect(await seen()).toMatchObject({ quiet: false });
+  });
+
   it("cheers with the people of the party while it lasts", async () => {
     const { jade, sam, tom, id, crewId } = await crewNight();
     const knock = (user: User) => post(user, "/v1/cheers", { crewId, partyId: id });
@@ -443,6 +455,10 @@ describe("a kept group", () => {
     const feed = async (user: User) => JSON.stringify(await get(user, `/v1/crews/${crewId}/feed`));
     expect(await feed(tom)).toContain("Samedi");
     expect(await feed(lea)).not.toContain("Samedi");
+    // Nor on the board of who goes out tonight: the yes of the others would name the night.
+    const board = async (user: User) => JSON.stringify(await get(user, `/v1/crews/${crewId}/radar`));
+    expect(await board(tom)).toContain("Samedi");
+    expect(await board(lea)).not.toContain("Samedi");
     // Nor in the calendar of the crew, nor by making a pot of that night to read who was there.
     const calendar = async (user: User) => {
       const { url } = (await post(user, `/v1/crews/${crewId}/calendar`)).json() as { url: string };

@@ -26,7 +26,7 @@ import { writeRoute } from "@/sync/route";
 import { pulledSettings, settingsToSend } from "@/sync/settings";
 import type { DrinkEntry, StoredProfile } from "@/sync/types";
 import { api } from "./api";
-import { refreshCrews, refreshLiveParty, refreshParties, useCrewData } from "./crewData";
+import { refreshCrews, refreshLiveParty, refreshParties, sayAwake, useCrewData } from "./crewData";
 import { refreshRadar, refreshSos, useRadar } from "./radarData";
 import { closeSosAlert } from "./sosAlert";
 import { emitLiveHint } from "./liveHints";
@@ -154,7 +154,7 @@ export function wipePreviousAccount(userId: string | null): void {
   clearAccountHistory(userId === null);
   void stopOuting().catch(() => undefined);
   void cancelEveryNotification().then(refreshReminders).catch(() => undefined);
-  useCrewData.setState({ crews: [], parties: [], live: {} });
+  useCrewData.setState({ crews: [], parties: [], live: {}, checkIn: { open: null, askedAt: Date.now() } });
   useCrewCards.setState({ byCrew: {} });
   useRadar.setState({ byCrew: {}, sos: [], mine: [] });
   closeSosAlert();
@@ -339,6 +339,7 @@ export function connect(session: ServerSession | null): void {
     // the live socket carries anything in between.
     if (Date.now() - lastForeground < FOREGROUND_REFRESH_MS) return;
     lastForeground = Date.now();
+    sayAwake();
     void refreshAll();
     const current = useSession.getState().session;
     if (current && !socket) openSocket(current);

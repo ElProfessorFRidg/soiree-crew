@@ -8,7 +8,7 @@ import { useMyStats } from "@/stats/useMyStats";
 import { BacChart } from "@/curve/BacChart";
 import { buildSeries, gramStats, type CurvePeriod } from "@/curve/series";
 import { useT } from "@/i18n";
-import { formatClock } from "@/i18n/format";
+import { formatClock, formatDate } from "@/i18n/format";
 import { RecapCurves } from "@/recap/RecapCurves";
 import { useLiveParty } from "@/server/crewData";
 import { fetchRecap, type Recap } from "@/server/recapData";
@@ -70,9 +70,8 @@ export default function CurveScreen() {
 
   const unitLabel = i18n.t(`units.${preferences.bacUnit}`);
   const formatValue = (gPerL: number) => `${formatBacValue(gPerL, preferences.bacUnit, ratio, i18n.locale)} ${unitLabel}`;
-  const dateFormat = new Intl.DateTimeFormat(i18n.locale, { day: "numeric", month: "short" });
   const formatX = (at: number) =>
-    series.kind === "timeline" ? formatClock(at, i18n.language, preferences.hourCycle) : dateFormat.format(new Date(at));
+    series.kind === "timeline" ? formatClock(at, i18n.language, preferences.hourCycle) : formatDate(at, i18n, { day: "numeric", month: "short" });
   const body = i18n.t(`profile.${storedProfile.declaredBody}`).toLocaleLowerCase(i18n.locale);
 
   return (

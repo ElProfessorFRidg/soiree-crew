@@ -179,6 +179,7 @@ export default function BarsScreen() {
     if (filter === "happy") return all.filter((v) => v.happyNow === true);
     return all;
   }, [data, filter]);
+  const openCheckIn = useVenueData((state) => state.openCheckIn);
   const filterCounts = useMemo(() => {
     const all = data?.venues ?? [];
     return {
@@ -315,7 +316,7 @@ export default function BarsScreen() {
             ["friends", "bars.friendsHere"],
             ["fog", "bars.toConquer"],
           ] as const
-        ).map(([value, key]) => (
+        ).filter(([value]) => value === "all" || value === filter || filterCounts[value] > 0).map(([value, key]) => (
           <Chip
             key={value}
             label={`${i18n.t(key)} · ${filterCounts[value]}`}
@@ -357,14 +358,16 @@ export default function BarsScreen() {
                 happyNow={selected.happyNow ?? false}
               />
             </View>
-            <Text variant="small">
-              {i18n.plural("bars.myPoints", selected.myPoints)}
-            </Text>
+            {selected.myPoints > 0 ? (
+              <Text variant="small">
+                {i18n.plural("bars.myPoints", selected.myPoints)}
+              </Text>
+            ) : null}
             <VenuePreview venueId={selected.id} />
             <View style={styles.actions}>
               <Button
-                label={i18n.t("bars.checkIn")}
-                icon="pin"
+                label={i18n.t(openCheckIn?.venueId === selected.id ? "bars.imHere" : "bars.checkIn")}
+                icon={openCheckIn?.venueId === selected.id ? "check" : "pin"}
                 height={52}
                 style={styles.flex}
                 onPress={() =>
@@ -402,8 +405,8 @@ export default function BarsScreen() {
       {!selected && venues.length > 0 ? (
         <Panel>
           <Text variant="h2">{i18n.t("bars.title")}</Text>
-          {venues.map((venue, index) => <Row key={venue.id} title={venue.name} subtitle={venue.address || i18n.plural("bars.myPoints", venue.myPoints)} last={index === venues.length - 1}
-            leading={<Icon name="pin" color={theme.amber} />} trailing={<Icon name="chev" color={theme.textMuted} />}
+          {venues.map((venue, index) => <Row key={venue.id} title={venue.name} subtitle={venue.address || (venue.myPoints > 0 ? i18n.plural("bars.myPoints", venue.myPoints) : undefined)} last={index === venues.length - 1}
+            leading={<Icon name="pin" color={theme.amberText} />} trailing={<Icon name="chev" color={theme.textMuted} />}
             onPress={() => { setSelectedId(venue.id); setRegion({ center: venue, zoom: Math.max(view.zoom, 15) }); }} />)}
         </Panel>
       ) : null}

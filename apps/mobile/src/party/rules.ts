@@ -69,6 +69,12 @@ export const silenceMs = (m: MemberSigns, now: number): number => Math.max(0, no
 /** The host of a party at home is home already: nobody asks, nobody worries. */
 export const hostsAtHome = (party: { place?: { kind: string; hostId?: string | null } | null }, userId: string | undefined): boolean => party.place?.kind === "home" && !!userId && party.place.hostId === userId;
 
+/** O-37: who speeds up and who slows down, the last hour against the one before. One drink is not a pace. */
+export function paceTrend(pace: { lastHour: number; previousHour: number } | null | undefined): "up" | "down" | null {
+  if (!pace || Math.max(pace.lastHour, pace.previousHour) < 2 || pace.lastHour === pace.previousHour) return null;
+  return pace.lastHour > pace.previousHour ? "up" : "down";
+}
+
 /** N-25: am I asked whether I am home, and who else is not there yet. */
 export function homeCheckView<M extends MemberSigns & { userId: string; response: string; homeSafeAt: number | null }>(
   members: readonly M[],

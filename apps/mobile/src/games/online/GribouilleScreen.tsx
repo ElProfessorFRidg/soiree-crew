@@ -7,11 +7,11 @@ import { duration, palette, radius, size, space } from "@crew/design-tokens";
 import { GAME_LEVELS, GRIBOUILLE_MIN_PLAYERS, isGribouilleLanguage, type GameLevel, type GribouilleLanguage, type GribouilleView } from "@crew/games";
 import { useT } from "@/i18n";
 import { haptic } from "@/motion/haptics";
-import { useCrewData } from "@/server/crewData";
 import { ApiError } from "@/server/api";
 import { onLiveHint } from "@/server/liveHints";
 import { gribouille, type OpenRoom } from "@/server/gribouilleData";
 import { useSession } from "@/server/session";
+import { useDefaultCrew } from "@/server/defaultCrew";
 import { useAppStore } from "@/state/store";
 import { useTheme } from "@/theme";
 import { Avatar } from "@/ui/Avatar";
@@ -70,7 +70,7 @@ function Entry({ onEnter }: { onEnter: (view: GribouilleView) => void }) {
   const ui = useGameUi();
   const errorText = useErrorText();
   const language = useAppStore((s) => s.preferences.language);
-  const crews = useCrewData((s) => s.crews);
+  const crew = useDefaultCrew();
   const [level, setLevel] = useState<GameLevel>("normal");
   const [rounds, setRounds] = useState(2);
   const [code, setCode] = useState("");
@@ -149,7 +149,7 @@ function Entry({ onEnter }: { onEnter: (view: GribouilleView) => void }) {
           variant={seat ? "secondary" : "primary"}
           height={ui.action}
           loading={busy}
-          onPress={() => run(() => gribouille.create({ crewId: crews[0]?.id ?? null, language: lang, level, rounds }))}
+          onPress={() => run(() => gribouille.create({ crewId: crew?.id ?? null, language: lang, level, rounds }))}
         />
 
         {joinable.length > 0 ? (
@@ -401,7 +401,7 @@ function Room({ initial, me, onLeft }: { initial: GribouilleView; me: string; on
           <Text variant="small">{g.t("games.quickDraw.online.turnLine", { index: turn.index + 1, total: turn.total })}</Text>
           <View style={styles.headRight}>
             {revealing ? null : (
-              <Numeral size={34} color={secondsLeft <= 10 ? theme.danger : theme.text}>
+              <Numeral size={34} color={secondsLeft <= 10 ? theme.dangerText : theme.text}>
                 {g.t("shell.timeLeft", { seconds: secondsLeft })}
               </Numeral>
             )}
@@ -492,7 +492,7 @@ function Room({ initial, me, onLeft }: { initial: GribouilleView; me: string; on
         {guessing ? (
           <View key="feed" style={styles.feed}>
             {room.feed.slice(-4).map((line) => (
-              <Text key={line.id} variant="small" color={line.kind === "found" ? theme.ok : undefined}>
+              <Text key={line.id} variant="small" color={line.kind === "found" ? theme.okText : undefined}>
                 {line.kind === "found"
                   ? g.t("games.quickDraw.online.feedFound", { name: nameOf(line.userId) })
                   : line.text

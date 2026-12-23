@@ -70,16 +70,18 @@ export function CalendarHeatmap({
     <View accessible accessibilityRole="image" accessibilityLabel={accessibilityLabel} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       {cell ? (
         <>
-          <View style={[styles.calRow, { height: 14 }]}>
+          <View style={[styles.calRow, styles.months]}>
             <View style={{ width: LABEL_WIDTH }} />
             {Array.from({ length: shown }, (_, w) => {
               const first = new Date(start.getTime() + w * 7 * DAY_MS);
               const previous = new Date(first.getTime() - 7 * DAY_MS);
-              const label = w === 0 || first.getUTCMonth() !== previous.getUTCMonth() ? month.format(first) : "";
+              const next = new Date(first.getTime() + 14 * DAY_MS);
+              // The first column's name would run into the next month's when that one starts within two weeks.
+              const label = w === 0 ? (first.getUTCMonth() === next.getUTCMonth() ? month.format(first) : "") : first.getUTCMonth() !== previous.getUTCMonth() && w < shown - 1 ? month.format(first) : "";
               return (
                 <View key={w} style={{ width: cell, marginLeft: GAP, overflow: "visible" }}>
                   {label ? (
-                    <Text variant="small" style={styles.month} numberOfLines={1}>
+                    <Text variant="small" style={styles.month}>
                       {label}
                     </Text>
                   ) : null}
@@ -114,6 +116,7 @@ const styles = StyleSheet.create({
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 3 },
   cell: { width: `${100 / COLUMNS - 1}%`, aspectRatio: 1, borderRadius: 3, overflow: "hidden" },
   calRow: { flexDirection: "row", alignItems: "center" },
+  months: { height: 16, alignItems: "flex-start" },
   month: { position: "absolute", left: 0, width: 40, fontSize: 10, lineHeight: 12 },
   weekday: { fontSize: 10, textAlign: "left" },
 });

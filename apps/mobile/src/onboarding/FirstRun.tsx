@@ -57,7 +57,7 @@ export function DetectedSettingsCard() {
           <Icon name="flag" color={theme.textMuted} />
           <View style={styles.flex}>
             <Text variant="h3">
-              {i18n.t("firstRun.settingsLine", { country })} <Text color={theme.amber}>· {change}</Text>
+              {i18n.t("firstRun.settingsLine", { country })} <Text color={theme.amberText}>· {change}</Text>
             </Text>
             <Text variant="small">{i18n.t("firstRun.settingsDetail", { limit, currency: preferences.currency })}</Text>
           </View>

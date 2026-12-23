@@ -23,7 +23,7 @@ import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
 import { ProfileLoadState } from "@/profile/ProfileLoadState";
 import { useProfile } from "@/profile/useProfile";
-import { formatClock } from "@/i18n/format";
+import { formatClock, formatDate } from "@/i18n/format";
 import { MemberCard } from "@/profile/MemberCard";
 import { showFailure } from "@/server/errors";
 import { confirmAction } from "@/ui/confirm";
@@ -57,16 +57,16 @@ export default function ProfileScreen() {
   const s = profile.sections;
   const name = s.identity?.displayName ?? "";
   const ratio = breathRatio(countryRules(preferences.legalCountry));
-  const date = (at: number) => new Intl.DateTimeFormat(i18n.locale, { day: "numeric", month: "long" }).format(new Date(at));
+  const date = (at: number) => formatDate(at, i18n, { day: "numeric", month: "long" });
   const titleLabel = (t: NonNullable<typeof s.titles>[number]) => (t.kind === "mayor" ? i18n.t("ranking.mayor", { venue: t.venueName ?? "" }) : i18n.t(`ranking.${t.kind}`));
   const empty = Object.keys(s).length === 0;
   // Nights split into crew and solo ones; a server without the split keeps the old line.
-  const split = s.nights && typeof s.nights.withCrew === "number" && typeof s.nights.solo === "number" ? i18n.t("people.nightsSplit", { crew: s.nights.withCrew, solo: s.nights.solo }) : null;
+  const split = s.nights && typeof s.nights.withCrew === "number" && typeof s.nights.solo === "number" && s.nights.withCrew > 0 && s.nights.solo > 0 ? i18n.t("people.nightsSplit", { crew: s.nights.withCrew, solo: s.nights.solo }) : null;
   const nightsLine = s.nights
     ? [
         typeof s.nights.total === "number" ? i18n.plural("people.nightsTotal", s.nights.total) : null,
         split,
-        !split && typeof s.nights.last30Days === "number" ? i18n.plural("people.nightsRecent", s.nights.last30Days) : null,
+        !split && typeof s.nights.last30Days === "number" && s.nights.last30Days !== s.nights.total ? i18n.plural("people.nightsRecent", s.nights.last30Days) : null,
       ]
         .filter(Boolean)
         .join(", ")
@@ -196,9 +196,11 @@ export default function ProfileScreen() {
                   {v.lastAt ? `, ${i18n.t("people.lastVisit", { date: date(v.lastAt) })}` : ""}
                 </Text>
               </View>
-              {v.nights && loyaltyTier(v.nights) ? <Tag label={i18n.t(`loyalty.${loyaltyTier(v.nights)!}`)} icon="star" /> : null}
-              {v.ruled ? <Tag label={i18n.t("people.ruled")} tone="amber" icon="crown" /> : null}
-              {v.hidden ? <Tag label={i18n.t("people.hiddenTag")} /> : null}
+              <View style={styles.venueTags}>
+                {v.ruled ? <Tag label={i18n.t("people.ruled")} tone="amber" icon="crown" /> : null}
+                {v.nights && loyaltyTier(v.nights) ? <Tag label={i18n.t(`loyalty.${loyaltyTier(v.nights)!}`)} icon="star" /> : null}
+                {v.hidden ? <Tag label={i18n.t("people.hiddenTag")} /> : null}
+              </View>
             </View>
           ))}
         </Panel>
@@ -294,7 +296,7 @@ export default function ProfileScreen() {
         </Panel>
       ) : null}
 
-      {s.games && typeof s.games.wins === "number" ? (
+      {s.games && typeof s.games.wins === "number" && s.games.wins > 0 ? (
         // PROF-02, N-24: wins the server recorded at the end of games.
         <Panel>
           <Text variant="label">{i18n.t("people.games")}</Text>
@@ -346,6 +348,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   tags: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   venue: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48 },
+  venueTags: { alignItems: "flex-end", gap: 6 },
   review: { gap: 6, paddingVertical: 6 },
   photos: { flexDirection: "row", gap: 6 },
   photo: { width: 88, height: 88, borderRadius: 10 },

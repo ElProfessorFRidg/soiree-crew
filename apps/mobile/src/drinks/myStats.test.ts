@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { DrinkEntry } from "@/sync/types";
-import { myStats, statsFrom } from "./myStats";
+import { myStats, nightsByWeek, statsFrom } from "./myStats";
 
 const zone = process.env.TZ;
 beforeEach(() => void (process.env.TZ = "Europe/Paris"));
@@ -38,5 +38,17 @@ describe("the period of my figures (O-81)", () => {
   it("keeps every week on a Monday when the clocks change", () => {
     const quarter = starts(stats("90", new Date(2026, 11, 23, 20)));
     expect(quarter.every((d) => d.getDay() === 1 && d.getHours() === 0)).toBe(true);
+  });
+});
+
+describe("the year in squares", () => {
+  it("puts each night in its own calendar week, after midnight included", () => {
+    // Friday 18, then Tuesday 22 December 2026: four days apart, two weeks.
+    const drinks = [beer(new Date(2026, 11, 18, 22)), beer(new Date(2026, 11, 22, 21)), beer(new Date(2026, 11, 14, 1))];
+    const { crew, solo } = nightsByWeek(drinks, new Date(2026, 11, 22, 23).getTime(), 6, null, 4);
+    // Monday 14 at 1 am is still Sunday's night.
+    expect(crew).toEqual([0, 1, 1, 1]);
+    expect(solo).toEqual([0, 0, 0, 0]);
+    expect(nightsByWeek(drinks, new Date(2026, 11, 22, 23).getTime(), 6, new Set(["2026-12-22"]), 1)).toEqual({ crew: [1], solo: [0] });
   });
 });

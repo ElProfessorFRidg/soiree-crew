@@ -181,7 +181,8 @@ export function recapRoutes(app: FastifyInstance, ctx: Context): void {
       return {
         userId: m.user_id,
         name: m.display_name,
-        drinks: mine.filter((d) => d.party_id === party.id).length,
+        // A designated driver's colas are not drinks.
+        drinks: mine.filter((d, i) => d.party_id === party.id && intakes[i]!.abv > 0).length,
         water: waterRows.filter((w) => w.user_id === m.user_id).length,
         peak,
         curve,
@@ -205,7 +206,9 @@ export function recapRoutes(app: FastifyInstance, ctx: Context): void {
     for (const p of participants) if (p.designatedDriver && p.drinks === 0) badges.push({ kind: "goldenDriver", userId: p.userId });
     for (const t of takeovers) badges.push({ kind: "newBoss", userId: t.user_id, venueName: t.venue_name });
     if (checkIns[0]) badges.push({ kind: "firstIn", userId: checkIns[0].user_id, venueName: checkIns[0].venue_name });
-    const lastHome = participants.filter((p) => p.homeSafeAt !== null).sort((a, b) => b.homeSafeAt! - a.homeSafeAt!)[0];
+    // The last one home that night, not whoever remembered to say so the next day.
+    const nightOver = (party.closed_at ?? party.ends_at) + 3 * 3_600_000;
+    const lastHome = participants.filter((p) => p.homeSafeAt !== null && p.homeSafeAt <= nightOver).sort((a, b) => b.homeSafeAt! - a.homeSafeAt!)[0];
     if (lastHome && participants.length > 1) badges.push({ kind: "nightOwl", userId: lastHome.userId });
 
     const timeline: TimelineEvent[] = [{ at: party.starts_at, kind: "start" }];

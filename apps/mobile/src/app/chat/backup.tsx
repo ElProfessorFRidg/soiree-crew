@@ -7,7 +7,7 @@ import { conversationTitle, useNames } from "@/chat/names";
 import { useChat } from "@/chat/store";
 import { Field } from "@/crew/Field";
 import { useT } from "@/i18n";
-import { formatClock } from "@/i18n/format";
+import { formatClock, formatDate } from "@/i18n/format";
 import { haptic } from "@/motion/haptics";
 import { fetchFriends, type FriendsList } from "@/server/profileData";
 import { useAppStore } from "@/state/store";
@@ -94,7 +94,7 @@ export default function ChatBackupScreen() {
           </>
         ) : hasKey ? (
           <>
-            <Text variant="small">{meta.backupAt ? i18n.t("chat.lastBackup", { date: new Intl.DateTimeFormat(i18n.locale, { day: "numeric", month: "long" }).format(new Date(meta.backupAt)), time: formatClock(meta.backupAt, i18n.language, hourCycle) }) : i18n.t("chat.noBackupYet")}</Text>
+            <Text variant="small">{meta.backupAt ? i18n.t("chat.lastBackup", { date: formatDate(meta.backupAt, i18n, { day: "numeric", month: "long" }), time: formatClock(meta.backupAt, i18n.language, hourCycle) }) : i18n.t("chat.noBackupYet")}</Text>
             <Button label={i18n.t("chat.backupNow")} height={48} loading={busy} onPress={() => void run(backupNow, i18n.t("chat.backupDone"))} />
             <Button
               label={i18n.t("chat.backupOff")}

@@ -87,7 +87,7 @@ export default function JoinScreen() {
   return (
     <Screen back title={i18n.t("arrival.codeCta")} withToasts>
       {problem ? (
-        <Text color={theme.danger} accessibilityLiveRegion="assertive">
+        <Text color={theme.dangerText} accessibilityLiveRegion="assertive">
           {problem}
         </Text>
       ) : null}

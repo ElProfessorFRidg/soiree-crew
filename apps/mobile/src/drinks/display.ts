@@ -39,6 +39,12 @@ export function bacColor(gPerL: number, legalLimit: number): string {
   return palette.bacThreshold.high;
 }
 
+/** The same three bands for a figure written on the theme's ground, readable by day too. */
+export function bacTextColor(gPerL: number, legalLimit: number, theme: { okText: string; amberText: string; dangerText: string }): string {
+  const band = bacColor(gPerL, legalLimit);
+  return band === palette.bacThreshold.low ? theme.okText : band === palette.bacThreshold.mid ? theme.amberText : theme.dangerText;
+}
+
 interface Labelled {
   kind: DrinkKind;
   name?: string;
@@ -66,6 +72,12 @@ export function againLabel(drink: Labelled, i18n: Translator): string {
 /** "une pinte", "a pint", or the custom drink's own name. */
 export function drinkWithArticle(drink: Labelled, i18n: Translator): string {
   return drink.kind === "custom" ? drinkLabel(drink, i18n) : i18n.t(`drinks.article.${drink.kind}`);
+}
+
+/** "Une pinte": the first of the evening, when there is nothing yet to have "again". */
+export function firstLabel(drink: Labelled, i18n: Translator): string {
+  const text = drinkWithArticle(drink, i18n);
+  return text.charAt(0).toLocaleUpperCase(i18n.locale) + text.slice(1);
 }
 
 /** "6 verres, 2 verres d'eau". A zero is left out of the water: most people drink some and never log it. */

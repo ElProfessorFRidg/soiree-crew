@@ -158,7 +158,7 @@ export function MyDrinksRow({ now, exclude, big }: { now: number; exclude: strin
                   icon={item.preset.icon}
                   size={big ? 28 : 24}
                   photoSize={big ? 52 : 44}
-                  color={on ? theme.bg : theme.amber}
+                  color={on ? theme.bg : theme.amberText}
                 />
                 <View style={styles.text}>
                   {/* Names wrap to a second line rather than lose their end (O-11). */}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Linking, Platform, StyleSheet, View } from "react-native";
 import { useT } from "@/i18n";
+import { formatDate } from "@/i18n/format";
 import { altstoreSource, openInAltStore, releaseChannel } from "@/system/updates";
 import { UpdateStatus } from "@/system/UpdateStatus";
 import { useTheme } from "@/theme";
@@ -79,7 +80,7 @@ export default function VersionsScreen() {
       {!loading && !failed && versions.length === 0 ? <Text>{i18n.t("updates.historyEmpty")}</Text> : null}
       {versions.slice(0, shown).map((version) => {
         const details = [
-          version.date && Number.isFinite(Date.parse(version.date)) && new Date(version.date).toLocaleDateString(i18n.locale, { day: "numeric", month: "long", year: "numeric" }),
+          version.date && Number.isFinite(Date.parse(version.date)) && formatDate(new Date(version.date), i18n, { day: "numeric", month: "long", year: "numeric" }),
           version.kind === "download" && version.size > 0 && `${(version.size / 1048576).toLocaleString(i18n.locale, { maximumFractionDigits: 1 })} MB`,
           version.kind === "download" && version.minOS && i18n.t("updates.minimumOS", { version: version.minOS }),
         ].filter(Boolean).join(" · ");

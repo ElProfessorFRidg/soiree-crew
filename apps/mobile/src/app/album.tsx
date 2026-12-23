@@ -87,7 +87,7 @@ export default function AlbumScreen() {
       ) : null}
       {loadError ? (
         <View style={styles.recovery}>
-          <Text color={theme.danger}>{i18n.t("crew.offline")}</Text>
+          <Text color={theme.dangerText}>{i18n.t("crew.offline")}</Text>
           <Button label={i18n.t("common.retry")} variant="secondary" height={44} onPress={() => void load()} />
         </View>
       ) : null}

@@ -32,8 +32,6 @@ export interface MyStats {
   grams: number;
   perNight: number;
   water: number;
-  /** Glasses of water per alcoholic drink. */
-  waterRatio: number | null;
   byFamily: Record<Exclude<DrinkFamily, "all">, number>;
   /** Nights out per weekday, Monday first. */
   weekdays: number[];
@@ -105,7 +103,6 @@ export function myStats(
     grams: Math.round(grams),
     perNight: nights.size ? Math.round((alcoholicPicked / nights.size) * 10) / 10 : 0,
     water: waterIn,
-    waterRatio: alcoholic.length ? Math.round((waterIn / alcoholic.length) * 100) / 100 : null,
     byFamily,
     weekdays,
     buckets,
@@ -127,16 +124,19 @@ export function nightsByWeek(
   weeks = 52,
 ): { crew: number[]; solo: number[] } {
   const evening = eveningOf(drinks, dayBoundaryHour);
-  const from = to - weeks * 7 * 86_400_000;
+  // Weeks as the calendar has them, this one last: a Friday and the next Tuesday are two squares.
+  const starts = Array.from({ length: weeks }, (_, i) => bucketStart(to, "week", i + 1 - weeks));
+  const from = starts[0]!;
   const seen = new Set<string>();
   const crew = new Array<number>(weeks).fill(0);
   const solo = new Array<number>(weeks).fill(0);
   for (const d of drinks) {
-    if (d.abv <= 0 || d.consumedAt < from || d.consumedAt >= to) continue;
+    if (d.abv <= 0 || d.consumedAt >= to) continue;
     const night = evening(d.consumedAt);
-    if (seen.has(night)) continue;
+    const noon = new Date(`${night}T12:00:00`).getTime();
+    if (noon < from || seen.has(night)) continue;
     seen.add(night);
-    const week = Math.min(weeks - 1, Math.floor((d.consumedAt - from) / (7 * 86_400_000)));
+    const week = starts.findLastIndex((start) => start <= noon);
     (crewNights === null || crewNights.has(night) ? crew : solo)[week]! += 1;
   }
   return { crew, solo };

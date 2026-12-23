@@ -30,7 +30,7 @@ export function InvitationCard({ party, crewName }: { party: Party; crewName: st
   return (
     <Panel>
       <View style={styles.titleRow}>
-        <Icon name={moodIcon(party.mood)} color={theme.amber} />
+        <Icon name={moodIcon(party.mood)} color={theme.amberText} />
         <Text variant="h3" style={styles.flex}>
           {party.name || i18n.t(`newParty.moods.${party.mood}`)}
         </Text>

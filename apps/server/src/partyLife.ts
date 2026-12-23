@@ -22,6 +22,9 @@ export const HOME_ASKED = "homecheck";
 /** A shared position older than this is dropped (N-07 auto-expiry). */
 const LOCATION_TTL_MS = 15 * MINUTE_MS;
 
+/** How long a check-in, or the last "still here", says where someone is. */
+export const OPEN_CHECK_IN_MS = 6 * 3_600_000;
+
 /** Someone who said yes and gave no sign of being there was not there (O-37). `m` is party_members. */
 export const WAS_THERE = "(m.arrived_at is not null or m.last_activity_at is not null)";
 

@@ -4,8 +4,8 @@ import { AccessibilityInfo, Linking, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, LinearTransition } from "react-native-reanimated";
 import { duration, space } from "@crew/design-tokens";
 import { breathRatio, countryRules, formatBacValue } from "@crew/units";
-import { bacColor, glassesText } from "@/drinks/display";
-import { useT } from "@/i18n";
+import { bacTextColor } from "@/drinks/display";
+import { useT, type Translator } from "@/i18n";
 import { useCrewNames } from "@/crew/names";
 import { formatClock, formatDayTime, formatDuration } from "@/i18n/format";
 import { easings } from "@/motion/easing";
@@ -16,7 +16,7 @@ import { mapUrl } from "@/party/NightAlerts";
 import { KeepGroup, useCanKeep } from "@/party/KeepGroup";
 import { PartyCode } from "@/party/PartyCode";
 import { PartyPlaceRow } from "@/party/PartyPlace";
-import { planActions, silenceMs } from "@/party/rules";
+import { paceTrend, planActions, silenceMs } from "@/party/rules";
 import { Stepper } from "@/ui/Stepper";
 import { useSession } from "@/server/session";
 import { useNow } from "@/state/hooks";
@@ -41,7 +41,18 @@ import { OpenSettingsButton } from "@/system/OpenSettingsButton";
 /** Live dashboard refresh while the screen is open, on top of socket hints (O-37). */
 const REFRESH_MS = 20_000;
 
-function MemberRow({ member, me, crewId, closed }: { member: LiveMember; me: boolean; crewId?: string; closed: boolean }) {
+/** What was logged, and nothing for someone who logged nothing: that is not "0 drinks". */
+function loggedText(member: LiveMember, i18n: Translator): string | null {
+  const parts: string[] = [];
+  if (member.drinks > 0) parts.push(i18n.plural("party.drinks", member.drinks));
+  if (member.drinks > 0 && member.pace?.lastHour) parts.push(i18n.plural("live.lastHour", member.pace.lastHour));
+  if (member.water > 0) parts.push(i18n.plural("party.waters", member.water));
+  return parts.length ? parts.join(", ") : null;
+}
+
+type NightStage = "before" | "on" | "closed";
+
+function MemberRow({ member, me, crewId, stage, seesLevels }: { member: LiveMember; me: boolean; crewId?: string; stage: NightStage; seesLevels: boolean }) {
   const i18n = useT();
   // QOL-11: the crew's name for this person, told apart from a namesake.
   const name = useCrewNames(crewId)(member.userId, member.displayName);
@@ -51,9 +62,10 @@ function MemberRow({ member, me, crewId, closed }: { member: LiveMember; me: boo
   const now = useNow(30_000);
   const home = member.homeSafeAt !== null;
   const absent = member.response !== "going";
-  // O-37: who speeds up and who slows down, from the last hour against the one before.
-  const pace = member.pace;
-  const paceTrend = pace && pace.lastHour > pace.previousHour ? "up" : pace && pace.lastHour < pace.previousHour ? "down" : null;
+  const on = stage === "on";
+  // Someone at home has no pace any more, and a night that is over has none either.
+  const trend = on && !home ? paceTrend(member.pace) : null;
+  const logged = absent || stage === "before" ? null : loggedText(member, i18n);
 
   return (
     // O-39: every participant opens their profile.
@@ -70,32 +82,27 @@ function MemberRow({ member, me, crewId, closed }: { member: LiveMember; me: boo
         <View style={styles.tags}>
           {absent ? <Tag label={member.response === "declined" ? i18n.t("live.notGoing") : i18n.t("live.invited")} /> : null}
           {home ? <Tag label={i18n.t("live.homeSafe")} tone="ok" icon="home" /> : null}
-          {member.designatedDriver ? <Tag label={i18n.t("live.driver")} tone="water" icon="car" /> : null}
-          {member.unwellAt && !member.homeSafeAt ? <Tag label={i18n.t("unwell.tag")} tone="danger" /> : null}
-          {member.batteryLow ? (
+          {member.designatedDriver && !absent ? <Tag label={i18n.t("live.driver")} tone="water" icon="car" /> : null}
+          {on && member.unwellAt && !home ? <Tag label={i18n.t("unwell.tag")} tone="danger" /> : null}
+          {on && member.batteryLow && !home ? (
             <Tag
               label={member.batteryLowAt ? i18n.t("live.batterySince", { time: formatClock(member.batteryLowAt, i18n.language, preferences.hourCycle) }) : i18n.t("live.battery")}
               tone="danger"
               icon="battery"
             />
           ) : null}
-          {paceTrend === "up" ? <Tag label={i18n.t("live.speedingUp")} tone="amber" /> : paceTrend === "down" ? <Tag label={i18n.t("live.slowingDown")} /> : null}
-          {member.quiet && !member.batteryLow ? <Tag label={i18n.t("live.quiet", { duration: formatDuration(silenceMs(member, now), i18n.language) })} tone="amber" icon="clock" /> : null}
-          {!absent ? (
-            <Text variant="small">
-              {glassesText(member.drinks, member.water, i18n)}
-              {pace ? `, ${i18n.plural("live.lastHour", pace.lastHour)}` : ""}
-            </Text>
-          ) : null}
+          {trend === "up" ? <Tag label={i18n.t("live.speedingUp")} tone="amber" /> : trend === "down" ? <Tag label={i18n.t("live.slowingDown")} /> : null}
+          {member.quiet && !me && !member.batteryLow ? <Tag label={i18n.t("live.quiet", { duration: formatDuration(silenceMs(member, now), i18n.language) })} tone="amber" icon="clock" /> : null}
+          {logged ? <Text variant="small">{logged}</Text> : null}
           {member.venue ? <Text variant="small">{i18n.t("live.atVenue", { venue: member.venue.name })}</Text> : null}
         </View>
       </View>
-      {/* Once the party is closed the server sends nobody's level: a missing one says nothing about the person. */}
-      {absent || closed ? null : member.bac === null ? (
-        <Text variant="small">{i18n.t("live.noBac")}</Text>
+      {/* A missing level is worth a word only for someone who drank, and only to those the server shows levels to. */}
+      {absent || !on ? null : member.bac === null ? (
+        seesLevels && member.drinks > 0 ? <Text variant="small">{i18n.t("live.noBac")}</Text> : null
       ) : (
         <View style={styles.bac}>
-          <Numeral size={30} color={bacColor(member.bac, rules.limitBlood)}>
+          <Numeral size={30} color={bacTextColor(member.bac, rules.limitBlood, theme)}>
             {formatBacValue(member.bac, preferences.bacUnit, breathRatio(rules), i18n.locale)}
           </Numeral>
           {member.trend === "rising" ? <Text variant="tab">{i18n.t("live.rising")}</Text> : member.trend === "falling" ? <Text variant="tab">{i18n.t("live.falling")}</Text> : null}
@@ -123,13 +130,14 @@ function useArrivals(live: LiveMember[] | undefined, me: string | undefined): vo
 type Movement = { userId: string; name: string; at: number; kind: "arrived" | "home" };
 
 /** O-37: arrivals and departures of the night, newest first. */
-function Movements({ members }: { members: LiveMember[] }) {
+function Movements({ members, crewId }: { members: LiveMember[]; crewId?: string }) {
   const i18n = useT();
+  const nameOf = useCrewNames(crewId);
   const hourCycle = useAppStore((state) => state.preferences.hourCycle);
   const list: Movement[] = [];
   for (const m of members) {
-    if (m.arrivedAt) list.push({ userId: m.userId, name: m.displayName, at: m.arrivedAt, kind: "arrived" });
-    if (m.homeSafeAt) list.push({ userId: m.userId, name: m.displayName, at: m.homeSafeAt, kind: "home" });
+    if (m.arrivedAt) list.push({ userId: m.userId, name: nameOf(m.userId, m.displayName), at: m.arrivedAt, kind: "arrived" });
+    if (m.homeSafeAt) list.push({ userId: m.userId, name: nameOf(m.userId, m.displayName), at: m.homeSafeAt, kind: "home" });
   }
   list.sort((a, b) => b.at - a.at);
   return (
@@ -148,8 +156,9 @@ function Movements({ members }: { members: LiveMember[] }) {
 const lastSeen = (m: LiveMember) => Boolean(m.batteryLow && m.lastKnown) && m.homeSafeAt === null;
 
 /** QOL-10: where a phone that ran low was last seen, when its owner shared their position. */
-function LastKnown({ members }: { members: LiveMember[] }) {
+function LastKnown({ members, crewId }: { members: LiveMember[]; crewId?: string }) {
   const i18n = useT();
+  const nameOf = useCrewNames(crewId);
   const hourCycle = useAppStore((state) => state.preferences.hourCycle);
   const known = members.filter(lastSeen);
   return (
@@ -157,7 +166,7 @@ function LastKnown({ members }: { members: LiveMember[] }) {
       {known.map((m) => (
         <Button
           key={m.userId}
-          label={i18n.t("live.lastKnownOf", { name: m.displayName, time: formatClock(m.lastKnown!.at, i18n.language, hourCycle) })}
+          label={i18n.t("live.lastKnownOf", { name: nameOf(m.userId, m.displayName), time: formatClock(m.lastKnown!.at, i18n.language, hourCycle) })}
           icon="pin"
           variant="outline"
           height={48}
@@ -248,6 +257,7 @@ export default function LiveScreen() {
   const can = party ? planActions(party, { me, crewRole }, now) : null;
   const mine = live?.members.find((m) => m.userId === me);
   const ended = party ? party.closedAt !== null || party.endsAt < now : live ? !live.party.live && live.party.closedAt !== null : false;
+  const stage: NightStage = ended || live?.party.closedAt != null ? "closed" : (party?.startsAt ?? 0) > now ? "before" : "on";
   // Going first, then by name; people at home sink to the bottom.
   const members = [...(live?.members ?? [])].sort((a, b) => {
     const rank = (m: LiveMember) => (m.response !== "going" ? 2 : m.homeSafeAt !== null ? 1 : 0);
@@ -290,21 +300,21 @@ export default function LiveScreen() {
   return (
     <Screen back brand title={party?.name || live?.party.name || i18n.t("live.title")} withToasts>
       {party && party.startsAt > now ? <Text variant="h3">{formatDayTime(party.startsAt, i18n, hourCycle)}</Text> : null}
-      {live ? <Text variant="small">{i18n.t("live.updated", { time: formatClock(live.fetchedAt, i18n.language, hourCycle) })}</Text> : null}
+      {live && stage === "on" ? <Text variant="small">{i18n.t("live.updated", { time: formatClock(live.fetchedAt, i18n.language, hourCycle) })}</Text> : null}
       {/* Above the people: each one who comes in would push it from under the next camera. */}
       {canInvite && live ? <PartyCode party={party} startOpen={code === "1" || (others === 0 && party.withoutCrew === true)} /> : null}
       <View>
         {members.map((member) => (
           <Animated.View key={member.userId} {...(listShown.current ? { entering: FadeIn.duration(duration.enter) } : {})} layout={LinearTransition.duration(duration.reorder).easing(easings.reorder)}>
-            <MemberRow member={member} me={member.userId === me} crewId={live?.party.crewId} closed={live?.party.closedAt != null} />
+            <MemberRow member={member} me={member.userId === me} crewId={live?.party.crewId} stage={stage} seesLevels={mine?.response === "going"} />
           </Animated.View>
         ))}
       </View>
       {/* Someone coming in moves the rest down, never in one jump. */}
       <Animated.View layout={LinearTransition.duration(duration.reorder).easing(easings.reorder)} style={styles.below}>
       {party ? <PartyPlaceRow party={party} /> : null}
-      {members.some(lastSeen) ? <LastKnown members={members} /> : null}
-      {members.some((m) => m.arrivedAt || m.homeSafeAt) ? <Movements members={members} /> : null}
+      {members.some(lastSeen) ? <LastKnown members={members} crewId={live?.party.crewId} /> : null}
+      {members.some((m) => m.arrivedAt || m.homeSafeAt) ? <Movements members={members} crewId={live?.party.crewId} /> : null}
       {party && can?.close ? <QuietSetting partyId={id} minutes={party.quietAfterMinutes ?? 45} /> : null}
       {mine && mine.response === "going" && live?.party.live ? (
         <Panel>
@@ -364,7 +374,7 @@ export default function LiveScreen() {
       {party?.host && !party.guest && !party.withoutCrew && !ended ? <OpenPartyPanel partyId={id} /> : null}
       {/* COM-08, O-77: a party (its name, its notes) can go to the crew's admins. */}
       {party?.createdBy === me ? null : <ReportPanel targetKind="party" targetId={id} compact />}
-      <Text variant="disclaimer">{i18n.t("party.notice")}</Text>
+      {stage === "on" ? <Text variant="disclaimer">{i18n.t("party.notice")}</Text> : null}
       </Animated.View>
     </Screen>
   );

@@ -148,6 +148,8 @@ interface CrewState {
   crews: Crew[];
   parties: Party[];
   live: Record<string, LiveParty>;
+  /** My check-in still open according to the server, and when it was asked (venueData.ts keeps the live one). */
+  checkIn?: { open: { id: string; venueId: string; at: number } | null; askedAt: number };
 }
 
 /** Cached server data, kept on the device so crew screens read offline (SYNC-05: a cache, never the truth). */
@@ -167,10 +169,11 @@ export async function refreshCrews(): Promise<void> {
 
 export async function refreshParties(): Promise<void> {
   const requestSession = useSession.getState().session;
-  const { parties } = await api<{ parties: Party[] }>("/v1/parties");
+  const askedAt = Date.now();
+  const { parties, checkIn } = await api<{ parties: Party[]; checkIn?: { id: string; venueId: string; at: number } | null }>("/v1/parties");
   if (!sessionStillCurrent(requestSession)) return;
   const before = useCrewData.getState().parties;
-  useCrewData.setState({ parties });
+  useCrewData.setState({ parties, ...(checkIn === undefined ? {} : { checkIn: { open: checkIn, askedAt } }) });
   // Called off, or a crew I left: nothing more is asked about it.
   for (const gone of before) if (!parties.some((p) => p.id === gone.id)) void cancelHomeCheck(gone.id).catch(() => undefined);
   const now = Date.now();
@@ -328,6 +331,26 @@ export async function setPartyStatus(
   // Home: the reminders of the night stop at once.
   if (homeSafe !== undefined) void refreshReminders().catch(() => undefined);
   await refreshLiveParty(partyId).catch(() => undefined);
+}
+
+/** N-29: "with me": this person's phone is in a pocket, they are fine. */
+export async function sayWithMe(partyId: string, userId: string): Promise<void> {
+  await api(`/v1/parties/${partyId}/members/${userId}/with-me`, { method: "POST" });
+  await refreshLiveParty(partyId).catch(() => undefined);
+}
+
+const AWAKE_EVERY_MS = 10 * 60_000;
+let awakeSaidAt = 0;
+/** N-29: opening the app during a night I am at tells the crew I am fine, without a word. */
+export function sayAwake(): void {
+  const now = Date.now();
+  const party = currentParty(useCrewData.getState().parties, now);
+  // Never on my behalf before I showed up: an older server takes any word for an arrival.
+  if (!party?.myArrivedAt || now - awakeSaidAt < AWAKE_EVERY_MS) return;
+  awakeSaidAt = now;
+  void api(`/v1/parties/${party.id}/status`, { method: "POST", body: { awake: true } }).catch(() => {
+    awakeSaidAt = 0;
+  });
 }
 
 /** N-25: the hour someone still out is left alone for, and by which the server keeps the party open. */

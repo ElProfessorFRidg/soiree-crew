@@ -6,6 +6,7 @@ import { useGamesStore } from "@/games/store";
 import { useCrewData } from "@/server/crewData";
 import { fetchCrewHall, flushGameResults, type CrewHall } from "@/server/gameData";
 import { useSession } from "@/server/session";
+import { useDefaultCrew } from "@/server/defaultCrew";
 import { Chip, Panel } from "@/ui/controls";
 import { EmptyState } from "@/ui/EmptyState";
 import { Screen } from "@/ui/Screen";
@@ -58,7 +59,7 @@ export default function HallOfFameScreen() {
   const g = useGameT();
   const session = useSession((s) => s.session);
   const crews = useCrewData((s) => s.crews);
-  const [crewId, setCrewId] = useState<string | null>(crews[0]?.id ?? null);
+  const [crewId, setCrewId] = useState<string | null>(useDefaultCrew()?.id ?? null);
   const [hall, setHall] = useState<CrewHall | null>(null);
   const [offline, setOffline] = useState(false);
 

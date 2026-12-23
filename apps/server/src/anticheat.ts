@@ -4,6 +4,9 @@ import { ethanolGrams } from "@crew/bac";
 // AC-03 and AC-06 (research/anticheat.md §2.2 to §2.5). Every number is a default of
 // ac_config_version 3 (2: city jumps under 5 km are flagged; 3: device integrity weighs 15); verdicts store the version so scoring can be replayed (AC-01).
 
+/** AC-07: a friend confirms while the memory of the glass is fresh; later, nobody can. */
+export const CONFIRMABLE_MS = 2 * 3_600_000;
+
 export const AC_CONFIG = {
   version: 3,
   bands: { acceptBelow: 30, rejectAt: 70, rejectMinCategories: 2 },

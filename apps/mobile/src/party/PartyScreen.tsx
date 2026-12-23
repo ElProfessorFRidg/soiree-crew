@@ -8,7 +8,7 @@ import { duration, palette, size, space } from "@crew/design-tokens";
 import type { BacUnit } from "@crew/units";
 import { lastDrink, logDrink, logWater } from "@/drinks/actions";
 import { offerUndo, offerWaterUndo } from "@/drinks/undoToast";
-import { againLabel, alternateUnit, bacText, drinkShortLabel, glassesText, unitCycle } from "@/drinks/display";
+import { againLabel, alternateUnit, bacText, drinkShortLabel, firstLabel, glassesText, unitCycle } from "@/drinks/display";
 import { lastEveningOf, tonightOf } from "@/drinks/evening";
 import { defaultPreset, presetFromEntry } from "@/drinks/presets";
 import { withHousePint } from "@/drinks/catalogue";
@@ -40,14 +40,14 @@ import { NotificationBell } from "@/notify/NotificationBell";
 import { useEco } from "@/power/eco";
 import { TravelPrompt } from "@/travel/TravelPrompt";
 import { VaultPrompt } from "@/vault/VaultPrompt";
-import { setPartyStatus, useAmHome, useLiveParty, type PartyMood } from "@/server/crewData";
+import { setPartyStatus, useAmHome, useCrewData, useLiveParty, type PartyMood } from "@/server/crewData";
 import { useSession } from "@/server/session";
 import { useLevelNow } from "@/state/levelNow";
 import { openRide, openTransit, RIDE_APPS } from "./rides";
 import { BubbleField } from "./BubbleField";
 import { moodColour } from "./mood";
 import { UnwellBanner } from "./UnwellBanner";
-import { useVenueData } from "@/server/venueData";
+import { refreshVenues, useVenueData } from "@/server/venueData";
 import { RollingNumber } from "./RollingNumber";
 import { DareOfTheNight } from "./DareOfTheNight";
 import { variantKey } from "@/i18n/variants";
@@ -110,6 +110,9 @@ function LivingBackground({ mine, level }: { mine: number; level: number }) {
   const others = live?.live?.members.filter((m) => m.userId !== me).reduce((sum, m) => sum + m.drinks, 0) ?? 0;
   return <BubbleField drinks={mine + others} mood={(live?.party.mood as PartyMood | undefined) ?? "party"} level={level} />;
 }
+
+/** Until this hour, a level left from last night is this morning's business. */
+const MORNING_ENDS_HOUR = 15;
 
 /**
  * QOL-32: during a live party, after a long while with nothing logged, a quiet line offering the
@@ -190,6 +193,7 @@ export function PartyScreen() {
     setFastTick(live?.estimate.trend === "rising");
   }, [live?.estimate.trend]);
 
+  const party = useLiveParty();
   const [unitIndex, setUnitIndex] = useState(0);
   const units = live ? unitCycle(live.rules, preferences.bacUnit) : [preferences.bacUnit];
   const unit = units[unitIndex % units.length] ?? preferences.bacUnit;
@@ -202,9 +206,13 @@ export function PartyScreen() {
     const preset = withHousePint(last ? presetFromEntry(last) : defaultPreset(preferences.unitSystem), houseAbv);
     // A named drink shows its short name alone next to the "+", which already says "again": "Encore :
     // Flash vodka Red Bull" does not fit the button. Screen readers still hear the whole sentence.
-    const shown = preset.kind === "custom" ? drinkShortLabel(preset, i18n) : againLabel(preset, i18n);
-    return { preset, label: againLabel(preset, i18n), shown, key: drinkKey({ presetId: preset.id, kind: preset.kind, volumeMl: preset.volumeMl, abv: preset.abv, name: preset.name }) };
+    const label = tonight.drinks.length ? againLabel(preset, i18n) : firstLabel(preset, i18n);
+    const shown = preset.kind === "custom" ? drinkShortLabel(preset, i18n) : label;
+    return { preset, label, shown, key: drinkKey({ presetId: preset.id, kind: preset.kind, volumeMl: preset.volumeMl, abv: preset.abv, name: preset.name }) };
   })();
+
+  // The morning after: what is left comes from last night. Water first, and nobody asks how to get home.
+  const morning = tonight.drinks.length === 0 && live.estimate.bac > 0 && !party && new Date(now).getHours() < MORNING_ENDS_HOUR;
 
   const onAgain = () => {
     const drink = logDrink(again.preset, Date.now());
@@ -236,6 +244,7 @@ export function PartyScreen() {
     level,
     manual,
     setLevel,
+    morning,
     now,
   };
 
@@ -336,6 +345,8 @@ interface LevelProps {
   unit: BacUnit;
   flipUnit: () => void;
   tonight: ReturnType<typeof useTonight>;
+  /** Last night is still in the figure and this evening has not begun. */
+  morning: boolean;
   againLabel: string;
   /** What the Encore button shows: the drink's name alone when it has one. */
   againShown: string;
@@ -376,7 +387,7 @@ function BacHero({ i18n, live, unit, flipUnit, size: fontSize }: LevelProps & { 
             }
           }}
         >
-          <RollingNumber value={estimate.bac} format={format} size={fontSize} color={theme.amber} />
+          <RollingNumber value={estimate.bac} format={format} size={fontSize} color={theme.amberText} />
         </Pressable>
         {/* Only the unit switches units: a stray tap on the number must not change what it means (ADP-09). */}
         <Pressable
@@ -428,7 +439,7 @@ function DrivingPanels(props: LevelProps) {
     tint = "amber";
     body = (
       <>
-        <Text variant="h2" color={theme.amber}>
+        <Text variant="h2" color={theme.amberText}>
           {i18n.t("party.tooClose")}
         </Text>
         {later ? <Text variant="small">{i18n.t("party.earliestAt", { time: clock(later) })}</Text> : null}
@@ -450,7 +461,7 @@ function DrivingPanels(props: LevelProps) {
   } else {
     tint = "ok";
     body = (
-      <Text variant="h2" color={theme.ok}>
+      <Text variant="h2" color={theme.okText}>
         {i18n.t("party.drivingOk")}
       </Text>
     );
@@ -466,14 +477,14 @@ function DrivingPanels(props: LevelProps) {
             <Text variant="small">{i18n.t("party.around", { time: clock(estimate.backToZeroAt) })}</Text>
           </>
         ) : (
-          <Text variant="h2" color={theme.ok}>
+          <Text variant="h2" color={theme.okText}>
             {i18n.t("party.alreadyZero")}
           </Text>
         )}
       </Panel>
       <Panel tint={tint} style={[styles.flex, styles.drivingPanel]}>
         <View style={styles.titleRow}>
-          <Icon name="car" size={16} color={tint === "ok" ? theme.ok : tint === "amber" ? theme.amber : theme.danger} />
+          <Icon name="car" size={16} color={tint === "ok" ? theme.okText : tint === "amber" ? theme.amberText : theme.dangerText} />
           <Text variant="label">{i18n.t("party.driving")}</Text>
         </View>
         {body}
@@ -493,6 +504,7 @@ function StatusRow({ i18n, tonight, pendingDrink, live }: LevelProps) {
     [tonight.drinks.length, live.estimate.bac > 0, stored, water, boundary],
   );
   const anySaved = tonight.drinks.length + tonight.water.length > 0;
+  if (!anySaved && !before) return null;
   const queued = tonight.drinks.some((d) => d.sync === "queued");
   return (
     <View style={styles.statusRow}>
@@ -542,13 +554,18 @@ function CurrentVenueRow({ i18n }: { i18n: Translator }) {
     }
     return undefined;
   });
+  const crews = useCrewData((state) => state.crews);
+  // After a restart the check-in is known before the bars are.
+  useEffect(() => {
+    if (open && !venue) for (const crew of crews) void refreshVenues(crew.id).catch(() => undefined);
+  }, [open?.id, !venue, crews.length]);
   return (
     <>
       {venue ? (
         <Row
           title={venue.name}
           subtitle={venue.bossName ? i18n.t("bars.boss", { name: venue.bossName }) : i18n.t("bars.noBoss")}
-          leading={<Icon name="crown" color={theme.amber} />}
+          leading={<Icon name="crown" color={theme.amberText} />}
           trailing={<Icon name="chev" color={theme.textMuted} />}
           onPress={() => router.push({ pathname: "/venue", params: { id: venue.id } })}
         />
@@ -565,9 +582,9 @@ function CurrentVenueRow({ i18n }: { i18n: Translator }) {
   );
 }
 
-function PartyTitle({ i18n }: { i18n: Translator }) {
+function PartyTitle({ i18n, morning = false }: { i18n: Translator; morning?: boolean }) {
   const current = useLiveParty();
-  if (!current) return <Text variant="h3">{i18n.t("party.tonight")}</Text>;
+  if (!current) return <Text variant="h3">{i18n.t(morning ? "party.thisMorning" : "party.tonight")}</Text>;
   return (
     <View style={styles.titleRow}>
       {/* The live dot only shows while a party is really live (DESIGN.md §5). */}
@@ -594,7 +611,7 @@ function LevelZero(props: LevelProps) {
         <View style={styles.flex}>
           <BrandMark />
           <Greeting i18n={i18n} live={props.live} now={now} drinksTonight={props.tonight.drinks.length} />
-          <PartyTitle i18n={i18n} />
+          <PartyTitle i18n={i18n} morning={props.morning} />
         </View>
         <NotificationBell />
         <IconButton icon="clock" accessibilityLabel={i18n.t("party.history")} onPress={() => router.push("/history")} />
@@ -607,7 +624,11 @@ function LevelZero(props: LevelProps) {
       <DrivingPanels {...props} />
       <EstimateNotice i18n={i18n} />
       <View style={styles.actions}>
-        <AddDrinkButton label={props.againShown} accessibilityLabel={props.againLabel} pending={props.pendingDrink} onPress={props.onAgain} height={size.partyAction} />
+        {props.morning ? (
+          <Button label={i18n.t("party.water")} icon="drop" variant="water" height={size.partyAction} style={styles.flex} onPress={props.onWater} />
+        ) : (
+          <AddDrinkButton label={props.againShown} accessibilityLabel={props.againLabel} pending={props.pendingDrink} onPress={props.onAgain} height={size.partyAction} />
+        )}
         <Button
           label=""
           icon="glass"
@@ -617,20 +638,22 @@ function LevelZero(props: LevelProps) {
           accessibilityLabel={i18n.t("party.otherDrink")}
           onPress={() => router.push("/add-drink")}
         />
-        <Button
-          label=""
-          icon="drop"
-          variant="water"
-          height={size.partyAction}
-          style={styles.square}
-          accessibilityLabel={i18n.t("party.water")}
-          onPress={props.onWater}
-        />
+        {props.morning ? null : (
+          <Button
+            label=""
+            icon="drop"
+            variant="water"
+            height={size.partyAction}
+            style={styles.square}
+            accessibilityLabel={i18n.t("party.water")}
+            onPress={props.onWater}
+          />
+        )}
       </View>
       {/* Before a night, starting or joining one is seen without scrolling, on a small phone too; during it, my drinks are,
           once somebody else is in. */}
       {atParty && !alone ? null : <CrewStrip />}
-      <MyDrinksRow now={now} exclude={props.againKey} big={false} />
+      {props.morning ? null : <MyDrinksRow now={now} exclude={props.againKey} big={false} />}
       {atParty && !alone ? <CrewStrip /> : null}
       <StatusRow {...props} />
       <EveningFood i18n={i18n} now={now} />
@@ -664,7 +687,7 @@ function LevelOne(props: LevelProps) {
         <View style={styles.flex}>
           <BrandMark />
           <Greeting i18n={i18n} live={props.live} now={props.now} drinksTonight={props.tonight.drinks.length} />
-          <Text variant="h3">{i18n.t("party.tonight")}</Text>
+          <Text variant="h3">{i18n.t(props.morning ? "party.thisMorning" : "party.tonight")}</Text>
         </View>
         <Tag label={i18n.t("party.level", { level: 1 })} tone="amber" />
         <NotificationBell />
@@ -677,18 +700,22 @@ function LevelOne(props: LevelProps) {
         {rising ? `${unitLabel}. ${i18n.t("party.stillRising")}` : trendLine(props, hourCycle)}
       </Text>
       <EstimateNotice i18n={i18n} />
-      <View style={styles.actions}>
-        <AddDrinkButton
-          label={props.againShown}
-          accessibilityLabel={props.againLabel}
-          pending={props.pendingDrink}
-          onPress={props.onAgain}
-          height={72}
-          fontSize={20}
-          iconSize={26}
-        />
-      </View>
-      <MyDrinksRow now={props.now} exclude={props.againKey} big />
+      {props.morning ? null : (
+        <>
+          <View style={styles.actions}>
+            <AddDrinkButton
+              label={props.againShown}
+              accessibilityLabel={props.againLabel}
+              pending={props.pendingDrink}
+              onPress={props.onAgain}
+              height={72}
+              fontSize={20}
+              iconSize={26}
+            />
+          </View>
+          <MyDrinksRow now={props.now} exclude={props.againKey} big />
+        </>
+      )}
       <View style={styles.grid2}>
         <Button label={i18n.t("party.waterShort")} icon="drop" variant="water" height={64} fontSize={18} iconSize={24} style={styles.flex} onPress={props.onWater} />
         <Button
@@ -721,7 +748,7 @@ function LevelTwo(props: LevelProps) {
   return (
     <>
       <View style={styles.header}>
-        <Numeral size={72} color={theme.amber}>
+        <Numeral size={72} color={theme.amberText}>
           {bacText(live.estimate.bac, unit, live.ratio, i18n).value}
         </Numeral>
         <Text variant="h3">{i18n.t(`units.${unit}`)}</Text>
@@ -731,17 +758,19 @@ function LevelTwo(props: LevelProps) {
       </View>
       <EstimateNotice i18n={i18n} />
       <View style={styles.bigGrid}>
-        <Button
-          label={i18n.t("party.drinkShort")}
-          icon="plus"
-          iconSize={34}
-          fontSize={20}
-          vertical
-          height={140}
-          style={styles.bigCell}
-          onPress={props.onAgain}
-          accessibilityLabel={props.againLabel}
-        />
+        {props.morning ? null : (
+          <Button
+            label={i18n.t("party.drinkShort")}
+            icon="plus"
+            iconSize={34}
+            fontSize={20}
+            vertical
+            height={140}
+            style={styles.bigCell}
+            onPress={props.onAgain}
+            accessibilityLabel={props.againLabel}
+          />
+        )}
         <Button label={i18n.t("party.waterShort")} icon="drop" iconSize={34} fontSize={20} vertical height={140} variant="water" style={styles.bigCell} onPress={props.onWater} />
         <Button
           label={i18n.t("party.otherShort")}
@@ -770,7 +799,8 @@ function LevelThree(props: LevelProps) {
   const rideApp = useAppStore((state) => state.preferences.rideApp);
   const ride = RIDE_APPS.find((a) => a.id === rideApp) ?? RIDE_APPS[0];
   const mine = live?.live?.members.find((m) => m.userId === me);
-  const home = useAmHome();
+  // The morning after, the night is behind: everyone is wherever they slept.
+  const home = useAmHome() || props.morning;
   const offline = showFailure(i18n);
   const markHome = () => {
     if (!live) return;

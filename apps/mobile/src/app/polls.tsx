@@ -4,7 +4,7 @@ import { StyleSheet, View } from "react-native";
 import { useT, type Translator } from "@/i18n";
 import { useCrewNames } from "@/crew/names";
 import { bestSlot, isOver } from "@/crew/polls";
-import { formatClock } from "@/i18n/format";
+import { formatClock, formatDate } from "@/i18n/format";
 import { haptic } from "@/motion/haptics";
 import { refreshParties, useCrewData } from "@/server/crewData";
 import { closePoll, deletePoll, fetchPolls, fetchUsualNights, saveUsualNights, votePoll, type Poll, type PollAnswer, type UsualNights } from "@/server/pollData";
@@ -65,7 +65,7 @@ export default function PollsScreen() {
   };
   const now = Date.now();
   const when = (slot: { startsAt: number }) =>
-    `${new Intl.DateTimeFormat(i18n.locale, { weekday: "long", day: "numeric", month: "long" }).format(new Date(slot.startsAt))}, ${formatClock(slot.startsAt, i18n.language, hourCycle)}`;
+    `${formatDate(slot.startsAt, i18n, { weekday: "long", day: "numeric", month: "long" })}, ${formatClock(slot.startsAt, i18n.language, hourCycle)}`;
 
   return (
     <Screen
@@ -85,7 +85,7 @@ export default function PollsScreen() {
 
       {loadError ? (
         <Panel>
-          <Text color={theme.danger}>{i18n.t("crew.offline")}</Text>
+          <Text color={theme.dangerText}>{i18n.t("crew.offline")}</Text>
           <Button label={i18n.t("common.retry")} variant="secondary" height={44} onPress={load} />
         </Panel>
       ) : null}
@@ -101,7 +101,7 @@ export default function PollsScreen() {
             {poll.place || poll.plan ? <Text variant="small">{[poll.place, poll.plan].filter(Boolean).join(" · ")}</Text> : null}
             <Text variant="small">{i18n.t("polls.by", { name: nameOf(poll.createdBy, poll.createdByName) })}</Text>
             {poll.closedAt ? (
-              <Text color={theme.ok}>{startsAt ? i18n.t("polls.closedOn", { date: when({ startsAt }) }) : i18n.t("polls.closed")}</Text>
+              <Text color={theme.okText}>{startsAt ? i18n.t("polls.closedOn", { date: when({ startsAt }) }) : i18n.t("polls.closed")}</Text>
             ) : (
               poll.slots.map((slot) => {
                 const answer = slot.answers.find((a) => a.userId === me)?.answer;

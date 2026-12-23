@@ -355,7 +355,7 @@ export default function NewExpenseScreen() {
             </View>
           ))}
           {split.left ? (
-            <Text variant="small" color={theme.danger}>
+            <Text variant="small" color={theme.dangerText}>
               {i18n.t("money.splitMismatch", { left: split.left })}
             </Text>
           ) : null}

@@ -172,7 +172,7 @@ export function PointBlankScreen({ session, content, onAgain }: GameScreenProps)
 
       {counting ? (
         <Animated.View key={beat} entering={ZoomIn.duration(duration.pop).easing(easings.out)} style={styles.beat}>
-          {beat === 0 ? <Text variant="h1">{g.t("games.pointBlank.point")}</Text> : <Numeral size={120} color={theme.amber}>{String(beat)}</Numeral>}
+          {beat === 0 ? <Text variant="h1">{g.t("games.pointBlank.point")}</Text> : <Numeral size={120} color={theme.amberText}>{String(beat)}</Numeral>}
         </Animated.View>
       ) : null}
 

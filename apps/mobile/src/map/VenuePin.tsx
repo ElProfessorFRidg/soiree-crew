@@ -38,7 +38,7 @@ export function VenuePin({
     >
       {venue.bossId ? (
         <CrownDrop takeoverAt={takeoverAt} still={still}>
-          <Icon name="crown" size={16} color={theme.amber} />
+          <Icon name="crown" size={16} color={theme.amberText} />
         </CrownDrop>
       ) : null}
       <View>
@@ -52,7 +52,7 @@ export function VenuePin({
         ) : null}
         <LivePulse
           live={others > 0}
-          color={theme.ok}
+          color={theme.okText}
           size={size}
           still={still}
         />

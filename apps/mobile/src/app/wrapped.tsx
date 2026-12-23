@@ -19,6 +19,7 @@ import { SkeletonRows } from "@/ui/Skeleton";
 import { Numeral, Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
 import { showFailure } from "@/server/errors";
+import { useDefaultCrew } from "@/server/defaultCrew";
 import { canShareImages } from "@/system/share";
 
 interface Wrapped {
@@ -47,7 +48,7 @@ function titleOf(w: Wrapped, crewName: string, i18n: Translator): string {
 /** N-15: the crew's month or year, one fact per card, and one image to share. */
 export default function WrappedScreen() {
   const params = useLocalSearchParams<{ crewId?: string }>();
-  const firstCrew = useCrewData((state) => state.crews[0]?.id);
+  const firstCrew = useDefaultCrew()?.id;
   const crewId = params.crewId ?? firstCrew;
   const i18n = useT();
   const theme = useTheme();
@@ -96,7 +97,7 @@ export default function WrappedScreen() {
   const weekday = (d: number) => new Intl.DateTimeFormat(i18n.locale, { weekday: "long" }).format(new Date(2026, 10, 1 + d));
   const fact = (value: string, label: string) => (
     <View style={styles.fact}>
-      <Numeral size={44} color={theme.amber}>
+      <Numeral size={44} color={theme.amberText}>
         {value}
       </Numeral>
       <Text variant="h3">{label}</Text>

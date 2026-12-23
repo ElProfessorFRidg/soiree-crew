@@ -50,7 +50,7 @@ function TabItem({ label, icon, focused, onPress, badge = 0, dot = false }: { la
     );
   }, [focused, reduceMotion, scale]);
   const iconStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
-  const color = focused ? theme.amber : theme.tabInactive;
+  const color = focused ? theme.amberText : theme.tabInactive;
   return (
     <ScalePressable
       accessibilityRole="tab"
@@ -150,7 +150,7 @@ function Sidebar({ state, descriptors, navigateToTab, width }: BottomTabBarProps
             style={[styles.sideItem, { flexDirection: expanded ? "row" : "column", backgroundColor: selected ? theme.surfaceRaised : "transparent" }]}>
             <View><Icon name={TAB_ICONS[route.name] ?? "more"} color={color} size={24} />{dot || badge ? <View style={[styles.sideDot, { backgroundColor: badge ? theme.danger : NO_ACCOUNT_DOT }]} /> : null}</View>
             <Text variant={expanded ? "label" : "tab"} color={color} style={expanded ? { flex: 1 } : undefined} align={expanded ? "left" : "center"}>{label}</Text>
-            {expanded && badge > 0 ? <Text variant="tag" color={theme.danger}>{badge > 99 ? "99+" : badge}</Text> : null}
+            {expanded && badge > 0 ? <Text variant="tag" color={theme.dangerText}>{badge > 99 ? "99+" : badge}</Text> : null}
           </ScalePressable>
         );
       })}
@@ -171,9 +171,9 @@ function IosTabs({ toastOffset, largeToasts }: { toastOffset: number; largeToast
   return (
     <View style={{ flex: 1 }}>
       <NativeTabs
-        tintColor={theme.amber}
-        iconColor={{ default: theme.tabInactive, selected: theme.amber }}
-        labelStyle={{ default: { color: theme.tabInactive }, selected: { color: theme.amber } }}
+        tintColor={theme.amberText}
+        iconColor={{ default: theme.tabInactive, selected: theme.amberText }}
+        labelStyle={{ default: { color: theme.tabInactive }, selected: { color: theme.amberText } }}
         badgeBackgroundColor={theme.danger}
         minimizeBehavior="onScrollDown"
         screenListeners={{ tabPress: () => haptic.select() }}

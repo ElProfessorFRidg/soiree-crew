@@ -4,6 +4,7 @@ import { useT } from "@/i18n";
 import { Alibi } from "@/recap/Alibi";
 import { useCrewData } from "@/server/crewData";
 import { useSession } from "@/server/session";
+import { useDefaultCrew } from "@/server/defaultCrew";
 import { Screen } from "@/ui/Screen";
 
 /**
@@ -15,13 +16,12 @@ export default function AlibiScreen() {
   const i18n = useT();
   const me = useSession((state) => state.session?.userId);
   const parties = useCrewData((state) => state.parties);
-  const crews = useCrewData((state) => state.crews);
   const now = Date.now();
   // The night asked for, else the last one I went to that has started.
   const party =
     parties.find((p) => p.id === partyId) ??
     [...parties].filter((p) => p.myResponse === "going" && p.startsAt <= now).sort((a, b) => b.startsAt - a.startsAt)[0];
-  const crewId = party?.crewId ?? crews[0]?.id;
+  const crewId = useDefaultCrew(party?.crewId)?.id;
   const labels = useCrewLabels(crewId);
   const live = useCrewData((state) => (party ? state.live[party.id] : undefined));
   const going = live?.members.filter((m) => m.response === "going" && m.userId !== me).map((m) => labels.get(m.userId) ?? m.displayName);

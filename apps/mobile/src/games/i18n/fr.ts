@@ -61,6 +61,7 @@ export const fr = {
     filterAll: "Tous",
     filterOne: "Un téléphone",
     filterSeveral: "Plusieurs téléphones",
+    filterSeveralShort: "Plusieurs",
     emptySeveral: "Pour l'instant, tous les jeux se jouent sur un seul téléphone.",
     previous: "Jeu précédent",
     next: "Jeu suivant",

@@ -125,7 +125,7 @@ export function IconButton({ icon, accessibilityLabel, onPress, tone = "default"
       {liquidGlass ? (
         <GlassView pointerEvents="none" glassEffectStyle="regular" colorScheme="dark" style={[StyleSheet.absoluteFill, styles.glass]} />
       ) : null}
-      <Icon name={icon} color={tone === "amber" ? theme.amber : theme.text} />
+      <Icon name={icon} color={tone === "amber" ? theme.amberText : theme.text} />
     </ScalePressable>
   );
 }

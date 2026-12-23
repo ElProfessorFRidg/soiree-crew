@@ -8,7 +8,7 @@ import { Field } from "@/crew/Field";
 import { officialServer } from "@/crew/servers";
 import { Sheet } from "@/ui/Sheet";
 import { useT, type Translator } from "@/i18n";
-import { formatClock } from "@/i18n/format";
+import { formatClock, formatDate } from "@/i18n/format";
 import { DataControls } from "./DataControls";
 import { api, ApiError } from "@/server/api";
 import { serverMessage, showFailure, failureMessage } from "@/server/errors";
@@ -85,7 +85,7 @@ function Devices() {
   }, []);
   useEffect(load, [load]);
   const when = (at: number) =>
-    `${new Intl.DateTimeFormat(i18n.locale, { day: "numeric", month: "short" }).format(new Date(at))}, ${formatClock(at, i18n.language, hourCycle)}`;
+    `${formatDate(at, i18n, { day: "numeric", month: "short" })}, ${formatClock(at, i18n.language, hourCycle)}`;
   if (sessions.length === 0) return null;
   return (
     <View>

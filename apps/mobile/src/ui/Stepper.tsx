@@ -19,7 +19,7 @@ interface Props {
   unit?: string;
   decreaseLabel: string;
   increaseLabel: string;
-  /** Shown inline when a bound is reached; the screen never freezes (O-04). */
+  /** Shown inline once someone pushes against a bound; the screen never freezes (O-04). */
   boundMessage?: string;
   /** False where a typed number would mean nothing, like a clock time; the buttons and the hold still work. */
   editable?: boolean;
@@ -45,6 +45,7 @@ export function Stepper({ value, min, max, step = 1, onChange, format, unit, dec
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const repeated = useRef(false);
   const [editing, setEditing] = useState<string | null>(null);
+  const [pushed, setPushed] = useState(false);
   const atBound = value <= min || value >= max;
   const decimals = step < 1 ? String(step).split(".")[1]?.length ?? 1 : 0;
 
@@ -66,9 +67,11 @@ export function Stepper({ value, min, max, step = 1, onChange, format, unit, dec
   const change = (delta: number): boolean => {
     const next = clamp(current.current + delta);
     if (next === current.current) {
+      setPushed(true);
       haptic.error();
       return false;
     }
+    setPushed(false);
     haptic.select();
     current.current = next;
     onChange(next);
@@ -103,6 +106,7 @@ export function Stepper({ value, min, max, step = 1, onChange, format, unit, dec
     setEditing(null);
     if (!Number.isFinite(typed)) return;
     const next = clamp(typed);
+    setPushed(typed < min || typed > max);
     if (next !== value) {
       haptic.select();
       onChange(next);
@@ -118,7 +122,7 @@ export function Stepper({ value, min, max, step = 1, onChange, format, unit, dec
       onPressOut={() => release(delta)}
       style={[styles.button, { backgroundColor: theme.surfaceRaised }]}
     >
-      <Icon name={delta < 0 ? "x:minus" : "plus"} size={24} color={theme.amber} />
+      <Icon name={delta < 0 ? "x:minus" : "plus"} size={24} color={theme.amberText} />
     </ScalePressable>
   );
 
@@ -166,8 +170,8 @@ export function Stepper({ value, min, max, step = 1, onChange, format, unit, dec
         </Pressable>
         {button(step, increaseLabel)}
       </View>
-      {atBound && boundMessage ? (
-        <Text variant="small" color={theme.danger} align="center">
+      {pushed && atBound && boundMessage ? (
+        <Text variant="small" color={theme.dangerText} align="center">
           {boundMessage}
         </Text>
       ) : null}

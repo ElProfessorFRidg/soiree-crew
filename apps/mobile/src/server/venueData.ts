@@ -90,6 +90,20 @@ interface VenueState {
 
 export const useVenueData = create<VenueState>(() => ({ byCrew: {}, openCheckIn: null }));
 
+/** A check-in older than this no longer says where I am; the server draws the same line. */
+const OPEN_CHECK_IN_MS = 6 * 3_600_000;
+/** When this phone last checked in or left: an answer asked before that knows less than the phone does. */
+let checkInMovedAt = 0;
+function moveCheckIn(open: VenueState["openCheckIn"]): void {
+  checkInMovedAt = Date.now();
+  useVenueData.setState({ openCheckIn: open });
+}
+useCrewData.subscribe(({ checkIn }, before) => {
+  if (!checkIn || checkIn === before.checkIn || checkIn.askedAt < checkInMovedAt) return;
+  const open = checkIn.open && Date.now() - checkIn.open.at < OPEN_CHECK_IN_MS ? checkIn.open : null;
+  if (open?.id !== useVenueData.getState().openCheckIn?.id) useVenueData.setState({ openCheckIn: open });
+});
+
 export async function refreshVenues(crewId: string): Promise<void> {
   const requestSession = useSession.getState().session;
   const data = await api<{ season: string; venues: VenueSummary[]; gathering?: Gathering | null }>(`/v1/crews/${crewId}/venues`);
@@ -244,7 +258,7 @@ export async function checkIn(venueId: string, fix: { lat: number; lng: number; 
     body: { id, venueId, ...fix, deviceNow: Date.now(), private: isPrivate, integrity: await deviceIntegrity(), platform: Platform.OS },
   });
   if (result.verdict === "accepted" || result.verdict === "unverified") {
-    useVenueData.setState({ openCheckIn: { id, venueId, at: Date.now() } });
+    moveCheckIn({ id, venueId, at: Date.now() });
   }
   return result;
 }
@@ -260,7 +274,7 @@ export async function leaveVenue(): Promise<void> {
   const open = useVenueData.getState().openCheckIn;
   if (!open) return;
   await api(`/v1/checkins/${open.id}/end`, { method: "POST" });
-  useVenueData.setState({ openCheckIn: null });
+  moveCheckIn(null);
 }
 
 export function confirmCheckIn(checkInId: string): Promise<unknown> {
@@ -297,7 +311,7 @@ export interface LeaderboardRow {
   /** Drinks waiting for a friend present to confirm them. */
   pending?: number;
   /** Only on the viewer's own row: why their drinks do not count here. */
-  byReason?: { not_confirmed: number; outside_party: number; burst: number; late_entry: number };
+  byReason?: { not_confirmed: number; /** Too late for anyone to confirm. */ expired?: number; outside_party: number; burst: number; late_entry: number };
 }
 
 export function fetchLeaderboard(

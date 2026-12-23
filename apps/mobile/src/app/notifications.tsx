@@ -3,7 +3,7 @@ import { useCallback, useEffect } from "react";
 import { StyleSheet, View } from "react-native";
 import { radius } from "@crew/design-tokens";
 import { useT } from "@/i18n";
-import { formatClock } from "@/i18n/format";
+import { formatClock, formatDate } from "@/i18n/format";
 import { CHANNEL_ICONS, channelOf, seenOnceShown } from "@/notify/channels";
 import { markRead, refreshInbox, useInbox } from "@/notify/inbox";
 import { openItem } from "@/notify/push";
@@ -45,7 +45,7 @@ export default function NotificationsScreen() {
   const when = (at: number) => {
     const clock = formatClock(at, i18n.language, hourCycle);
     if (new Date(at).toDateString() === today) return clock;
-    return `${new Intl.DateTimeFormat(i18n.locale, { weekday: "short", day: "numeric", month: "short" }).format(new Date(at))}, ${clock}`;
+    return `${formatDate(at, i18n, { weekday: "short", day: "numeric", month: "short" })}, ${clock}`;
   };
 
   return (
@@ -71,7 +71,7 @@ export default function NotificationsScreen() {
                 key={item.id}
                 title={itemText(i18n, item, hourCycle)}
                 subtitle={`${i18n.t(`notify.channels.${channel}`)}, ${when(item.at)}`}
-                leading={<Icon name={CHANNEL_ICONS[channel]} color={fresh ? (channel === "safety" ? theme.danger : theme.amber) : theme.textMuted} />}
+                leading={<Icon name={CHANNEL_ICONS[channel]} color={fresh ? (channel === "safety" ? theme.dangerText : theme.amberText) : theme.textMuted} />}
                 trailing={fresh ? <View style={[styles.dot, { backgroundColor: theme.amber }]} /> : <Icon name="chev" color={theme.textMuted} />}
                 onPress={() => openItem(item)}
                 last={index === items.length - 1}

@@ -136,13 +136,13 @@ export default function LimitsScreen() {
           onPress={() => router.push({ pathname: "/settings", params: { section: "region" } })}
         />
         {verdict ? (
-          <Text variant="h3" color={theme.amber}>
+          <Text variant="h3" color={theme.amberText}>
             {verdict}
           </Text>
         ) : (
           <View style={styles.switchRow}>
             <Text style={styles.flex}>{i18n.t("limits.underAt")}</Text>
-            <Text variant="h3" color={theme.amber}>
+            <Text variant="h3" color={theme.amberText}>
               {underText}
             </Text>
           </View>

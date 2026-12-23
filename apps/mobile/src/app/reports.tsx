@@ -2,7 +2,7 @@ import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useT } from "@/i18n";
-import { formatClock } from "@/i18n/format";
+import { formatClock, formatDate } from "@/i18n/format";
 import { haptic } from "@/motion/haptics";
 import { ReportItem } from "@/moderation/ReportItem";
 import { decideReport, decideWorkplace, fetchCrewWorkplaceRequests, fetchReports, type CrewReport, type WorkplaceRequest } from "@/server/profileData";
@@ -34,7 +34,7 @@ export default function ReportsScreen() {
       .catch(() => setStaff([]));
   }, [crewId, i18n]);
   useEffect(load, [load]);
-  const when = (at: number) => `${new Intl.DateTimeFormat(i18n.locale, { day: "numeric", month: "short" }).format(new Date(at))}, ${formatClock(at, i18n.language, hourCycle)}`;
+  const when = (at: number) => `${formatDate(at, i18n, { day: "numeric", month: "short" })}, ${formatClock(at, i18n.language, hourCycle)}`;
 
   return (
     <Screen back title={i18n.t("people.reports")} withToasts onRefresh={async () => load()}>

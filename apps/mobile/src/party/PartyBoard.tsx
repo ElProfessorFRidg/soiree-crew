@@ -64,7 +64,7 @@ export function PartyBoard() {
       </View>
       {shown.map((row) => (
         <View key={row.userId} style={[styles.row, { borderBottomColor: theme.line }]}>
-          <Numeral size={22} color={row.rank === 1 ? theme.amber : theme.text} style={styles.rank}>
+          <Numeral size={22} color={row.rank === 1 ? theme.amberText : theme.text} style={styles.rank}>
             {String(row.rank)}
           </Numeral>
           <Text variant="h3" style={styles.flex}>

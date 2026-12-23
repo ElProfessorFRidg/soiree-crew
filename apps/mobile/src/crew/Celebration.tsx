@@ -6,6 +6,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { duration, radius, spring } from "@crew/design-tokens";
 import { useT, type Translator } from "@/i18n";
+import { formatDate } from "@/i18n/format";
 import { haptic } from "@/motion/haptics";
 import { Confetti } from "@/recap/Podium";
 import { useSession } from "@/server/session";
@@ -48,8 +49,11 @@ export function Celebration({ crewId, moments, honours }: { crewId: string; mome
 
   useEffect(() => {
     if (moment || !hydrated) return;
-    const next = momentToCelebrate(moments, seen ?? [], Date.now(), joinedAt);
-    if (!next) return;
+    const next = momentToCelebrate(moments, seen, Date.now(), joinedAt);
+    if (!next) {
+      if (!seen) useCelebrated.setState((state) => ({ seen: { ...state.seen, [crewId]: moments.map((m) => m.id) } }));
+      return;
+    }
     // Every moment known now counts as seen: one celebration, never a queue of them.
     useCelebrated.setState((state) => ({ seen: { ...state.seen, [crewId]: moments.map((m) => m.id) } }));
     setMoment(next);
@@ -69,12 +73,12 @@ export function Celebration({ crewId, moments, honours }: { crewId: string; mome
       <View style={[styles.backdrop, { backgroundColor: theme.scrim }]}>
         <Confetti replay={1} delayMs={0} />
         <Animated.View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.amber }, style]} accessibilityViewIsModal accessibilityLiveRegion="polite">
-          <Icon name={moment.kind === "firstConquest" ? "crown" : "star"} color={theme.amber} size={40} />
+          <Icon name={moment.kind === "firstConquest" ? "crown" : "star"} color={theme.amberText} size={40} />
           <Text variant="h1" align="center">
             {momentText(moment, i18n)}
           </Text>
           <Text variant="small" align="center">
-            {new Intl.DateTimeFormat(i18n.locale, { day: "numeric", month: "long", year: "numeric" }).format(new Date(`${moment.night}T12:00:00`))}
+            {formatDate(new Date(`${moment.night}T12:00:00`), i18n, { day: "numeric", month: "long", year: "numeric" })}
           </Text>
           <Button label={i18n.t("common.close")} height={52} onPress={() => setMoment(null)} />
         </Animated.View>

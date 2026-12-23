@@ -2,6 +2,7 @@ import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { Image, ScrollView, StyleSheet, View } from "react-native";
 import { useT } from "@/i18n";
+import { formatDate } from "@/i18n/format";
 import { useSession } from "@/server/session";
 import { fetchVenuePage, fetchVenuePhotos, type VenuePage, type VenuePhoto } from "@/server/venueData";
 import { Avatar } from "@/ui/Avatar";
@@ -72,7 +73,7 @@ function AccountVenuePreview({ venueId }: { venueId: string }) {
               <ScalePressable
                 key={photo.id}
                 accessibilityRole="imagebutton"
-                accessibilityLabel={i18n.t("venue.photoA11y", { date: new Intl.DateTimeFormat(i18n.locale, { day: "numeric", month: "long" }).format(new Date(photo.at)) })}
+                accessibilityLabel={i18n.t("venue.photoA11y", { date: formatDate(photo.at, i18n, { day: "numeric", month: "long" }) })}
                 onPress={() => router.push({ pathname: "/album", params: { partyId: photo.partyId } })}
               >
                 <Image source={{ uri: photo.url }} style={styles.photo} />

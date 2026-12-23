@@ -3,7 +3,7 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { moodIcon } from "@/crew/moods";
 import { useT } from "@/i18n";
-import { formatClock } from "@/i18n/format";
+import { formatClock, formatDate } from "@/i18n/format";
 import { haptic } from "@/motion/haptics";
 import { useCrewData } from "@/server/crewData";
 import { showFailure } from "@/server/errors";
@@ -37,7 +37,7 @@ export default function InviteToPartyScreen() {
   // My crews' own parties still to come or under way; a party I am only a guest at is not mine to share.
   const mine = parties.filter((p) => !p.guest && p.closedAt === null && p.endsAt > now && crews.some((c) => c.id === p.crewId));
   const crewNameOf = (id: string) => crews.find((c) => c.id === id)?.name ?? "";
-  const when = (at: number) => `${new Intl.DateTimeFormat(i18n.locale, { weekday: "long", day: "numeric", month: "long" }).format(new Date(at))}, ${formatClock(at, i18n.language, hourCycle)}`;
+  const when = (at: number) => `${formatDate(at, i18n, { weekday: "long", day: "numeric", month: "long" })}, ${formatClock(at, i18n.language, hourCycle)}`;
 
   const invite = (partyId: string) => {
     setSending(partyId);
@@ -77,10 +77,10 @@ export default function InviteToPartyScreen() {
               key={party.id}
               title={party.name || i18n.t(`newParty.moods.${party.mood}`)}
               subtitle={`${crewNameOf(party.crewId)}, ${when(party.startsAt)}`}
-              leading={<Icon name={moodIcon(party.mood)} color={theme.amber} />}
+              leading={<Icon name={moodIcon(party.mood)} color={theme.amberText} />}
               trailing={
                 sent.has(party.id) ? (
-                  <Icon name="check" color={theme.ok} />
+                  <Icon name="check" color={theme.okText} />
                 ) : (
                   <Button label={i18n.t("people.inviteSend")} variant="secondary" height={40} loading={sending === party.id} onPress={() => invite(party.id)} />
                 )

@@ -7,7 +7,7 @@ import { eveningOf } from "@/drinks/evening";
 import { useCrewNames } from "@/crew/names";
 import { useT } from "@/i18n";
 import { formatClock } from "@/i18n/format";
-import { useCrewData } from "@/server/crewData";
+import { useDefaultCrew } from "@/server/defaultCrew";
 import { FilterChips } from "@/stats/FilterChips";
 import { useMyStats } from "@/stats/useMyStats";
 import { useAppStore } from "@/state/store";
@@ -26,7 +26,7 @@ export default function MyStatsScreen() {
   const allDrinks = useAppStore((state) => state.drinks);
   const allWater = useAppStore((state) => state.water);
   const dayBoundaryHour = useAppStore((state) => state.preferences.dayBoundaryHour);
-  const crewId = useCrewData((state) => state.crews[0]?.id);
+  const crewId = useDefaultCrew()?.id;
   const [period, setPeriod] = useState<StatsPeriod>("30");
   const [family, setFamily] = useState<DrinkFamily>("all");
   const hourCycle = useAppStore((state) => state.preferences.hourCycle);
@@ -61,7 +61,7 @@ export default function MyStatsScreen() {
   );
   const big = (value: string, label: string) => (
     <View style={styles.figure}>
-      <Numeral size={36} color={theme.amber}>
+      <Numeral size={36} color={theme.amberText}>
         {value}
       </Numeral>
       <Text variant="small">{label}</Text>
@@ -109,7 +109,7 @@ export default function MyStatsScreen() {
             </View>
             <Text variant="small">
               {i18n.t("myStats.grams", { grams: i18n.number(stats.grams) })}{" "}
-              {stats.waterRatio ? i18n.plural("myStats.water", stats.water, { water: i18n.number(stats.water), ratio: i18n.number(stats.waterRatio, 2) }) : ""}
+              {stats.water ? i18n.plural("myStats.water", stats.water, { water: i18n.number(stats.water) }) : ""}
             </Text>
           </Panel>
           <Text variant="label">{period === "365" ? i18n.t("myStats.byMonth") : i18n.t("myStats.byWeek")}</Text>

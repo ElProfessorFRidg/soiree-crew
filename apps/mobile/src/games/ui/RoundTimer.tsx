@@ -41,7 +41,7 @@ export function RoundTimer({ seconds, roundKey, paused }: { seconds: number; rou
       <View style={[styles.bar, { backgroundColor: theme.surfaceRaised }]}>
         <Animated.View style={[styles.fill, { backgroundColor: done ? theme.danger : theme.water }, fill]} />
       </View>
-      <Text variant="tag" color={done ? theme.danger : theme.textMuted}>
+      <Text variant="tag" color={done ? theme.dangerText : theme.textMuted}>
         {g.t("shell.timeLeft", { seconds: Math.ceil(left / 1000) })}
       </Text>
     </View>

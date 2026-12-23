@@ -21,6 +21,7 @@ import { Screen } from "@/ui/Screen";
 import { SkeletonRows } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import { showFailure } from "@/server/errors";
+import { useDefaultCrew } from "@/server/defaultCrew";
 import { DirectionsButton } from "@/venues/DirectionsButton";
 import { OpenTags } from "@/venues/HoursPanel";
 
@@ -66,7 +67,7 @@ export default function WhereToScreen() {
   const theme = useTheme();
   const reduceMotion = useReducedMotion();
   const party = useCrewData((state) => (params.id ? state.parties.find((p) => p.id === params.id) : undefined));
-  const firstCrew = useCrewData((state) => state.crews[0]?.id);
+  const firstCrew = useDefaultCrew(params.crewId)?.id;
   const crewId = party?.crewId ?? params.crewId ?? firstCrew;
   const partyId = party?.id ?? null;
   const currency = useAppStore((state) => state.preferences.currency);
@@ -262,7 +263,7 @@ export default function WhereToScreen() {
           <Text variant="small">{i18n.t("whereTo.rouletteHint")}</Text>
           <Button label={i18n.t("whereTo.spin")} icon="dice" height={52} disabled={spinning !== null} onPress={spin} />
           {winner ? (
-            <Text variant="h2" color={theme.amber} accessibilityLiveRegion="polite">
+            <Text variant="h2" color={theme.amberText} accessibilityLiveRegion="polite">
               {i18n.t("whereTo.result", { venue: winner.name })}
             </Text>
           ) : null}

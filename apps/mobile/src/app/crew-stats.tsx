@@ -4,7 +4,7 @@ import { StyleSheet, View } from "react-native";
 import { Celebration, momentText } from "@/crew/Celebration";
 import { useT, type Translator } from "@/i18n";
 import { useCrewNames } from "@/crew/names";
-import { formatClock } from "@/i18n/format";
+import { formatClock, formatDate } from "@/i18n/format";
 import {
   fetchCrewStats,
   type CrewBoardRow,
@@ -159,7 +159,7 @@ export default function CrewStatsScreen() {
       {shows.nights ? (
         <>
           <Panel>
-            <Numeral size={48} color={theme.amber}>
+            <Numeral size={48} color={theme.amberText}>
               {i18n.number(stats.streak.current)}
             </Numeral>
             <Text variant="h3">
@@ -216,11 +216,7 @@ export default function CrewStatsScreen() {
             <View key={m.id} style={styles.line}>
               <Text style={styles.flex}>{momentText(m, i18n)}</Text>
               <Text variant="small">
-                {new Intl.DateTimeFormat(i18n.locale, {
-                  day: "numeric",
-                  month: "short",
-                  year: "numeric",
-                }).format(new Date(`${m.night}T12:00:00`))}
+                {formatDate(new Date(`${m.night}T12:00:00`), i18n, { day: "numeric", month: "short", year: "numeric" })}
               </Text>
             </View>
           ))}
@@ -269,7 +265,7 @@ export default function CrewStatsScreen() {
           <Text variant="label">{i18n.t("crewStats.hoursOut")}</Text>
           <View style={styles.figures}>
             <View style={styles.flex}>
-              <Numeral size={36} color={theme.amber}>
+              <Numeral size={36} color={theme.amberText}>
                 {i18n.number(
                   stats.hoursOut.total,
                   stats.hoursOut.total < 100 ? 1 : 0,
@@ -279,7 +275,7 @@ export default function CrewStatsScreen() {
             </View>
             {stats.hoursOut.perNight !== null ? (
               <View style={styles.flex}>
-                <Numeral size={36} color={theme.amber}>
+                <Numeral size={36} color={theme.amberText}>
                   {i18n.number(stats.hoursOut.perNight, 1)}
                 </Numeral>
                 <Text variant="small">{i18n.t("crewStats.hoursPerNight")}</Text>
@@ -333,11 +329,7 @@ export default function CrewStatsScreen() {
                   <Text variant="h3">{crewName(h.userId, h.name)}</Text>
                   <Text variant="small">
                     {i18n.t("crewStats.since", {
-                      date: new Intl.DateTimeFormat(i18n.locale, {
-                        day: "numeric",
-                        month: "long",
-                        year: "numeric",
-                      }).format(new Date(h.joinedAt)),
+                      date: formatDate(h.joinedAt, i18n, { day: "numeric", month: "long", year: "numeric" }),
                     })}
                   </Text>
                   {(h.titles ?? []).map((title) => (

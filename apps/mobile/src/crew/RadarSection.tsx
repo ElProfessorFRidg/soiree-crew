@@ -148,7 +148,7 @@ export function RadarSection({ crewId }: { crewId: string }) {
 
   return (
     <>
-      <Text variant="label">{nightLabel(night, radar, i18n)}</Text>
+      <Text variant="label">{i18n.t("radar.myStatus")}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.nightRow} contentContainerStyle={styles.nightChips} accessibilityLabel={i18n.t("radar.pickNight")}>
         {radar.nights.map((n) => (
           <Chip key={n} label={nightLabel(n, radar, i18n)} selected={n === night} onPress={() => setPicked(n)} />
@@ -166,6 +166,8 @@ export function RadarSection({ crewId }: { crewId: string }) {
               accessibilityLabel={i18n.t(`radar.${status}`)}
               onPress={() => {
                 haptic.select();
+                // A yes to a party is answered on the party itself.
+                if (on && mineEntry?.partyId) return router.push({ pathname: "/live", params: { id: mineEntry.partyId } });
                 // A second tap on the chosen tile takes the status back.
                 if (on) clearNightStatus(crewId, night, me).catch(showFailure(i18n));
                 else setNightStatus(crewId, night, status, me, mineEntry ?? undefined).catch(showFailure(i18n));
@@ -180,7 +182,7 @@ export function RadarSection({ crewId }: { crewId: string }) {
           );
         })}
       </View>
-      {mineEntry && (mine === "going_out" || mine === "maybe") ? (
+      {mineEntry && !mineEntry.partyId && (mine === "going_out" || mine === "maybe") ? (
         <Animated.View entering={FadeIn.duration(duration.enter)} style={styles.details}>
           <StatusDetails crewId={crewId} night={night} me={me} status={mineEntry.status} details={mineEntry} />
         </Animated.View>
@@ -245,7 +247,7 @@ export function RadarSection({ crewId }: { crewId: string }) {
 
       {radar.members.length === 1 ? (
         <InviteFirst crewId={crewId} />
-      ) : !openCalls.some((c) => c.userId === me) ? (
+      ) : !openCalls.some((c) => c.userId === me) && !radar.statuses.some((s) => s.userId === me && s.night === tonight && s.partyId) ? (
         <Panel>
           <Field label={i18n.t("radar.callNote")} value={note} onChangeText={setNote} maxLength={80} />
           <Button
@@ -269,7 +271,7 @@ export function RadarSection({ crewId }: { crewId: string }) {
         </Panel>
       ) : null}
 
-      <WeekBoard radar={radar} me={me} selected={night} onPick={setPicked} />
+      <WeekBoard radar={radar} crewId={crewId} me={me} selected={night} onPick={setPicked} />
     </>
   );
 }

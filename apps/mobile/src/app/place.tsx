@@ -7,10 +7,9 @@ import { OwnerSection, ReviewReply } from "@/place/OwnerSection";
 import { drinkLabel } from "@/drinks/display";
 import type { DrinkKind } from "@/drinks/presets";
 import { useT } from "@/i18n";
-import { formatClock } from "@/i18n/format";
+import { formatClock, formatDate } from "@/i18n/format";
 import { haptic } from "@/motion/haptics";
 import { befriend } from "@/server/profileData";
-import { useCrewData } from "@/server/crewData";
 import {
   addEvent,
   CRITERIA,
@@ -42,6 +41,7 @@ import { Numeral, Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
 import { serverMessage, showFailure } from "@/server/errors";
 import { ApiError } from "@/server/api";
+import { useDefaultCrew } from "@/server/defaultCrew";
 import { ReportPanel } from "@/moderation/ReportPanel";
 import { DoorPanel } from "@/place/DoorPanel";
 import { ReviewPhotos } from "@/place/ReviewPhotos";
@@ -68,7 +68,7 @@ function PlaceContent() {
   const me = useSession((state) => state.session?.userId);
   const server = useSession((state) => state.session?.url);
   const hourCycle = useAppStore((state) => state.preferences.hourCycle);
-  const crew = useCrewData((state) => state.crews[0]);
+  const crew = useDefaultCrew();
   const [page, setPage] = useState<PlacePage | null>(null);
   const [wanted, setWanted] = useState(false);
   const [writing, setWriting] = useState(false);
@@ -129,7 +129,7 @@ function PlaceContent() {
       {page.isOwner ? <StaffRequests venueId={venueId} /> : null}
       <View style={styles.figures}>
         <View style={styles.figure}>
-          <Numeral size={32} color={theme.amber}>
+          <Numeral size={32} color={theme.amberText}>
             {page.ratingCount ? i18n.number(average(page.ratings) ?? 0, 1) : "?"}
           </Numeral>
           <Text variant="small">{i18n.plural("place.ratings", page.ratingCount)}</Text>
@@ -195,7 +195,7 @@ function PlaceContent() {
         <Row
           key={e.id}
           title={e.official ? i18n.t("place.officialEvent", { title: e.title }) : e.title}
-          subtitle={`${new Intl.DateTimeFormat(i18n.locale, { weekday: "short", day: "numeric", month: "short" }).format(new Date(e.startsAt))}, ${formatClock(e.startsAt, i18n.language, hourCycle)} · ${i18n.plural("place.going", e.going)}${e.friendsGoing ? `, ${i18n.plural("place.friendsGoing", e.friendsGoing)}` : ""}`}
+          subtitle={`${formatDate(e.startsAt, i18n, { weekday: "short", day: "numeric", month: "short" })}, ${formatClock(e.startsAt, i18n.language, hourCycle)} · ${i18n.plural("place.going", e.going)}${e.friendsGoing ? `, ${i18n.plural("place.friendsGoing", e.friendsGoing)}` : ""}`}
           trailing={me ? <Button label={e.mine ? i18n.t("place.imGoing") : i18n.t("place.join")} variant={e.mine ? "outline" : "secondary"} height={40} onPress={() => void rsvp(e.id, !e.mine).then(load).catch(offline)} /> : undefined}
         />
       ))}
