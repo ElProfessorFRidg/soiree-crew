@@ -2,14 +2,16 @@ import { describe, expect, it } from "vitest";
 import { bigDeckReducer, contentFor, createBigDeck, seededRandom, type BigDeckAction, type BigDeckKind, type BigDeckState } from "@crew/games";
 import { cardText } from "../../cardText";
 import { sceneFrame } from "../frame";
-import { textWidth } from "../metrics";
-import { boardAt, deckLayout, faceText, LINE, MARGIN, tear } from "./layout";
+import { textWidth, wrapText } from "../metrics";
+import { boardAt, deckLayout, faceText, LINE, MARGIN, RULE_EDGE, RULE_LINE, ruleButton, tear, type Rule } from "./layout";
 import { askNames, deckAfter, DRAW, firstStep, lastPaid, TEAR, TOSS, uncharged, type DeckStep } from "./steps";
 
 const PHONES = [[390, 844, 59, 34], [375, 667, 20, 0], [430, 932, 59, 34], [360, 640, 24, 0], [844, 390, 0, 21], [667, 375, 0, 0], [820, 1180, 24, 20], [1180, 820, 24, 20]] as const;
+const BROKE = "Craqué ?";
+const RULE: Rule = { text: "Toute question posée à Malik passe par Lou, son porte-parole officiel.", button: BROKE };
 const cases = PHONES.flatMap(([width, height, top, bottom]) =>
   [false, true].flatMap((drunk) => [false, true].flatMap((ruled) => [2, 4, 6, 12, 16].map((seats) => ({ drunk, ruled, seats, frame: sceneFrame({ width, height, top, bottom, drunk }) })))),
-).map((c) => ({ ...c, layout: deckLayout(c.frame, c.drunk, c.ruled, c.seats) }));
+).map((c) => ({ ...c, layout: deckLayout(c.frame, c.drunk, c.ruled ? RULE : null, c.seats) }));
 
 describe("the deck fits every screen", () => {
   it("lays the cards between the header, the rule and the dock", () => {
@@ -35,6 +37,21 @@ describe("the deck fits every screen", () => {
         expect(layout.picking.y + (layout.card.height / 2) * layout.picking.s).toBeLessThan(layout.names.y);
       }
     }
+  });
+
+  it("shows the rule in force whole, however long, and leaves the card its room", () => {
+    const names = { player: "Maximilienne", other: "Jean-Christophe" };
+    for (const language of ["fr", "en"] as const)
+      for (const rule of Object.values(contentFor(language).bigDeck.rule).flat())
+        for (const { frame, drunk } of cases.filter((c) => c.ruled && c.seats === 6)) {
+          const text = cardText(rule as string, names);
+          const { strip, home, card } = deckLayout(frame, drunk, { text, button: BROKE }, 6);
+          const lines = wrapText(text, "bold", strip.size, strip.width - RULE_EDGE - textWidth(BROKE, "bold", ruleButton(drunk, frame.low)) - 46);
+          expect(strip.size).toBeGreaterThanOrEqual(drunk ? 16 : 15);
+          expect(lines.length * strip.size * RULE_LINE).toBeLessThanOrEqual(strip.height - 10);
+          if (!frame.wide) expect(home.y - card.height / 2).toBeGreaterThanOrEqual(frame.head + strip.height);
+          expect(card.height).toBeGreaterThan(frame.wide ? 150 : 170);
+        }
   });
 
   it("keeps every card of the game readable, in both languages", () => {

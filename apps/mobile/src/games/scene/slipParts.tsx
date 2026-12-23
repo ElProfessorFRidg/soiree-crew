@@ -124,6 +124,11 @@ export function PayerRows({ payers, inner, big, locked, buttons, onSecondRow }: 
             style={[styles.payer, index > 0 && styles.next, { minHeight: big ? 78 : 66 }]}
             accessibilityLiveRegion="polite"
           >
+            {payer.why ? (
+              <Text style={styles.why} maxFontSizeMultiplier={1.15}>
+                {payer.why}
+              </Text>
+            ) : null}
             <View style={styles.payerRow} accessible={!act} accessibilityLabel={`${player.name}: ${forfeit ?? payer.label}`}>
               {tag}
               {forfeit ? null : figure}
@@ -148,6 +153,7 @@ const styles = StyleSheet.create({
   words: { fontFamily: FONT.title, flexShrink: 1 },
   payer: { justifyContent: "center", paddingVertical: 6 },
   next: { borderTopWidth: 3, borderTopColor: paint.ink },
+  why: { fontFamily: FONT.bold, fontSize: 16, lineHeight: 20, color: paint.ink, marginBottom: 3 },
   payerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   name: { borderWidth: 3, borderColor: paint.ink, paddingHorizontal: 9, paddingVertical: 1, flexShrink: 0 },
   action: { marginLeft: "auto", backgroundColor: "#34403C", alignItems: "center", justifyContent: "center" },

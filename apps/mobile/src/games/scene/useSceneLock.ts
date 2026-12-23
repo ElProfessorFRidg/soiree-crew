@@ -7,6 +7,8 @@ export interface SceneLock {
   isLocked: () => boolean;
   /** Ignores touches for so long from now. Never shortens a lock already there. */
   lock: (ms: number) => void;
+  /** What it was waiting for will not come. */
+  free: () => void;
 }
 
 /**
@@ -32,6 +34,11 @@ export function useSceneLock(initialMs: number): SceneLock {
       until.current = 0;
     };
   }, [initialMs, lock]);
+  const free = useCallback(() => {
+    until.current = 0;
+    if (timer.current) clearTimeout(timer.current);
+    setLocked(false);
+  }, []);
   const isLocked = useCallback(() => Date.now() < until.current, []);
-  return useMemo(() => ({ locked, isLocked, lock }), [locked, isLocked, lock]);
+  return useMemo(() => ({ locked, isLocked, lock, free }), [locked, isLocked, lock, free]);
 }

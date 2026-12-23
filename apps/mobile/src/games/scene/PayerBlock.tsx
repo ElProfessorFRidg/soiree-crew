@@ -4,6 +4,8 @@ import { useGameT } from "../i18n";
 import { unitOf, type Payer } from "../ui/penalties";
 import { paint, personTones } from "./colours";
 import { FONT, fitSize, textWidth } from "./metrics";
+import { theSame } from "./same";
+import type { Scene } from "./useScene";
 import { Count, Glass, numberWidth, PayerRows, Words } from "./slipParts";
 
 /** The paper never crosses a tablet. */
@@ -24,6 +26,7 @@ interface Props {
   big: boolean;
   low: boolean;
   locked: boolean;
+  act: Scene["act"];
   /** Before the paper has landed there is no button to hit by mistake. */
   buttons: boolean;
   /** How many are at the table: when all of them pay it says "everyone". */
@@ -37,7 +40,7 @@ interface Props {
  * Who pays, how much, sips or a forfeit: the moment people argue about, so it reads the same in every game.
  * A name, a number, "or a forfeit", and one button each. Nobody's forfeit is ever just a picture.
  */
-export function PayerBlock({ payers, width, maxHeight, big, low, locked, buttons, seats, alone = false, onLayout }: Props) {
+export function PayerBlock({ payers, width, maxHeight, big, low, locked, act, buttons, seats, alone = false, onLayout }: Props) {
   const g = useGameT();
   const [open, setOpen] = useState(false);
   const [tall, setTall] = useState(0);
@@ -49,9 +52,8 @@ export function PayerBlock({ payers, width, maxHeight, big, low, locked, buttons
   const inner = paper - 2 * (BORDER + SIDE);
 
   let body;
-  const same = payers.filter((p) => p.offer.kind === "sips_or_forfeit" && !p.forfeit);
-  const sips = same[0]?.offer.kind === "sips_or_forfeit" ? same[0].offer.sips : 0;
-  const crowd = !open && payers.length >= CROWD && same.length >= SAME && same.every((p) => p.offer.kind === "sips_or_forfeit" && p.offer.sips === sips);
+  const { sips, same } = theSame(payers);
+  const crowd = !open && payers.length >= CROWD && same.length >= SAME;
   if (alone && payers.length === 1) body = <Alone payer={first} inner={inner} big={big} low={low} />;
   else if (crowd) {
     const rest = payers.filter((p) => !same.includes(p));
@@ -68,7 +70,7 @@ export function PayerBlock({ payers, width, maxHeight, big, low, locked, buttons
             <Count count={String(sips)} size={size} />
             <Words text={unitOf(g, sips)} room={words} largest={24} smallest={17} most={2} />
             {buttons ? (
-              <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={locked} onPress={() => setOpen(true)} style={({ pressed }) => [styles.button, { height: big ? 64 : 44, opacity: pressed ? 0.8 : 1 }]}>
+              <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={locked} onPress={act(() => setOpen(true))} style={({ pressed }) => [styles.button, { height: big ? 64 : 44, opacity: pressed ? 0.8 : 1 }]}>
                 <Text style={[styles.buttonLabel, big && styles.buttonBig]} allowFontScaling={false}>
                   {label}
                 </Text>

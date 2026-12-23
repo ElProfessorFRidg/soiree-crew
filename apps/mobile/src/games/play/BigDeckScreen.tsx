@@ -110,15 +110,16 @@ function DeckScene({ shell, state, dispatch, players, nameOf, wasted, forfeits, 
   const scene = useScene(drunk);
   const { frame, calm, still, lock, act } = scene;
   const seats = state.order.players;
+  const textOf = ({ card, playerId, otherId }: DrawnCard) => cardText(card.text, { player: nameOf(playerId), other: nameOf(otherId) });
   const ruled = state.activeRule !== null;
-  const layout = useMemo(() => deckLayout(frame, drunk, ruled, seats.length), [frame, drunk, ruled, seats.length]);
+  const rule = state.activeRule ? textOf(state.activeRule) : "";
+  const layout = useMemo(() => deckLayout(frame, drunk, ruled ? { text: rule, button: g.t("games.bigDeck.brokeShort") } : null, seats.length), [frame, drunk, ruled, rule, g, seats.length]);
   const [covered, setCovered] = useState(false);
   hold.current = (held) => {
     setCovered(held);
     if (!held) lock.lock(400);
   };
 
-  const textOf = ({ card, playerId, otherId }: DrawnCard) => cardText(card.text, { player: nameOf(playerId), other: nameOf(otherId) });
   const faceOf = (drawn: DrawnCard): FaceSpec => {
     const label = g.t(KIND_LABEL[drawn.card.kind]);
     const name = nameOf(drawn.playerId);
@@ -212,7 +213,6 @@ function DeckScene({ shell, state, dispatch, players, nameOf, wasted, forfeits, 
 
   // At levels 2 and 3 nothing needs a precise swipe: the buttons do it all.
   const open = view === "card" && !drunk && !charge && !waiting && (kind === "dare" || kind === "rule");
-  const rule = state.activeRule ? textOf(state.activeRule) : "";
   const spoken = view === "pay" ? null : current ? `${nameOf(current.playerId)}. ${g.t(KIND_LABEL[current.card.kind])}. ${textOf(current)}` : (turn?.name ?? null);
   return (
     <Stage

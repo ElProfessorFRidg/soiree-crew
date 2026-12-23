@@ -47,11 +47,11 @@ export function SlipSpot({ scene, payers, seats, at, left, width, bottom, maxHei
     return { opacity: p.o, transform: [{ translateY: p.y }, { scale: p.sx }] };
   }, [track]);
   // The buttons on the paper have the lock of all the others: a double tap must not draw a forfeit and swap it.
-  const guarded = payers.map((p) => ({ ...p, draw: p.draw && act(p.draw, 400), swap: p.swap && act(p.swap, 400) }));
+  const guarded = payers.map((p) => ({ ...p, draw: p.draw && act(p.draw), swap: p.swap && act(p.swap) }));
   return (
     <Animated.View entering={reduce ? FadeIn.duration(150) : undefined} exiting={calm ? undefined : LEAVE.down} style={[styles.spot, { left, bottom, width }]} pointerEvents="box-none">
       <Animated.View style={landing} pointerEvents="box-none">
-        <PayerBlock payers={guarded} width={width} maxHeight={maxHeight} big={drunk} low={frame.low} locked={lock.locked} buttons seats={seats} alone={alone} onLayout={onLayout} />
+        <PayerBlock payers={guarded} width={width} maxHeight={maxHeight} big={drunk} low={frame.low} act={act} locked={lock.locked} buttons seats={seats} alone={alone} onLayout={onLayout} />
       </Animated.View>
     </Animated.View>
   );

@@ -22,16 +22,18 @@ export function MainRow({ scene, label, onPress, step, waiting = false, second =
   const g = useGameT();
   const { frame, drunk, lock, act } = scene;
   const offer = payer && (payer.draw ?? payer.swap);
+  // Each touch here changes what the button does: it takes a new one, a good moment later. Once the swap is
+  // spent it stays, dead, so that the way on never grows under the finger that was asking for another forfeit.
   const side =
     second ??
-    (payer && offer
-      ? { label: g.t(payer.draw ? "penalty.drawForfeit" : "penalty.otherOne"), accessibilityLabel: g.t(payer.draw ? "penalty.drawForfeitFor" : "penalty.anotherFor", { name: payer.player.name }), onPress: act(offer, 400) }
+    (payer && (offer || payer.forfeit)
+      ? { label: g.t(payer.draw ? "penalty.drawForfeit" : "penalty.otherOne"), accessibilityLabel: g.t(payer.draw ? "penalty.drawForfeitFor" : "penalty.anotherFor", { name: payer.player.name }), onPress: offer ? act(offer) : () => undefined }
       : null);
   const room = Math.min(frame.width, DOCK_WIDTH) - 32 - 26;
   const button = { height: frame.button, big: drunk, held: lock.locked || waiting, waiting, step };
   return (
     <DockRow>
-      {side ? <SinkButton {...button} waiting={false} held={lock.locked} kind="secondary" label={side.label} accessibilityLabel={side.accessibilityLabel} room={room} onPress={side.onPress} /> : null}
+      {side ? <SinkButton {...button} step={payer ? `${step}-${payer.draw ? "draw" : "swap"}` : step} waiting={!second && !offer} held={lock.locked || (!second && !offer)} kind="secondary" label={side.label} accessibilityLabel={side.accessibilityLabel} room={room} onPress={side.onPress} /> : null}
       <SinkButton {...button} label={label} room={room - (side ? 12 + secondaryWidth(side.label, drunk) : 0)} onPress={onPress} />
     </DockRow>
   );

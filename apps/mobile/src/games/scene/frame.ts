@@ -1,4 +1,6 @@
 export const HEADER_HEIGHT = 44;
+/** On a tablet the buttons stay under a thumb instead of crossing the screen. */
+export const DOCK_WIDTH = 620;
 /** The line under the main button. */
 export const DOCK_LINE = 44;
 

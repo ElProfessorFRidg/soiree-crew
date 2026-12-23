@@ -164,7 +164,8 @@ function MinesScene({ shell, state, dispatch, players, wasted, forfeits, hold, e
     if (!live.grid.revealed[index]) return unveiled.includes(index) ? "left" : null;
     if (live.grid.mines.includes(index)) return "hit";
     const near = touchingMines(live.grid, index);
-    return live.level === "normal" && near > 0 ? near : "tick";
+    // Once it blew up the only number left is the one on the paper.
+    return live.level === "normal" && near > 0 && !boom ? near : "tick";
   };
   const tileLabel = (index: number): string => {
     const at = g.t("games.minefield.tile", { row: Math.floor(index / GRID_SIDE) + 1, column: (index % GRID_SIDE) + 1 });

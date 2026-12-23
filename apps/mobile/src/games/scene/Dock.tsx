@@ -1,21 +1,32 @@
-import { memo, useRef, type ReactNode } from "react";
+import { memo, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { duration } from "@crew/design-tokens";
+import { easings } from "@/motion/easing";
 import type { NameGrid as GridLayout } from "./bomb/layout";
 import { paint, personTones } from "./colours";
+import { DOCK_WIDTH } from "./frame";
 import { fitSize, FONT, textWidth } from "./metrics";
 
-/** On a tablet the buttons stay under a thumb instead of crossing the screen. */
-export const DOCK_WIDTH = 620;
+export { DOCK_WIDTH };
 const SIDE = 16;
 const DEPTH = 4;
+/** Under the screen: what shows when the dock comes down from a taller one. */
+const SPARE = 420;
 
 /** Full width, in the darkest tone of whoever holds the object, with one line of ink on top. */
 export function Dock({ height, colour, padding, fade = 0, children }: { height: number; colour: string; padding: number; /** ms to go from one colour to the next. */ fade?: number; children?: ReactNode }) {
-  const ground = useAnimatedStyle(() => ({ backgroundColor: fade > 0 ? withTiming(colour, { duration: fade }) : colour }), [colour, fade]);
+  const last = useRef(height);
+  const lift = useSharedValue(0);
+  useLayoutEffect(() => {
+    if (last.current === height) return;
+    lift.value = fade > 0 ? height - last.current : 0;
+    lift.value = withTiming(0, { duration: fade > 0 ? 260 : 0, easing: easings.out });
+    last.current = height;
+  }, [height]);
+  const ground = useAnimatedStyle(() => ({ backgroundColor: fade > 0 ? withTiming(colour, { duration: fade }) : colour, transform: [{ translateY: lift.value }] }), [colour, fade]);
   return (
-    <Animated.View style={[styles.dock, { height }, ground]} pointerEvents="box-none">
+    <Animated.View style={[styles.dock, { height: height + SPARE }, ground]} pointerEvents="box-none">
       <View style={styles.lip} />
       <View style={[styles.inner, { paddingTop: padding }]}>{children}</View>
     </Animated.View>
@@ -195,7 +206,7 @@ export const NamePicker = memo(function NamePicker({ title, players, holderId, g
 });
 
 const styles = StyleSheet.create({
-  dock: { position: "absolute", left: 0, right: 0, bottom: 0 },
+  dock: { position: "absolute", left: 0, right: 0, bottom: -SPARE },
   lip: { position: "absolute", left: 0, right: 0, top: 0, height: 6, backgroundColor: paint.ink },
   inner: { width: "100%", maxWidth: DOCK_WIDTH, alignSelf: "center" },
   row: { flexDirection: "row", gap: 12, paddingHorizontal: SIDE },

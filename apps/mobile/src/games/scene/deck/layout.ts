@@ -15,7 +15,7 @@ export interface DeckLayout {
   /** Of a full deck, seen from the side. */
   thick: number;
   /** The rule everybody plays under. */
-  strip: { x: number; y: number; width: number; height: number };
+  strip: { x: number; y: number; width: number; height: number; size: number };
   /** On a small screen the rule leaves while a lot of names are up. */
   stripLeaves: boolean;
   home: Place;
@@ -35,11 +35,31 @@ export interface DeckLayout {
 const GAP = 8;
 const TITLE = 34;
 
-export function deckLayout(frame: SceneFrame, drunk: boolean, ruled: boolean, seats: number): DeckLayout {
+/** The rule in force, and what its button says. */
+export interface Rule {
+  text: string;
+  button: string;
+}
+
+export const RULE_EDGE = 15;
+export const RULE_LINE = 1.14;
+export const ruleButton = (drunk: boolean, low: boolean): number => (drunk && !low ? 20 : 17);
+
+/** A rule is read whole or it is no rule: the strip grows with it, the text never goes under what can be read. */
+function ruleStrip({ text, button }: Rule, width: number, usual: number, drunk: boolean, low: boolean): { height: number; size: number } {
+  const room = width - RULE_EDGE - textWidth(button, "bold", ruleButton(drunk, low)) - 60;
+  const tall = (size: number) => wrapText(text, "bold", size, room).length * size * RULE_LINE;
+  const least = drunk ? (low ? 16 : 17) : 15;
+  for (let size = drunk ? 22 : 20; size > least; size--) if (tall(size) <= usual - 18) return { height: usual, size };
+  return { height: Math.max(usual, Math.ceil(tall(least)) + 24), size: least };
+}
+
+export function deckLayout(frame: SceneFrame, drunk: boolean, rule: Rule | null, seats: number): DeckLayout {
   const { width, height, head, base, room, low, wide } = frame;
   const scale = Math.max(1, frame.scale);
   const readable = ((width >= 388 && !wide ? 20 : 18) + (drunk ? 2 : 0)) * scale;
-  const stripHeight = wide ? 54 : drunk ? 76 : low ? 58 : 62 * Math.min(1.3, scale);
+  const ruled = rule !== null;
+  const usual = wide ? 54 : drunk ? 76 : low ? 58 : 62 * Math.min(1.3, scale);
   const board = drunk ? 64 : low ? 46 : 58 * Math.min(1.4, scale);
   if (wide) {
     const thick = 12;
@@ -48,9 +68,10 @@ export function deckLayout(frame: SceneFrame, drunk: boolean, ruled: boolean, se
     const left = 24 + across / 2;
     const x = left + across / 2 + 34;
     const side = width - x - 16;
+    const { height: stripHeight, size } = rule ? ruleStrip(rule, side, usual, drunk, low) : { height: usual, size: 16 };
     const columns = seats > 6 ? 4 : seats === 2 || seats === 4 ? 2 : 3;
     const rows = Math.ceil(seats / columns);
-    const stripLeaves = rows > 2;
+    const stripLeaves = rows > 2 || (rows > 1 && stripHeight > usual);
     const kept = ruled && !stripLeaves ? stripHeight + 6 : 0;
     const each = Math.min(52, (room - kept - TITLE - 8) / rows - GAP);
     const trayTop = base - rows * (each + GAP) - TITLE - 2;
@@ -58,7 +79,7 @@ export function deckLayout(frame: SceneFrame, drunk: boolean, ruled: boolean, se
     return {
       card: { width: across, height: tall, radius: 16 },
       thick,
-      strip: { x, y: head + 4, width: side, height: stripHeight - 6 },
+      strip: { x, y: head + 4, width: side, height: stripHeight - 6, size },
       stripLeaves,
       home: ruled ? at : { ...at, x: width / 2 },
       picking: at,
@@ -70,6 +91,9 @@ export function deckLayout(frame: SceneFrame, drunk: boolean, ruled: boolean, se
       lift: 6,
     };
   }
+  const sides = Math.max(12, (width - 760) / 2);
+  const tableWidth = width - 2 * sides;
+  const { height: stripHeight, size } = rule ? ruleStrip(rule, tableWidth, usual, drunk, low) : { height: usual, size: 16 };
   const strip = ruled ? stripHeight : 0;
   const thick = (low ? 22 : 38) * Math.min(1.3, scale);
   const free = room - strip - 18;
@@ -79,19 +103,17 @@ export function deckLayout(frame: SceneFrame, drunk: boolean, ruled: boolean, se
   const columns = seats === 2 || seats === 4 ? 2 : 3;
   const rows = Math.ceil(seats / columns);
   const title = TITLE * Math.min(1.4, scale);
-  const stripLeaves = low && rows > 2;
+  const stripLeaves = ruled && rows > 1 && (stripHeight > usual || (low && rows > 2));
   const kept = stripLeaves ? 0 : strip;
   const each = Math.min(rows > 2 && !drunk && !low ? 50 * Math.min(1.4, scale) : board, (room - kept - title - 150 * scale) / rows - GAP);
   const tray = rows * (each + GAP) + title;
   const small = Math.min(1, (room - kept - tray - 20) / (tall + thick + 22));
-  const sides = Math.max(12, (width - 760) / 2);
-  const tableWidth = width - 2 * sides;
   const slip = Math.min(620, width - 24);
   const under = height - base + 7;
   return {
     card: { width: across, height: tall, radius: 20 * Math.min(1.4, scale) },
     thick,
-    strip: { x: sides, y: head + 4, width: tableWidth, height: stripHeight - 6 },
+    strip: { x: sides, y: head + 4, width: tableWidth, height: stripHeight - 6, size },
     stripLeaves,
     home: { x: width / 2, y, s: 1 },
     picking: { x: width / 2, y: head + kept + 8 + ((tall + 18) * small) / 2, s: small },

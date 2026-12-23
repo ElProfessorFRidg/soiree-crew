@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import Animated, { FadeIn, FadeOut, runOnJS, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSharedValue, type SharedValue } from "react-native-reanimated";
+import Animated, { cancelAnimation, FadeIn, FadeOut, runOnJS, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSharedValue, type SharedValue } from "react-native-reanimated";
 import { createWheel, wheelReducer, type PenaltyLine, type WheelState } from "@crew/games";
 import { haptic } from "@/motion/haptics";
 import { ThemeProvider } from "@/theme";
@@ -96,9 +96,6 @@ function WheelScene({ shell, state, dispatch, players, wasted, forfeits, hold, e
   const layout = useMemo(() => wheelLayout(frame), [frame]);
   const seats = state.players;
   const slices = seats.length * copiesOf(seats.length);
-  hold.current = (held) => {
-    if (!held) lock.lock(400);
-  };
 
   // --- the wheel, in degrees. A spin is worked out whole, then read back frame by frame.
   const rest = useSharedValue(-180 / slices);
@@ -128,6 +125,29 @@ function WheelScene({ shell, state, dispatch, players, wasted, forfeits, hold, e
   useIdle(idle, phase === "idle" && !still, { length: TUG_MS, first: 2_600, every: 4_200, times: 3 });
 
   const spot = useMemo(() => (phase === "spinning" || phase === "result" ? landing(state.targetDeg, Math.max(1, seats.length)) : null), [phase === "idle", state.targetDeg, round]);
+  /** When this spin began, and how far it had gone when a sheet covered it: it waits for everybody to look again. */
+  const began = useRef(0);
+  const stopped = useRef<number | null>(null);
+  const length = calm ? SPIN.calm : SPIN.length;
+  const turn = (gone: number) => {
+    began.current = Date.now() - gone;
+    if (calm) after("land", Math.max(0, length - 60 - gone), () => (rest.value = at.current));
+    else run(spin, length, gone);
+    lock.lock(length - gone);
+    after("settle", length + 20 - gone, () => dispatch({ type: "settle" }));
+  };
+  hold.current = (held) => {
+    if (held) {
+      if (phase !== "spinning") return;
+      stopped.current = Math.min(length, Date.now() - began.current);
+      cancel("settle", "land");
+      cancelAnimation(spin);
+    } else {
+      lock.lock(400);
+      if (phase === "spinning" && stopped.current !== null) turn(stopped.current);
+      stopped.current = null;
+    }
+  };
   useLayoutEffect(() => {
     if (phase !== "spinning" || !spot) return;
     const from = at.current;
@@ -139,23 +159,22 @@ function WheelScene({ shell, state, dispatch, players, wasted, forfeits, hold, e
       angles.value = track.angles;
       bends.value = track.bends;
       rest.value = to;
-      run(spin, SPIN.length);
-    } else after("land", SPIN.calm - 60, () => (rest.value = to));
-    lock.lock(calm ? SPIN.calm : SPIN.length);
-    after("settle", calm ? SPIN.calm : SPIN.length + 20, () => dispatch({ type: "settle" }));
+    }
+    turn(0);
     // Somebody came or left: the slices changed, nobody pays for this one.
     return () => {
       cancel("settle", "land");
       spin.value = SPIN.length;
       rest.value = to;
+      stopped.current = null;
+      lock.free();
     };
   }, [phase, round]);
 
   // --- the result
-  const [shown, setShown] = useState<{ round: number; id: string; spot: Landing; seats: string } | null>(null);
+  const [shown, setShown] = useState<{ round: number; id: string; spot: Landing; seats: SceneProps["state"]["players"] } | null>(null);
   // What can be tapped changes once the paper has landed, never while everyone looks at the wheel.
   const [landed, setLanded] = useState(false);
-  const who = seats.map((p) => p.id).join();
   useLayoutEffect(() => {
     if (phase !== "result" || !resultId || !spot) {
       cancel("land", "dock");
@@ -174,7 +193,8 @@ function WheelScene({ shell, state, dispatch, players, wasted, forfeits, hold, e
     haptic.heavy();
     after("land", calm ? 0 : RESULT.slip + 100, haptic.error);
     after("dock", calm ? 0 : RESULT.dock, () => setLanded(true));
-    setShown({ round, id: resultId, spot, seats: who });
+    // As it was when it stopped: whoever leaves now still had their slice.
+    setShown({ round, id: resultId, spot, seats });
   }, [phase, round]);
 
   const payers = usePayers(shown ? state.lastPenalties : NO_LINES, players, wasted, forfeits);
@@ -214,8 +234,8 @@ function WheelScene({ shell, state, dispatch, players, wasted, forfeits, hold, e
       <View style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
         <Stand layout={layout} width={frame.width} base={frame.base} />
         <Animated.View style={[styles.layer, { left: cx - rim - 4, top: cy - rim - 4 }, wheelStyle]}>
-          <WheelFace players={seats} layout={layout} />
-          {shown && tones && shown.seats === who ? (
+          <WheelFace players={shown?.seats ?? seats} layout={layout} />
+          {shown && tones ? (
             <View style={StyleSheet.absoluteFill}>
               <Hole layout={layout} slot={shown.spot.slot} size={shown.spot.size} colour={tones.dock} />
             </View>

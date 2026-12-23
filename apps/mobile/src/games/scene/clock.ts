@@ -7,9 +7,9 @@ import { useTimers } from "./useTimers";
  * Starts a clock, in ms. Always at its real speed, Reduce Motion included: the scene then draws short fades on
  * the same clocks, where Reanimated would jump to the end.
  */
-export function run(clock: SharedValue<number>, length: number): void {
-  clock.value = 0;
-  clock.value = withTiming(length, { duration: scaled(length), easing: Easing.linear, reduceMotion: ReduceMotion.Never });
+export function run(clock: SharedValue<number>, length: number, from = 0): void {
+  clock.value = from;
+  clock.value = withTiming(length, { duration: scaled(length - from), easing: Easing.linear, reduceMotion: ReduceMotion.Never });
 }
 
 /** The same, once what it moves is on the screen: a slow first frame delays the movement instead of eating it. */

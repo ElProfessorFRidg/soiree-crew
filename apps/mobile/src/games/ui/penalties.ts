@@ -12,6 +12,8 @@ export interface Payer {
   label: string;
   /** The forfeit drawn for them, once there is one. */
   forfeit: string | null;
+  /** What they pay for, when it is not what the others pay for. */
+  why?: string;
   /** Take a forfeit instead of the sips or the water. */
   draw: (() => void) | null;
   /** A forfeit nobody can do here ("call someone" at 4 am) is swapped once, not until an easy one comes. */
