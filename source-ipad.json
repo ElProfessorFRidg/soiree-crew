@@ -5839,6 +5839,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51315564017.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• The wheel is redrawn: a real wheel that slows down on its pegs, and the chosen slice comes out",
+      "date": "2026-12-23T11:09:04Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51309757468.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Fix toasts invisible in the light theme, and big buttons late in the night\n• Redraw La Mèche: a bomb that rolls from hand to hand",
@@ -6008,18 +6017,17 @@
       "appID": "app.soireecrew.mobile.preview",
       "tintColor": "F4B33D",
       "notify": false
-    },
-    {
-      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51255748568.1",
-      "title": "Soirée Crew Preview 0.2.89 · OTA",
-      "caption": "• Set the games table from tonight, and clear the header of every game\n• Ask the bar what goes together instead of listing 120 bottles",
-      "date": "2026-12-23T05:31:20Z",
-      "appID": "app.soireecrew.mobile.preview",
-      "tintColor": "F4B33D",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-ipad-51315564017.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T11:09:04Z",
+      "notes": "• The wheel is redrawn: a real wheel that slows down on its pegs, and the chosen slice comes out"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-ipad-51309757468.1",
       "channel": "preview",
