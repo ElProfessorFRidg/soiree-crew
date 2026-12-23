@@ -5839,6 +5839,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51346300252.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• Clear out the old game screens that nothing uses any more",
+      "date": "2026-12-23T14:00:15Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51345877301.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• The online drawing game is drawn too: a pad for the code, a pencil for each player, and the sheet stays big above the keyboard",
@@ -6008,18 +6017,17 @@
       "appID": "app.soireecrew.mobile.preview",
       "tintColor": "F4B33D",
       "notify": false
-    },
-    {
-      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51286941842.1",
-      "title": "Soirée Crew Preview 0.2.89 · OTA",
-      "caption": "• Put water first in the morning, even after a quiet night",
-      "date": "2026-12-23T08:37:05Z",
-      "appID": "app.soireecrew.mobile.preview",
-      "tintColor": "F4B33D",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-ipad-51346300252.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T14:00:15Z",
+      "notes": "• Clear out the old game screens that nothing uses any more"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-ipad-51345877301.1",
       "channel": "preview",
