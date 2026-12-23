@@ -20,6 +20,7 @@ import { ToastHost } from "@/ui/Toast";
 import { useGameUi } from "../hooks";
 import { useGameT, type GameMessageKey } from "../i18n";
 import { addTablePlayer, useGamesStore, type TablePlayer } from "../store";
+import { HEADER_HEIGHT } from "../scene/SceneHeader";
 import { DrinkFab } from "./DrinkFab";
 import { RulesList } from "./Rules";
 import { Sheet } from "./Sheet";
@@ -98,6 +99,7 @@ export function GameShell({ gameId, status, turn, currentPlayerId, secondPlayerI
   const currentPlayer = currentPlayerId && activeIds.has(currentPlayerId) ? players.find((p) => p.id === currentPlayerId) : null;
   const secondPlayer = secondPlayerId && secondPlayerId !== currentPlayerId && activeIds.has(secondPlayerId) ? players.find((p) => p.id === secondPlayerId) : null;
 
+  const headerTop = Math.max(insets.top, 8);
   const stopLabel = g.t(online ? "games.quickDraw.online.leave" : "shell.stop");
   const stop = () => {
     setAsking(true);
@@ -106,6 +108,7 @@ export function GameShell({ gameId, status, turn, currentPlayerId, secondPlayerI
       title: g.t(online ? "games.quickDraw.online.leaveConfirm" : "shell.stopConfirm"),
       confirmLabel: stopLabel,
       cancelLabel: g.t("shell.resume"),
+      large: ui.big,
     }).then((yes) => {
       setAsking(false);
       if (yes) onStop();
@@ -227,8 +230,9 @@ export function GameShell({ gameId, status, turn, currentPlayerId, secondPlayerI
       ) : null}
       {scene ? null : body}
       {footer ? <Footer step={step}>{footer}</Footer> : null}
-      {/* In a scene the message takes the place of the title: clear of the way back, of the cup that sent it, and of the object. */}
-      <ToastHost bottomOffset={insets.bottom + 16} over={scene ? { top: Math.max(insets.top, 8), left: 48, right: 94 } : undefined} large={ui.big} />
+      {/* In a scene the message takes the place of the title: clear of the way back, of the cup that sent it, and of the object.
+          Large, it goes under the header instead: it must not cover the way home. */}
+      <ToastHost bottomOffset={insets.bottom + 16} over={!scene ? undefined : ui.big ? { top: headerTop + HEADER_HEIGHT + 8, left: 14, right: 14 } : { top: headerTop, left: 48, right: 94 }} large={ui.big} />
       <Sheet
         visible={sheet === "rules"}
         title={g.t("shell.rules")}

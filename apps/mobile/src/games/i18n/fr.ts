@@ -147,6 +147,7 @@ export const fr = {
     drawForfeit: "Gage",
     drawForfeitFor: "Tirer un gage pour {name}",
     another: "Un autre gage",
+    otherOne: "Un autre",
     anotherFor: "Un autre gage pour {name}",
     forfeitFor: "Gage pour {name}",
     nobody: "Personne ne prend rien.",

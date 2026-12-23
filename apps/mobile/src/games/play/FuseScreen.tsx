@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Animated, { Easing, FadeInDown, ReduceMotion, useFrameCallback, useReducedMotion, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { createFuse, fuseEscalation, fuseHolder, fuseReducer, fuseTickInterval, mathRandom, type FuseState, type PenaltyLine } from "@crew/games";
+import { createFuse, fuseEscalation, fuseHolder, fuseReducer, fuseTickInterval, mathRandom, PASS_LOCK_MS, type FuseState, type PenaltyLine } from "@crew/games";
 import { useT } from "@/i18n";
 import { haptic } from "@/motion/haptics";
 import { useEco } from "@/power/eco";
@@ -18,7 +18,7 @@ import { BombShelf } from "../scene/bomb/BombShelf";
 import { crackStep, fractureOf, type Fracture } from "../scene/bomb/geometry";
 import { bombLayout } from "../scene/bomb/layout";
 import { dangerStep, TIMES } from "../scene/bomb/motion";
-import { run, useBombMotion } from "../scene/bomb/useBombMotion";
+import { run, runOnceDrawn, useBombMotion } from "../scene/bomb/useBombMotion";
 import { useHeaderInk } from "../scene/bomb/useHeaderInk";
 import { paint, personTones } from "../scene/colours";
 import { Dock, DockLine, DockLink, DockNote, DockRow, NamePicker, secondaryWidth, SinkButton, ThenLine, DOCK_WIDTH } from "../scene/Dock";
@@ -129,10 +129,11 @@ function FuseScene({ shell, state, now, dispatch, players, wasted, forfeits, hol
   const reduce = useReducedMotion();
   const eco = useEco((s) => s.eco);
   const calm = drunk || reduce;
-  const still = reduce || eco;
+  /** Nothing that moves by itself: a spark that flickers for a whole fuse is not calm. */
+  const still = calm || eco;
   const m = useBombMotion();
   const lock = useSceneLock(TIMES.sameTap);
-  const { after, cancel } = useTimers<"cross" | "ready" | "land" | "clean" | "count" | "resume" | "bang" | "pay">();
+  const { after, cancel } = useTimers<"cross" | "ready" | "arm" | "land" | "clean" | "count" | "resume" | "bang">();
   const addDrink = useQuickDrink();
 
   const { phase, round, order } = state;
@@ -153,7 +154,7 @@ function FuseScene({ shell, state, now, dispatch, players, wasted, forfeits, hol
     () => bombLayout({ width, height, top: insets.top, bottom: insets.bottom, drunk, freePass, players: Math.max(2, seats), prompt, rule }),
     [width, height, insets.top, insets.bottom, drunk, freePass, seats, prompt, rule],
   );
-  const ink = useHeaderInk(m, layout, calm);
+  const ink = useHeaderInk(m, layout, calm, drunk);
 
   // Phone left on the table: the whole bomb passes. Suggested to someone at level 2 or 3 (dropped phones).
   const [tableStyle, setTableStyle] = useState(drunk);
@@ -280,7 +281,9 @@ function FuseScene({ shell, state, now, dispatch, players, wasted, forfeits, hol
     after("resume", 2 * COUNT_MS, () => {
       setCount(null);
       first.current = 350;
-      lock.lock(300);
+      // The rules refuse a pass for a moment after the last one, in fuse time: what is left of it is still to come.
+      const { elapsedMs, lastPassAtMs } = now.current;
+      lock.lock(Math.max(300, lastPassAtMs === null ? 0 : PASS_LOCK_MS + 100 - (elapsedMs + owed.current - lastPassAtMs)));
       dispatch({ type: "resume" });
     });
   }, [after, dispatch, lock, now]);
@@ -316,6 +319,11 @@ function FuseScene({ shell, state, now, dispatch, players, wasted, forfeits, hol
     setBoom({ round, lines: state.lastPenalties, name: nameOf(holderId), holderId, cut, danger });
   }, [phase, boom]);
   const boomRound = boom?.round ?? null;
+  // The burst is drawn ahead, once the lighting is over, then kept for the rounds to come.
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (burning && !armed) after("arm", TIMES.light + 200, () => setArmed(true));
+  }, [burning]);
   useLayoutEffect(() => {
     if (boomRound === null) {
       m.boom.value = -1;
@@ -323,7 +331,7 @@ function FuseScene({ shell, state, now, dispatch, players, wasted, forfeits, hol
       return;
     }
     if (drunk && !reduce) m.boom.value = TIMES.boom;
-    else run(m.boom, TIMES.boom);
+    else runOnceDrawn(m.boom, TIMES.boom);
     after("bang", calm ? 0 : TIMES.burst, haptic.heavy);
     after("land", TIMES.slip, () => {
       setLanded(true);
@@ -347,17 +355,19 @@ function FuseScene({ shell, state, now, dispatch, players, wasted, forfeits, hol
     else run(m.leave, TIMES.leave);
     after("clean", drunk && !reduce ? 0 : TIMES.leave + 34, () => setBoom(null));
   }, [phase]);
-  const lastRound = useRef(round);
+  // A new round, or the same one again: a game that ran out of players starts over when someone comes back.
+  const lastPhase = useRef(phase);
   useLayoutEffect(() => {
-    if (lastRound.current === round) return;
-    lastRound.current = round;
+    const before = lastPhase.current;
+    lastPhase.current = phase;
+    if (phase !== "idle" || before === "idle") return;
     m.light.value = -1;
     m.danger.value = 0;
     m.arrival.value = 2;
     setCrack(-1);
     setStep(0);
     run(m.enter, TIMES.roll);
-  }, [round, m]);
+  }, [phase, m]);
 
   // --- what a hand can do
   const act = (move: () => void) => () => {
@@ -399,6 +409,8 @@ function FuseScene({ shell, state, now, dispatch, players, wasted, forfeits, hol
   const room = Math.min(width, DOCK_WIDTH) - 32 - 26;
   const main = { height: layout.button, big: drunk, held: lock.locked, step: `${phase}${round}` };
   const passLabel = g.t("games.fuse.pass", { name: nameOf(dockOf.nextId) });
+  // The buttons on the slip have the lock of all the others: a double tap must not draw a forfeit and swap it.
+  const guarded = payers.map((p) => ({ ...p, draw: p.draw && act(p.draw), swap: p.swap && act(p.swap) }));
   const payer = boom && payers.length === 1 ? payers[0] : undefined;
   const forfeitLabel = payer?.draw ? g.t("penalty.drawForfeit") : payer?.swap ? g.t("penalty.another") : null;
   const passTo = useCallback((name: string) => g.t("games.fuse.pass", { name }), [g]);
@@ -498,8 +510,13 @@ function FuseScene({ shell, state, now, dispatch, players, wasted, forfeits, hol
         <BombGround motion={m} layout={layout} wall={personTones(worst ?? stage.people[stage.front]).wall} floors={floors} step={step} calm={calm} reduce={reduce} bare={end} />
       </View>
       {end ? <FuseEnd input={endInput} state={state} layout={layout} motion={m} calm={calm} onAgain={onAgain} lock={lock} drunk={drunk} dockColour={dockTones.dock} /> : null}
+      {!end && (armed || boom) ? (
+        <View style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+          <BombBoom.Back motion={m} layout={layout} calm={calm} reduce={reduce} />
+        </View>
+      ) : null}
       {boom ? (
-        <BombBoom.Behind key={`back${boom.round}`} motion={m} layout={layout} calm={calm} reduce={reduce} boom={boom} payers={payers} big={drunk} locked={lock.locked} buttons={landed} shout={g.t("games.fuse.shout")} on={g.t("games.fuse.shoutOn", { name: boom.name })} />
+        <BombBoom.Behind key={`back${boom.round}`} motion={m} layout={layout} calm={calm} reduce={reduce} boom={boom} payers={guarded} big={drunk} locked={lock.locked} buttons={landed} shout={g.t("games.fuse.shout")} on={g.t("games.fuse.shoutOn", { name: boom.name })} />
       ) : null}
       {end ? null : (
         <View style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
@@ -542,6 +559,7 @@ function FuseScene({ shell, state, now, dispatch, players, wasted, forfeits, hol
         title={g.t("games.fuse.name")}
         status={status}
         ink={ink}
+        drunk={drunk}
         helpHidden={burning || phase === "paused" || (phase === "exploded" && !landed)}
         onBack={onBack}
         onHelp={onHelp}

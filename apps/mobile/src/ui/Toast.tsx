@@ -45,7 +45,7 @@ export function useToastVisible(channel: ToastSpec["channel"]): boolean {
   return useToastStore((state) => state.queue.some((toast) => toast.channel === channel));
 }
 
-export function ToastHost({ bottomOffset, over, large, channel }: { bottomOffset: number; /** Over part of a header instead, where the bottom of the screen belongs to a game. */ over?: { top: number; left: number; right: number }; large?: boolean; channel?: "compatibility" }) {
+export function ToastHost({ bottomOffset, over, large, channel }: { bottomOffset: number; /** Near the top instead, where the bottom of the screen belongs to a game. */ over?: { top: number; left: number; right: number }; large?: boolean; channel?: "compatibility" }) {
   const theme = useTheme();
   const current = useToastStore((state) => state.queue.find((toast) => toast.channel === channel));
 
@@ -66,12 +66,14 @@ export function ToastHost({ bottomOffset, over, large, channel }: { bottomOffset
       style={[
         styles.toast,
         { backgroundColor: danger ? theme.danger : theme.text },
-        over ? [styles.over, over] : { bottom: bottomOffset },
-        large && !over && styles.large,
+        over ? [!large && styles.over, over] : { bottom: bottomOffset },
+        large && styles.large,
+        // Under a header, the undo stays away from the button on the right that sent the message.
+        large && over && styles.mirrored,
       ]}
     >
       <View style={styles.message}>
-        <Text variant="h3" color={theme.onAccent} style={large && !over ? { fontSize: 19, lineHeight: 24 } : over ? { fontSize: 14, lineHeight: 17 } : { fontSize: 14 }}>
+        <Text variant="h3" color={danger ? theme.onAccent : theme.bg} style={large ? { fontSize: 19, lineHeight: 24 } : over ? { fontSize: 14, lineHeight: 17 } : { fontSize: 14 }}>
           {current.message}
         </Text>
       </View>
@@ -79,7 +81,7 @@ export function ToastHost({ bottomOffset, over, large, channel }: { bottomOffset
         <Button
           label={current.action.label}
           variant="secondary"
-          height={large && !over ? 64 : 40}
+          height={large ? 64 : 40}
           style={{ backgroundColor: theme.bg }}
           onPress={() => {
             current.action?.onPress();
@@ -110,6 +112,9 @@ const styles = StyleSheet.create({
   over: {
     paddingVertical: 4,
     paddingHorizontal: 8,
+  },
+  mirrored: {
+    flexDirection: "row-reverse",
   },
   message: {
     flex: 1,

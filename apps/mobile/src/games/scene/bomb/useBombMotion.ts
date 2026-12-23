@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Easing, ReduceMotion, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
+import { Easing, ReduceMotion, useSharedValue, withDelay, withTiming, type SharedValue } from "react-native-reanimated";
 import { scaled } from "@crew/design-tokens";
 import { TIMES } from "./motion";
 
@@ -57,4 +57,10 @@ export function useBombMotion(): BombMotion {
 export function run(clock: SharedValue<number>, length: number): void {
   clock.value = 0;
   clock.value = withTiming(length, { duration: scaled(length), easing: Easing.linear, reduceMotion: ReduceMotion.Never });
+}
+
+/** The same, once what it moves is on the screen: a slow first frame delays the movement instead of eating it. */
+export function runOnceDrawn(clock: SharedValue<number>, length: number): void {
+  clock.value = 0;
+  clock.value = withDelay(34, withTiming(length, { duration: scaled(length), easing: Easing.linear, reduceMotion: ReduceMotion.Never }), ReduceMotion.Never);
 }

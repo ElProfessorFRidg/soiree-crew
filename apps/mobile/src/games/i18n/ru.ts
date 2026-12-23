@@ -158,6 +158,7 @@ export const ru: GameMessages = {
     drawForfeit: "Фант",
     drawForfeitFor: "Вытянуть фант: {name}",
     another: "Другой фант",
+    otherOne: "Другой",
     anotherFor: "Другой фант: {name}",
     forfeitFor: "{name}: фант",
     nobody: "Никому ничего.",

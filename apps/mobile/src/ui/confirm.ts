@@ -7,6 +7,8 @@ export interface ConfirmSpec {
   confirmLabel: string;
   cancelLabel: string;
   destructive?: boolean;
+  /** Late in the night: one big button under the other. */
+  large?: boolean;
 }
 
 interface QueuedConfirm extends ConfirmSpec {

@@ -253,7 +253,8 @@ export interface BoomLayout {
   name: { size: number; baseline: number };
   /** Centre and scale of the bowl; null when a short screen has no room for it. */
   bowl: { x: number; y: number; k: number } | null;
-  neck: { x: number; y: number; k: number };
+  /** None when it would cover the name. */
+  neck: { x: number; y: number; k: number } | null;
 }
 
 /** The payoff: two words on top, the slip above the dock, the wreck in the room between them. */
@@ -273,10 +274,14 @@ export function boomLayout(g: BombLayout, input: { shout: string; name: string; 
   const neck = Math.max(k, 0.5) * 1.02;
   // On a tablet the slip does not reach the edges: the wreck stays with it.
   const margin = Math.max(0, (g.width - 660) / 2);
+  // The loose collar is 150 units tall from its foot: it leaves when it would sit on the end of the name.
+  const neckX = g.width - margin - (input.several ? 30 : 24) - 62 * neck;
+  const neckY = slipTop + (input.several ? 2 : 30);
+  const covered = neckY - 150 * neck < second + 6 && (g.width + textWidth(input.name, "numeral", name)) / 2 > neckX - 62 * neck - 6;
   return {
     shout: { size: shout, baseline: first },
     name: { size: name, baseline: second },
-    bowl: left < 56 ? null : { x: margin + Math.min(g.width * 0.4, 16 + radius + g.width * 0.07), y: slipTop + 7 - radius, k },
-    neck: input.several ? { x: g.width - margin - 30 - 62 * neck, y: slipTop + 2, k: neck } : { x: g.width - margin - 24 - 62 * neck, y: slipTop + 30, k: neck },
+    bowl: left < 78 ? null : { x: margin + Math.min(g.width * 0.4, 16 + radius + g.width * 0.07), y: slipTop + 7 - radius, k },
+    neck: covered ? null : { x: neckX, y: neckY, k: neck },
   };
 }

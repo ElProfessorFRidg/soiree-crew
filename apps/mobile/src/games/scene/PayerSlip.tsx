@@ -159,10 +159,12 @@ export function PayerSlip({ payers, width, big, locked, buttons, onLayout }: Pro
       {payers.map((payer, index) => {
         const { player, offer, forfeit } = payer;
         const act = payer.draw ?? payer.swap;
-        const label = payer.draw ? g.t("penalty.drawForfeit") : g.t("penalty.another");
+        const label = payer.draw ? g.t("penalty.drawForfeit") : g.t("penalty.otherOne");
+        const lead = forfeit || offer.kind === "forfeit" ? 0 : (offer.kind === "sips_or_forfeit" ? numberWidth(String(offer.sips), amount) : 36) + 10;
+        const nameRoom = inner - lead - (act ? buttonWidth(label) + 10 : 0) - 24;
         const tag = (
           <View style={[styles.name, { backgroundColor: personTones(player.id).band }]}>
-            <Text style={{ fontFamily: FONT.numeral, fontSize: fitSize(player.name, "numeral", nameSize, inner - buttonWidth(label) - 60), color: paint.ink }} numberOfLines={1} allowFontScaling={false}>
+            <Text style={{ fontFamily: FONT.numeral, fontSize: fitSize(player.name, "numeral", nameSize, nameRoom), color: paint.ink }} numberOfLines={1} allowFontScaling={false}>
               {player.name}
             </Text>
           </View>

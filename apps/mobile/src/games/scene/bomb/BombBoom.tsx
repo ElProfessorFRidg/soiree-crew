@@ -34,8 +34,11 @@ function useExit({ motion: m, layout, calm, reduce }: Shared, tilt: number) {
   });
 }
 
-/** Behind everything: the amber wall of the held frame, then three bursts that open one after the other and stay. */
-const BoomBack = memo(function BoomBack(shared: Shared) {
+/**
+ * Behind everything: the amber wall of the held frame, then three bursts that open one after the other and stay.
+ * Four drawings as big as the screen, so it is mounted while the fuse burns, unseen: the blast itself has nothing to draw.
+ */
+const Back = memo(function Back(shared: Shared) {
   const { motion: m, layout, calm, reduce } = shared;
   const { width, height, head, boomBase, cx, cy, radius } = layout;
   const tall = boomBase + 8;
@@ -52,6 +55,7 @@ const BoomBack = memo(function BoomBack(shared: Shared) {
   }, [centre[0], centre[1], reach]);
   // The burst is wiped behind the bomb that rolls in: a window that slides, its content held still inside.
   const window = useAnimatedStyle(() => {
+    if (m.boom.value < 0) return { opacity: 0, transform: [{ translateX: 0 }] };
     if (m.leave.value < 0) return { opacity: calm && reduce ? seg(m.boom.value, 0, TIMES.fade) : 1, transform: [{ translateX: 0 }] };
     if (calm) return { opacity: 1 - seg(m.leave.value, 0, TIMES.leave), transform: [{ translateX: 0 }] };
     const x = Math.max(0, Math.min(width, leaveEdge(m.leave.value, { width, radius, cx }) - radius * 0.5));
@@ -89,7 +93,7 @@ interface Burst {
 }
 
 /** Side of the small copy that grows. */
-const SPRITE = 520;
+const SPRITE = 300;
 
 /**
  * A star several screens wide would be cut by the edges of its own drawing while it grows. So a small whole
@@ -162,7 +166,7 @@ function Wreck({ place, tones, ...shared }: Shared & { place: NonNullable<BoomLa
   );
 }
 
-function LooseNeck({ place, ...shared }: Shared & { place: BoomLayout["neck"] }) {
+function LooseNeck({ place, ...shared }: Shared & { place: NonNullable<BoomLayout["neck"]> }) {
   const { motion: m, layout, calm } = shared;
   const room = layout.boomBase - layout.head;
   const [dx, dy] = [layout.cx - place.x, layout.cy - place.y];
@@ -343,7 +347,7 @@ interface BehindProps extends Shared {
   on: string;
 }
 
-/** What stays: the burst, the two words, the slip and the wreck. The next bomb rolls in in front of it. */
+/** What stays in front of the burst: the two words, the slip and the wreck. The next bomb rolls in in front of it. */
 function Behind({ boom, payers, big, locked, buttons, shout, on, ...shared }: BehindProps) {
   const several = payers.length > 1;
   const [slipHeight, setSlipHeight] = useState(several ? 160 : 112);
@@ -352,7 +356,6 @@ function Behind({ boom, payers, big, locked, buttons, shout, on, ...shared }: Be
   return (
     <>
       <View style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
-        <BoomBack {...shared} />
         <Verdict {...shared} place={place} shout={shout} name={on} />
         {place.bowl ? <Wreck {...shared} place={place.bowl} tones={tones} /> : null}
       </View>
@@ -360,7 +363,7 @@ function Behind({ boom, payers, big, locked, buttons, shout, on, ...shared }: Be
         <PayerSlip payers={payers} width={shared.layout.width} big={big} locked={locked} buttons={buttons} onLayout={(event) => setSlipHeight(event.nativeEvent.layout.height)} />
       </SlipLanding>
       <View style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
-        <LooseNeck {...shared} place={place.neck} />
+        {place.neck ? <LooseNeck {...shared} place={place.neck} /> : null}
       </View>
     </>
   );
@@ -376,7 +379,7 @@ function InFront({ motion, layout, boom }: { motion: BombMotion; layout: BombLay
   );
 }
 
-export const BombBoom = { Behind, InFront };
+export const BombBoom = { Back, Behind, InFront };
 
 const styles = StyleSheet.create({
   clip: { overflow: "hidden" },

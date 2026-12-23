@@ -147,6 +147,7 @@ export const de: GameMessages = {
     drawForfeit: "Aufgabe",
     drawForfeitFor: "Aufgabe für {name} ziehen",
     another: "Andere Aufgabe",
+    otherOne: "Andere",
     anotherFor: "Andere Aufgabe für {name}",
     forfeitFor: "Aufgabe für {name}",
     nobody: "Diesmal trifft es niemanden.",

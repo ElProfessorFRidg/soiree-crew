@@ -7,9 +7,15 @@ import { FONT } from "./metrics";
 
 export const HEADER_HEIGHT = 44;
 const TARGET = 44;
+/** Late in the night a near miss on the players must not log a drink. */
+const CUP_APART = 12;
 
 /** Centres of what the header holds, from its left edge: back, title, "?", players, cup. */
-export const headerSpots = (width: number): readonly number[] => [26, 120, width - 6 - 2.5 * TARGET, width - 6 - 1.5 * TARGET, width - 6 - 0.5 * TARGET];
+export function headerSpots(width: number, drunk: boolean): readonly number[] {
+  const cup = width - 6 - 0.5 * TARGET;
+  const players = cup - TARGET - (drunk ? CUP_APART : 0);
+  return [26, 120, players - TARGET, players, cup];
+}
 
 /**
  * The same thing in cream and in ink, one over the other: each word takes the tone that reads on
@@ -49,6 +55,8 @@ export interface SceneHeaderProps {
   ink: SharedValue<readonly number[]>;
   /** Live phases: "?" leaves without moving the others. */
   helpHidden: boolean;
+  /** Adaptive levels 2 and 3. */
+  drunk: boolean;
   onBack: () => void;
   onHelp: () => void;
   onPlayers: () => void;
@@ -59,7 +67,7 @@ export interface SceneHeaderProps {
 }
 
 /** Header of a scene: 44 px straight on the drawing, no boxes. */
-export const SceneHeader = memo(function SceneHeader({ top, title, status, ink, helpHidden, onBack, onHelp, onPlayers, onDrink, home, labels }: SceneHeaderProps) {
+export const SceneHeader = memo(function SceneHeader({ top, title, status, ink, helpHidden, drunk, onBack, onHelp, onPlayers, onDrink, home, labels }: SceneHeaderProps) {
   const words = (first: string) => (
     <TwoTones ink={ink} spot={1}>
       {(colour) => (
@@ -111,7 +119,7 @@ export const SceneHeader = memo(function SceneHeader({ top, title, status, ink, 
       <Pressable accessibilityRole="button" accessibilityLabel={labels.players} onPress={onPlayers} style={styles.target}>
         <TwoTones ink={ink} spot={3}>{(colour) => <Glyph d={USERS} colour={colour} />}</TwoTones>
       </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={labels.drink} onPress={onDrink} style={styles.target}>
+      <Pressable accessibilityRole="button" accessibilityLabel={labels.drink} onPress={onDrink} style={[styles.target, drunk && styles.apart]}>
         <TwoTones ink={ink} spot={4}>{(colour) => <Glyph d={CUP} colour={colour} />}</TwoTones>
       </Pressable>
     </View>
@@ -126,5 +134,6 @@ const styles = StyleSheet.create({
   title: { fontFamily: FONT.bold, fontSize: 17, lineHeight: 21 },
   status: { fontFamily: FONT.body, fontSize: 15, lineHeight: 19 },
   help: { fontFamily: FONT.bold, fontSize: 27, lineHeight: 34 },
+  apart: { marginLeft: CUP_APART },
   gone: { opacity: 0 },
 });

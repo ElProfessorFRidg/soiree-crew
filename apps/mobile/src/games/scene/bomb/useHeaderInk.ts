@@ -6,9 +6,9 @@ import { burnt, fireWave, leaveEdge, TIMES } from "./motion";
 import type { BombMotion } from "./useBombMotion";
 
 /** For each part of the header, 1 while what is behind it is amber or cream: the words turn to ink on that frame. */
-export function useHeaderInk(m: BombMotion, layout: BombLayout, calm: boolean): SharedValue<readonly number[]> {
+export function useHeaderInk(m: BombMotion, layout: BombLayout, calm: boolean, drunk: boolean): SharedValue<readonly number[]> {
   const { width, headTop, radius, cx, floor } = layout;
-  const spots = useMemo(() => headerSpots(width), [width]);
+  const spots = useMemo(() => headerSpots(width, drunk), [width, drunk]);
   const tip = useMemo(() => ropeTip(layout.rope.points, layout.rope.length * (1 - burnt(0, true, -1))), [layout]);
   const [tipX, tipY] = [tip.x, tip.y];
   const y = headTop + HEADER_HEIGHT / 2;

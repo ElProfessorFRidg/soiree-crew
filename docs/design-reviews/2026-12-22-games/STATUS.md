@@ -30,3 +30,5 @@
 - Shared with the games not redrawn yet: `ui/gameEnd.tsx` (results, record, picture to share) and `ui/penalties.ts` (who pays what). Same rules, two looks.
 - Checked in Chromium with a stopped clock: 390 x 844, 375 x 667, 844 x 390, 820 x 1180; normal and extreme; 2 to 16 players; drunk mode, Reduce Motion, light theme; French, German, Russian. Not on a real phone.
 - Next: wheel, mines, deck, the same way.
+- Independent review of the port (`ui-critic`, on the real web build): ship after fixes, no P0, six P1, five P2. All eleven fixed, then ten replayed by the builder with a stopped clock: toast clear of the way home and readable in the light theme, slip buttons under the scene's lock, pass accepted at the first live tap after a pause, a reopened game starts cold, still spark, readable names after a forfeit, collar and bowl off the name, cup set apart, big stacked "leave" question. The eleventh, a possible stall of the blast on an iPhone, is reduced (burst drawn ahead, sprites a third of the size, clock started once drawn) but only a real phone can tell.
+- Not reviewed a second time after the fixes.

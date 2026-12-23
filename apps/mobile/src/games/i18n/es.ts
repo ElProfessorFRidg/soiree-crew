@@ -149,6 +149,7 @@ export const es: GameMessages = {
     drawForfeit: "Prenda",
     drawForfeitFor: "Sacar una prenda para {name}",
     another: "Otra prenda",
+    otherOne: "Otra",
     anotherFor: "Otra prenda para {name}",
     forfeitFor: "Prenda para {name}",
     nobody: "Nadie se lleva nada.",
