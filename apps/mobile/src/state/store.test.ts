@@ -136,3 +136,52 @@ describe("a disk that cannot be read", () => {
     expect(phone.keychain.get("crew.kept.v1")).toBe("kept");
   });
 });
+
+describe("the last person leaves this phone", () => {
+  /** A value no field starts with, whatever its type. */
+  const marked = (value: unknown): unknown => (typeof value === "boolean" ? !value : typeof value === "number" ? value + 1 : Array.isArray(value) ? ["theirs"] : value !== null && typeof value === "object" ? { ...value, theirs: true } : "theirs");
+
+  it("takes everything that was theirs, and only the phone's own settings stay", async () => {
+    const store = await launch();
+    await vi.advanceTimersByTimeAsync(10);
+    const { clearAccountHistory, OF_THE_PHONE } = await import("./store");
+    const initial = { ...store.getInitialState(), hydrated: true };
+    const used = Object.fromEntries(Object.entries(initial).map(([key, value]) => [key, key === "hydrated" ? value : marked(value)]));
+    store.setState(used);
+    clearAccountHistory(true);
+    const phoneOwned = new Set<string>(OF_THE_PHONE);
+    for (const [key, value] of Object.entries(store.getState())) {
+      if (key === "preferences") expect(value, key).not.toHaveProperty("theirs");
+      else expect(value, key).toEqual(phoneOwned.has(key) ? used[key] : initial[key as keyof typeof initial]);
+    }
+  });
+
+  it("leaves the arrival done when another account takes over at once", async () => {
+    const store = await launch();
+    await vi.advanceTimersByTimeAsync(10);
+    const { clearAccountHistory } = await import("./store");
+    store.setState({ onboardedAt: 5, drinks: [drink("a")] });
+    clearAccountHistory(false);
+    expect(store.getState()).toMatchObject({ onboardedAt: 5, drinks: [] });
+  });
+
+  it("erases the copy in the Keychain at once: a closed app must not bring them back", async () => {
+    phone.disk.set("crew-app-v1", saved());
+    phone.keychain.set("crew.kept.v1", "theirs");
+    await launch();
+    await vi.advanceTimersByTimeAsync(10);
+    const { clearAccountHistory } = await import("./store");
+    clearAccountHistory(true);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(phone.keychain.has("crew.kept.v1")).toBe(false);
+  });
+});
+
+describe("a reinstall", () => {
+  it("lands in the app for someone who never gave a weight, with the account the copy belongs to", async () => {
+    phone.keychain.set("crew.kept.v1", JSON.stringify({ v: 1, savedAt: 1, ageConfirmedAt: null, onboardedAt: 3, accountUserId: "me", profile: null, preferences: {}, customDrinks: [], drinks: [], water: [] }));
+    const store = await launch();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(store.getState()).toMatchObject({ hydrated: true, onboardedAt: 3, accountUserId: "me", profile: null });
+  });
+});

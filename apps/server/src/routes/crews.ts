@@ -167,7 +167,7 @@ export function crewRoutes(app: FastifyInstance, ctx: Context): void {
   const invitePreview = async (code: string) => {
     const row = (
       await ctx.db.query<{ name: string; members: number; expires_at: number; party_name: string | null; host: string | null; going: number; closed_at: number | null }>(
-        `select c.name, p.closed_at, (select count(*)::int from crew_members m where m.crew_id = c.id) as members, i.expires_at,
+        `select c.name, p.closed_at, (select count(*)::int from crew_members m where m.crew_id = c.id) as members, coalesce(p.ends_at, i.expires_at) as expires_at,
                 p.name as party_name, u.display_name as host, (select count(*)::int from party_members g where g.party_id = p.id and g.response = 'going') as going
          from crew_invites i join crews c on c.id = i.crew_id left join parties p on p.id = i.party_id left join users u on u.id = i.created_by where i.code = $1`,
         [code],
@@ -247,7 +247,9 @@ export function crewRoutes(app: FastifyInstance, ctx: Context): void {
     const user = requireUser(request);
     // Per account, not per address: a whole bar on one wifi joins with the same link.
     joins.check(user.id);
-    const rows = await ctx.db.query<{ crew_id: string; party_id: string | null; created_by: string; expires_at: number }>("select crew_id, party_id, created_by, expires_at from crew_invites where code = $1", [
+    const rows = await ctx.db.query<{ crew_id: string; party_id: string | null; created_by: string; expires_at: number }>(
+      // The code of a party lives as long as the party, which may go on later than planned.
+      "select i.crew_id, i.party_id, i.created_by, coalesce(p.ends_at, i.expires_at) as expires_at from crew_invites i left join parties p on p.id = i.party_id where i.code = $1", [
       request.params.code.toUpperCase(),
     ]);
     const invite = rows[0];
@@ -257,11 +259,14 @@ export function crewRoutes(app: FastifyInstance, ctx: Context): void {
       await ctx.db.query("update crew_invites set uses = uses + 1 where code = $1", [request.params.code.toUpperCase()]);
       return joined;
     }
-    await ctx.db.query(
-      // An invite vouches for the person, even if they first walked in through the open crew.
-      "insert into crew_members (crew_id, user_id, role, joined_at) values ($1, $2, 'member', $3) on conflict (crew_id, user_id) do update set via_open = false",
+    const joined = await ctx.db.query(
+      // An invite vouches for the person, even if they first walked in through the open crew. The last
+      // member may be leaving right now: then there is no crew to join any more.
+      `insert into crew_members (crew_id, user_id, role, joined_at) select c.id, $2, 'member', $3::bigint from (select id from crews where id = $1 for key share) c
+       on conflict (crew_id, user_id) do update set via_open = false returning user_id`,
       [invite.crew_id, user.id, ctx.now()],
     );
+    if (!joined.length) throw new HttpError(404, "not_found");
     await ctx.db.query("update crew_invites set uses = uses + 1 where code = $1", [request.params.code.toUpperCase()]);
     const members = await ctx.db.query<{ user_id: string }>("select user_id from crew_members where crew_id = $1", [invite.crew_id]);
     ctx.live.notify(members.map((m) => m.user_id), { type: "crew.changed", crewId: invite.crew_id });
@@ -334,7 +339,7 @@ export function crewRoutes(app: FastifyInstance, ctx: Context): void {
   app.delete<{ Params: { id: string } }>("/v1/crews/:id/members/me", async (request, reply) => {
     const user = requireUser(request);
     await assertCrewMember(ctx, request.params.id, user.id);
-    await ctx.db.transaction(async (tx) => {
+    const remaining = await ctx.db.transaction(async (tx) => {
       await handOverNights(tx, user.id, request.params.id, ctx.now());
       await tx.query("delete from crew_members where crew_id = $1 and user_id = $2", [request.params.id, user.id]);
       // Leaving the crew also leaves its live and coming nights, so their chats drop me (MSG-07).
@@ -344,16 +349,12 @@ export function crewRoutes(app: FastifyInstance, ctx: Context): void {
       );
       // The night the crew came from stays mine: I was there before there was a crew.
       await tx.query("update party_members m set guest = true from parties p where p.id = m.party_id and p.crew_id = $1 and p.without_crew and m.user_id = $2", [request.params.id, user.id]);
-    });
-    const remaining = await ctx.db.query<{ user_id: string; role: string }>("select user_id, role from crew_members where crew_id = $1 order by joined_at", [
-      request.params.id,
-    ]);
-    if (remaining.length === 0) {
-      await ctx.db.query("delete from crews where id = $1", [request.params.id]);
-    } else if (!remaining.some((m) => m.role === "admin")) {
+      const left = await tx.query<{ user_id: string; role: string }>("select user_id, role from crew_members where crew_id = $1 order by joined_at", [request.params.id]);
+      if (left.length === 0) await tx.query("delete from crews where id = $1", [request.params.id]);
       // A crew always keeps an admin: the longest-standing member takes over.
-      await ctx.db.query("update crew_members set role = 'admin' where crew_id = $1 and user_id = $2", [request.params.id, remaining[0]!.user_id]);
-    }
+      else if (!left.some((m) => m.role === "admin")) await tx.query("update crew_members set role = 'admin' where crew_id = $1 and user_id = $2", [request.params.id, left[0]!.user_id]);
+      return left;
+    });
     ctx.live.notify(remaining.map((m) => m.user_id), { type: "crew.changed", crewId: request.params.id });
     return reply.status(204).send();
   });

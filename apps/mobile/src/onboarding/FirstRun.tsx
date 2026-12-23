@@ -7,6 +7,8 @@ import { useT } from "@/i18n";
 import { easings } from "@/motion/easing";
 import { haptic } from "@/motion/haptics";
 import { useCrewData, useLiveParty } from "@/server/crewData";
+import { useLastAccount } from "@/server/lastAccount";
+import { useSession } from "@/server/session";
 import { useAppStore } from "@/state/store";
 import { useTheme } from "@/theme";
 import { Button, IconButton } from "@/ui/Button";
@@ -100,10 +102,13 @@ export function FirstRunChecklist() {
   const canLog = useAppStore((state) => state.profile !== null);
   const invitedAt = useAppStore((state) => state.firstRun.invitedAt);
   const playedAt = useAppStore((state) => state.firstRun.playedAt);
+  // An account made with a username alone is lost with the phone.
+  const signedIn = useSession((state) => state.session !== null);
+  const canReturn = useLastAccount((state) => state.canReturn);
   const crewHasFriend = useCrewData((state) => state.crews.some((crew) => crew.members.length > 1));
   const live = useLiveParty();
   const joined = (live?.live?.members ?? []).filter((m) => m.response === "going").length > 1;
-  const state = { hasLogged, invited: invitedAt !== null || crewHasFriend || joined, played: playedAt !== null };
+  const state = { hasLogged, invited: invitedAt !== null || crewHasFriend || joined, played: playedAt !== null, canReturn: signedIn ? canReturn : null };
   if (!shown || checklistDone(state)) return null;
   return (
     <Animated.View entering={enter} exiting={leave} layout={LinearTransition.duration(duration.reorder).easing(easings.reorder)}>
@@ -121,6 +126,9 @@ export function FirstRunChecklist() {
         />
         <ChecklistItem done={state.invited} label={i18n.t("firstRun.itemInvite")} onPress={() => router.push(live ? { pathname: "/live", params: { id: live.party.id } } : "/new-party")} />
         <ChecklistItem done={state.played} label={i18n.t("firstRun.itemGame")} onPress={() => router.push("/(tabs)/games")} />
+        {state.canReturn === false ? (
+          <ChecklistItem done={false} label={i18n.t("firstRun.itemPassword")} onPress={() => router.push({ pathname: "/settings", params: { section: "security" } })} />
+        ) : null}
       </Panel>
     </Animated.View>
   );

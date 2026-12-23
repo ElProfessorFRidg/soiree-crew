@@ -1,4 +1,5 @@
 import { avatarColor } from "@crew/design-tokens";
+import { othersHere } from "@/map/whereTo";
 import type { VenueSummary } from "@/server/venueData";
 import { initials } from "@/ui/pure/initials";
 
@@ -35,8 +36,9 @@ export interface ApplePin {
 
 /** What a venue looks like on Apple's map: its boss first, then what is going on there. */
 export function applePin(venue: VenueSummary): ApplePin {
-  const title = venue.hereNow > 0 ? `${venue.name} · ${venue.hereNow}` : venue.name;
+  const others = othersHere(venue);
+  const title = others > 0 ? `${venue.name} · ${others}` : venue.name;
   if (venue.bossId && venue.bossName) return { title, monogram: initials(venue.bossName), tintColor: deepTint(avatarColor(venue.bossId)) };
-  const tintColor = venue.happyNow ? TINTS.happy : venue.hereNow > 0 ? TINTS.live : venue.explored ? TINTS.known : TINTS.fog;
+  const tintColor = venue.happyNow ? TINTS.happy : others > 0 ? TINTS.live : venue.explored ? TINTS.known : TINTS.fog;
   return { title, systemImage: SYMBOLS[venue.kind], tintColor };
 }

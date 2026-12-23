@@ -41,6 +41,9 @@ export interface Context {
   webAppUrl?: string;
 }
 
+/** O-01: whether this server takes Apple identities (an empty APPLE_CLIENT_ID turns it off). */
+export const offersApple = (ctx: Context): boolean => Boolean(ctx.apple?.clientIds.length);
+
 export class HttpError extends Error {
   constructor(
     readonly status: number,
@@ -86,6 +89,20 @@ export async function userFromToken(ctx: Context, token: string | undefined): Pr
   return { id: row.id, username: row.username, displayName: row.display_name };
 }
 
+/** SEC-07: how long a token ended from elsewhere is told so; after that it is as unknown as any other. */
+export const REVOKED_KEPT_MS = 90 * 24 * 3_600_000;
+
+/** Why a token opens nothing: its session was ended from elsewhere, or it is expired or unknown. */
+export async function refusalCode(ctx: Context, token: string | undefined): Promise<"session_revoked" | "unauthenticated"> {
+  if (!token) return "unauthenticated";
+  const revoked = await ctx.db.query("select 1 from revoked_sessions where token_hash = $1 and revoked_at > $2", [hashToken(token), ctx.now() - REVOKED_KEPT_MS]);
+  return revoked.length ? "session_revoked" : "unauthenticated";
+}
+
+export async function purgeRevokedSessions(ctx: Context): Promise<void> {
+  await ctx.db.query("delete from revoked_sessions where revoked_at <= $1", [ctx.now() - REVOKED_KEPT_MS]);
+}
+
 export function bearer(request: FastifyRequest): string | undefined {
   const header = request.headers.authorization;
   return header?.startsWith("Bearer ") ? header.slice(7) : undefined;
@@ -114,9 +131,8 @@ export function sendError(reply: FastifyReply, error: unknown): FastifyReply {
   return reply.status(500).send({ error: "internal" });
 }
 
-/** Members of a crew the caller belongs to; throws 404 otherwise, so ids of other crews leak nothing. */
-/** How long after the end a guest can still settle the night with the people who were there. */
-const NIGHT_AFTER_MS = 24 * 3_600_000;
+/** How long after the end someone from outside the crew can still add to the night and settle it. */
+const NIGHT_AFTER_MS = 7 * 24 * 3_600_000;
 
 /** A night that began without a crew is seen by the people who were there, never by who joined its crew later. */
 export const SEES_NIGHT = (p: string, me: string) => `(not ${p}.without_crew or exists (select 1 from party_members pn where pn.party_id = ${p}.id and pn.user_id = ${me} and pn.response = 'going'))`;
@@ -127,7 +143,7 @@ export const PART_OF_PARTY = (p: string, me: string) => `(${SEES_NIGHT(p, me)} a
 
 /**
  * Of these people, the ones `me` may act with. Someone of the crew: the crew, and the people of that
- * night. A guest: only the people who were there, that night and the day after.
+ * night, if they may see it. A guest: only the people who were there, that night and the week after.
  */
 export async function belongingTo(ctx: Context, me: string, crewId: string, partyId: string | null | undefined, userIds: string[]): Promise<Set<string>> {
   const inCrew = (await ctx.db.query("select 1 from crew_members where crew_id = $1 and user_id = $2", [crewId, me])).length > 0;
@@ -135,12 +151,22 @@ export async function belongingTo(ctx: Context, me: string, crewId: string, part
     `select user_id from crew_members where $4 and crew_id = $1 and user_id = any($3::uuid[])
      union select g.user_id from party_members g join parties p on p.id = g.party_id
        where p.id = $2 and p.crew_id = $1 and g.response = 'going' and g.user_id = any($3::uuid[])
-         and ($4 or (coalesce(p.closed_at, p.ends_at) >= $6 and exists (select 1 from party_members mine where mine.party_id = p.id and mine.user_id = $5 and mine.response = 'going')))`,
+         and ($4 and ${SEES_NIGHT("p", "$5")} or (coalesce(p.closed_at, p.ends_at) >= $6 and exists (select 1 from party_members mine where mine.party_id = p.id and mine.user_id = $5 and mine.response = 'going')))`,
     [crewId, partyId ?? null, userIds, inCrew, me, ctx.now() - NIGHT_AFTER_MS],
   );
   return new Set(rows.map((r) => r.user_id));
 }
 
+/** A photo, a quote, an expense, something to bring: a guest adds it while the night is recent, its crew any time. */
+export async function assertNightTakes(ctx: Context, partyId: string, userId: string): Promise<void> {
+  const rows = await ctx.db.query(
+    `select 1 from parties p where p.id = $1 and (coalesce(p.closed_at, p.ends_at) >= $3 or exists (select 1 from crew_members c where c.crew_id = p.crew_id and c.user_id = $2))`,
+    [partyId, userId, ctx.now() - NIGHT_AFTER_MS],
+  );
+  if (!rows.length) throw new HttpError(409, "party_closed");
+}
+
+/** Members of a crew the caller belongs to; throws 404 otherwise, so ids of other crews leak nothing. */
 export async function assertCrewMember(ctx: Context, crewId: string, userId: string): Promise<{ role: string }> {
   const rows = await ctx.db.query<{ role: string }>("select role from crew_members where crew_id = $1 and user_id = $2", [crewId, userId]);
   if (!rows[0]) throw new HttpError(404, "not_found");

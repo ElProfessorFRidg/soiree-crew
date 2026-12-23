@@ -18,7 +18,7 @@ export function pushLanguage(value: unknown): UiLanguage {
 
 /** Generic title and body for a kind: no name, no figure, no message (QOL-27, MSG-04). */
 export function pushCopy(language: UiLanguage, kind: NotificationKind, params: Record<string, unknown> = {}): { title: string; body: string } {
-  const copy = catalogues[language].notify.push[kind];
+  const copy: { title: string; body: string } = catalogues[language].notify.push[kind];
   const v = `v${typeof params.v === "number" ? params.v : 1}`;
   // A written variant, without any name or place: someone's night is not for the lock screen (QOL-27).
   if (kind === "crewNearby") {
@@ -29,6 +29,7 @@ export function pushCopy(language: UiLanguage, kind: NotificationKind, params: R
     const lines = catalogues[language].notify[kind].push as Record<string, string>;
     return { title: copy.title, body: lines[v] ?? copy.body };
   }
+  if (kind === "notHome" && Number(params.count) > 1) return { title: copy.title, body: catalogues[language].notify.push.notHome.bodyMany };
   return copy;
 }
 

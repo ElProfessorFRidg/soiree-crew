@@ -7,15 +7,18 @@ import { PROFILE_BOUNDS } from "@crew/bac";
 import { themes } from "@crew/design-tokens";
 import { useT, type Translator } from "@/i18n";
 import { haptic } from "@/motion/haptics";
-import { birthDateText } from "@/onboarding/flow";
+import { accountGap, ageFromBirthDate, birthDateText, legalAge, type AccountDraft } from "@/onboarding/flow";
 import { appleAvailable, askApple, type AppleResult } from "@/onboarding/appleSignIn";
+import { liveRoute } from "@/party/rules";
 import { api, ApiError } from "@/server/api";
 import type { Joined } from "@/server/crewData";
 import { deviceName } from "@/server/device";
 import { failureMessage, serverMessage } from "@/server/errors";
+import { useLastAccount } from "@/server/lastAccount";
 import { usePendingInvite } from "@/server/pendingInvite";
 import { usernameAvailable } from "@/server/profileData";
 import { saveSession } from "@/server/session";
+import { useAppStore } from "@/state/store";
 import { useTheme } from "@/theme";
 import { Button } from "@/ui/Button";
 import { Panel, Segmented } from "@/ui/controls";
@@ -24,8 +27,9 @@ import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
 import type { CrewDraft } from "./AddCrew";
 import { Field } from "./Field";
-import { crewErrorMessage } from "./invite";
+import { crewErrorMessage, inviteIsOver } from "./invite";
 import { LinkScanner } from "./LinkScanner";
+import { useServerInfo } from "./servers";
 
 /** What the person was doing when the app asked for an account: it carries on right after. */
 export type ArrivalIntent = { kind: "join"; crewId: string; crewName: string } | { kind: "create"; draft: CrewDraft } | { kind: "code"; code: string };
@@ -94,30 +98,39 @@ export function AccountForm({
   mode,
   onModeChange,
   autoFocus = true,
-  birthDate: askedBirthDate = null,
+  draft,
+  onDraft,
+  onAccount,
   onAuthenticated,
+  onParty,
 }: {
   intent: ArrivalIntent | null;
   server: string | null;
   mode: AccountMode;
   onModeChange: (mode: AccountMode) => void;
   autoFocus?: boolean;
-  /** O-02: asked before the account, so it goes along and the server refuses a minor before storing anything. */
-  birthDate?: string | null;
+  /** What was typed before the app closed, and where to keep what is typed now. Never the password. */
+  draft?: AccountDraft;
+  onDraft?: (draft: AccountDraft) => void;
+  /** Called before the session is saved: did this account exist already, and did the invite open a crew. */
+  onAccount?: (account: { existing: boolean; joined: boolean }) => void;
   /** Called only after the account token has been persisted successfully. */
   onAuthenticated?: () => void;
+  /** Called instead when the invite opened tonight's party: that is where they go. */
+  onParty?: (partyId: string) => void;
 }) {
   const i18n = useT();
   const theme = useTheme();
   const setMode = onModeChange;
   const [way, setWay] = useState<Way>("password");
-  const [username, setUsername] = useState("");
+  const [username, setUsername] = useState(draft?.username ?? "");
   // O-01: the first name is what the crew sees; the username is what people type to find me.
-  const [firstName, setFirstName] = useState("");
-  const [email, setEmail] = useState("");
+  const [firstName, setFirstName] = useState(draft?.firstName ?? "");
+  const [email, setEmail] = useState(draft?.email ?? "");
   const [newPassword, setNewPassword] = useState("");
   const [availability, setAvailability] = useState<Availability>("unknown");
-  const [login, setLogin] = useState("");
+  // A session that ended by itself leaves its username: only the password is missing.
+  const [login, setLogin] = useState(() => useLastAccount.getState().username ?? "");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   // MSG-11: the other phone's QR names its own server, which wins over the one picked here.
@@ -130,17 +143,23 @@ export function AccountForm({
     account: AccountResponse;
     url: string;
     message?: { tone?: "danger"; text: string };
+    partyId?: string;
   } | null>(null);
-  // O-01: an Apple identity waiting for its username, and whether Apple's button is offered at all
-  // (iOS only, and only where the date of birth is already known).
-  // Outside the arrival flow (the Crew tab) the date of birth has not been asked yet: it is asked here, still before the account.
-  const [ownBirth, setOwnBirth] = useState<string | null>(null);
-  const birthDate = askedBirthDate ?? ownBirth;
+  // O-02: asked before the account, so it goes along and the server refuses a minor before storing anything.
+  const [birthDate, setBirthDate] = useState<string | null>(draft?.birthDate ?? null);
+  const minAge = legalAge(useAppStore((state) => state.preferences.legalCountry));
+  // O-01: an Apple identity waiting for its username. The button shows on an iPhone, for a server that checks Apple.
   const [apple, setApple] = useState<AppleResult | null>(null);
-  const [appleOffered, setAppleOffered] = useState(false);
+  const [phoneHasApple, setPhoneHasApple] = useState(false);
+  const appleOffered = useServerInfo(server)?.appleSignIn === true && phoneHasApple;
   useEffect(() => {
-    if (askedBirthDate) void appleAvailable().then(setAppleOffered);
-  }, [askedBirthDate]);
+    void appleAvailable().then(setPhoneHasApple);
+  }, []);
+  useEffect(() => {
+    onDraft?.({ firstName, username, email, birthDate });
+    // onDraft only writes the draft.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [firstName, username, email, birthDate]);
   const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   // Each new request clears what the last one said.
@@ -166,11 +185,13 @@ export function AccountForm({
   }, [username, server, mode]);
 
   const emailValid = email.trim() === "" || (EMAIL.test(email.trim()) && newPassword.length >= 10);
+  const gap = accountGap({ birthDate, firstName, usernameOk: USERNAME.test(username.trim()) && availability !== "taken", passwordOk: apple !== null || emailValid }, minAge, Date.now());
+  const started = birthDate !== null || firstName !== "" || username !== "";
   const ready =
-    mode === "create" ? USERNAME.test(username.trim()) && firstName.trim().length > 0 && availability !== "taken" && (apple !== null || emailValid) : way === "password" ? login.trim().length >= 3 && password.length > 0 : code.trim().length === 10;
+    mode === "create" ? gap === null : way === "password" ? login.trim().length >= 3 && password.length > 0 : code.trim().length === 10;
 
   /** Keep users on the form and show an error if the device cannot persist a token. */
-  const persistAccount = async (account: AccountResponse, url: string, message?: { tone?: "danger"; text: string }): Promise<boolean> => {
+  const persistAccount = async (account: AccountResponse, url: string, message?: { tone?: "danger"; text: string }, partyId?: string): Promise<boolean> => {
     try {
       await saveSession({
         url,
@@ -182,7 +203,7 @@ export function AccountForm({
       setPendingSave(null);
       return true;
     } catch {
-      setPendingSave({ account, url, message });
+      setPendingSave({ account, url, message, partyId });
       haptic.error();
       setProblem({
         field: "form",
@@ -195,22 +216,29 @@ export function AccountForm({
   };
 
   /** The account exists: onboarding continues only after the session is saved. */
-  const finish = async (account: AccountResponse, url: string) => {
+  const finish = async (account: AccountResponse, url: string, existing: boolean) => {
+    if (!existing) useAppStore.setState({ ageConfirmedAt: Date.now() });
     if (!intent) {
+      onAccount?.({ existing, joined: false });
       if (await persistAccount(account, url)) {
         haptic.confirmed();
+        // The arrival flow has a screen of its own for this.
+        if (existing && !onAccount) showToast({ message: i18n.t("onboarding.back.title", { name: account.user.displayName }) });
         onAuthenticated?.();
       }
       return;
     }
     let message: { tone?: "danger"; text: string };
     let partyId: string | undefined;
+    // An invite that could not leave stays: the crew tab offers it again.
+    let settled = true;
     try {
       const joined = await carryOn(intent, url, account.token);
       partyId = joined.partyId;
-      message = { text: partyId ? i18n.t("join.joinedParty") : doneMessage(intent, joined.crewName, i18n) };
+      message = { text: doneMessage(intent, joined.crewName, i18n) };
       if (intent.kind === "create") void AsyncStorage.removeItem("crew-draft:crew:name").catch(() => undefined);
     } catch (error) {
+      settled = inviteIsOver(error);
       message = {
         tone: "danger",
         text: i18n.t("arrival.afterAccountFailed", {
@@ -219,34 +247,30 @@ export function AccountForm({
       };
     }
     // Used up before the session exists: nothing else may accept it a second time.
-    if (intent.kind === "code") usePendingInvite.setState({ invite: null });
-    if (!(await persistAccount(account, url, message))) return;
-    if (message.tone) haptic.error();
+    if (intent.kind === "code" && settled) usePendingInvite.setState({ invite: null });
+    onAccount?.({ existing, joined: !message.tone });
+    if (await persistAccount(account, url, message, partyId)) arrive(message, partyId);
+  };
+
+  const arrive = (message: { tone?: "danger"; text: string } | undefined, partyId: string | undefined) => {
+    if (message?.tone) haptic.error();
     else haptic.confirmed();
-    if (!partyId) showToast({ tone: message.tone, message: message.text });
+    // The party opens: that says it.
+    if (partyId) return onParty ? onParty(partyId) : router.navigate(liveRoute(partyId));
+    if (message) showToast({ tone: message.tone, message: message.text });
     onAuthenticated?.();
-    if (partyId) router.navigate({ pathname: "/live", params: { id: partyId } });
   };
 
   const retryPersist = async () => {
     if (!pendingSave || busy) return;
     setBusy(true);
     setProblem(null);
-    const { account, url, message } = pendingSave;
-    if (!(await persistAccount(account, url, message))) return;
-    if (message) showToast({ tone: message.tone, message: message.text });
-    haptic.confirmed();
-    onAuthenticated?.();
+    const { account, url, message, partyId } = pendingSave;
+    if (await persistAccount(account, url, message, partyId)) arrive(message, partyId);
   };
 
   const submit = async () => {
     if (!ready || busy) return;
-    // The wheel shows a date before anyone touched it: the tap says what is missing.
-    if (mode === "create" && birthDate === null) {
-      haptic.error();
-      setProblem({ field: "form", message: i18n.t("journey.birthMissing") });
-      return;
-    }
     const url = mode === "signin" && way === "code" && linkServer ? linkServer : server;
     if (!url) {
       setProblem({ field: "form", message: i18n.t("arrival.pickServerFirst") });
@@ -316,13 +340,13 @@ export function AccountForm({
         else if (failure.code === "credentials_invalid") setProblem({ field: "password", message: i18n.t("crew.credentialsInvalid") });
         else if (mode === "signin" && way === "code" && (failure.code === "code_invalid" || failure.status === 400))
           setProblem({ field: "code", message: i18n.t("crew.transferInvalid") });
-        else if (failure.code === "under_age") setProblem({ field: "form", message: i18n.t("journey.birthUnder", { age: 18 }) });
+        else if (failure.code === "under_age") setProblem({ field: "form", message: i18n.t("journey.birthUnder", { age: minAge }) });
         else if (mode === "create" && failure.status === 400 && failure.code === "username_invalid") setProblem({ field: "username", message: i18n.t("crew.usernameHint") });
         else setProblem({ field: "form", message: serverMessage(failure.code, i18n) });
       } else setProblem({ field: "form", message: failureMessage(err, i18n) });
       return;
     }
-    await finish(account, url);
+    await finish(account, url, mode === "signin");
   };
 
   /** One tap: Apple opens the account it already made, or hands over the first name and only the username is asked. */
@@ -359,11 +383,12 @@ export function AccountForm({
             deviceLabel: deviceName(),
           },
         });
-        await finish(account, server);
+        await finish(account, server, true);
       } catch (err) {
         if (err instanceof ApiError && err.failure.kind === "http" && err.failure.code === "apple_unknown") {
           setApple(result);
           if (result.givenName) setFirstName(result.givenName);
+          setMode("create");
           setBusy(false);
           return;
         }
@@ -388,50 +413,48 @@ export function AccountForm({
     );
   }
 
+  const appleButton =
+    appleOffered && !apple ? (
+      <>
+        <AppleAuthentication.AppleAuthenticationButton
+          buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
+          buttonStyle={theme.bg === themes.dark.bg ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+          cornerRadius={14}
+          style={styles.apple}
+          onPress={() => void continueWithApple()}
+        />
+        <Text variant="small" align="center">
+          {i18n.t("arrival.orUsername")}
+        </Text>
+      </>
+    ) : null;
+
   return (
     <>
       {mode === "create" ? (
         <>
           <Text muted>{i18n.t("arrival.accountBody")}</Text>
-          {appleOffered && !apple ? (
-            <>
-              <AppleAuthentication.AppleAuthenticationButton
-                buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
-                buttonStyle={theme.bg === themes.dark.bg ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
-                cornerRadius={14}
-                style={styles.apple}
-                onPress={() => void continueWithApple()}
-              />
-              <Text variant="small" align="center">
-                {i18n.t("arrival.orUsername")}
-              </Text>
-            </>
-          ) : null}
-          {askedBirthDate ? null : (
-            <Panel>
-              <Text variant="h3">{i18n.t("journey.birthTitle")}</Text>
-              <Text variant="small">{i18n.t("journey.birthWhy")}</Text>
-              <DateWheel
-                value={birthParts(ownBirth)}
-                minYear={new Date().getFullYear() - PROFILE_BOUNDS.ageYears.max}
-                maxYear={new Date().getFullYear()}
-                monthLabel={(m) =>
-                  new Intl.DateTimeFormat(i18n.locale, {
-                    month: "long",
-                  }).format(new Date(2000, m - 1, 1))
-                }
-                labels={{
-                  day: i18n.t("journey.birthDay"),
-                  month: i18n.t("journey.birthMonth"),
-                  year: i18n.t("journey.birthYear"),
-                }}
-                onChange={(next) => {
-                  setProblem(null);
-                  setOwnBirth(birthDateText(next.year, next.month, next.day));
-                }}
-              />
-            </Panel>
-          )}
+          {appleButton}
+          <Panel>
+            <Text variant="h3">{i18n.t("journey.birthTitle")}</Text>
+            <Text variant="small">{i18n.t("journey.birthWhy")}</Text>
+            <DateWheel
+              value={birthParts(birthDate)}
+              minYear={new Date().getFullYear() - PROFILE_BOUNDS.ageYears.max}
+              maxYear={new Date().getFullYear()}
+              monthLabel={(m) =>
+                new Intl.DateTimeFormat(i18n.locale, {
+                  month: "long",
+                }).format(new Date(2000, m - 1, 1))
+              }
+              labels={{
+                day: i18n.t("journey.birthDay"),
+                month: i18n.t("journey.birthMonth"),
+                year: i18n.t("journey.birthYear"),
+              }}
+              onChange={(next) => setBirthDate(birthDateText(next.year, next.month, next.day))}
+            />
+          </Panel>
           <Panel>
             {apple && firstName.trim() ? null : (
               <Field
@@ -460,6 +483,19 @@ export function AccountForm({
               onSubmitEditing={() => void submit()}
               error={problem?.field === "username" ? problem.message : availability === "taken" ? i18n.t("crew.usernameTaken") : null}
             />
+            {availability === "taken" && !apple ? (
+              <Button
+                label={i18n.t("account.thatsMe")}
+                variant="outline"
+                height={44}
+                onPress={() => {
+                  setProblem(null);
+                  setLogin(username.trim());
+                  setWay("password");
+                  setMode("signin");
+                }}
+              />
+            ) : null}
             {apple ? null : (
               <Field
                 label={i18n.t("journey.email")}
@@ -496,6 +532,11 @@ export function AccountForm({
               {problem.message}
             </Text>
           ) : null}
+          {gap && started && !problem ? (
+            <Text variant="small" align="center" accessibilityLiveRegion="polite" color={gap === "tooYoung" ? theme.danger : undefined}>
+              {gap === "tooYoung" ? i18n.t("journey.birthUnder", { age: minAge }) : i18n.t(`account.gap.${gap}`)}
+            </Text>
+          ) : null}
           <Button label={i18n.t("arrival.accountCta")} height={56} disabled={!ready} loading={busy} onPress={() => void submit()} />
           <Button
             label={i18n.t("arrival.haveAccount")}
@@ -509,6 +550,7 @@ export function AccountForm({
         </>
       ) : (
         <>
+          {appleButton}
           <Segmented
             accessibilityLabel={i18n.t("crew.signIn")}
             value={way}

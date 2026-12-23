@@ -8,9 +8,11 @@ import { LiveHub } from "./live";
 
 let db: Db;
 let app: FastifyInstance;
-const clock = Date.UTC(2026, 10, 7, 19, 0);
+const START = Date.UTC(2026, 10, 7, 19, 0);
+let clock = START;
 
 beforeEach(async () => {
+  clock = START;
   db = await connectPglite();
   await migrate(db);
   app = await buildApp({ db, sealer: new Sealer(randomBytes(32).toString("base64")), live: new LiveHub(), now: () => clock, publicUrl: "https://crew.test", hashSecret: "s" });
@@ -56,6 +58,124 @@ describe("radar (N-01 to N-03)", () => {
     };
     expect(radar.calls[0]!.replies).toEqual([{ userId: malik.id, reply: "in" }]);
     expect(radar.statuses.map((s) => s.status).sort()).toEqual(["going_out", "going_out"]);
+  });
+});
+
+describe("taking a call back (N-03)", () => {
+  type Board = { tonight: string; calls: { id: string; userId: string; partyId: string | null; replies: { userId: string; reply: string }[] }[]; statuses: { userId: string; status: string }[] };
+  const board = async (user: User, crewId: string) => (await app.inject({ method: "GET", url: `/v1/crews/${crewId}/radar`, headers: user.auth })).json() as Board;
+  const call = async (user: User, crewId: string, payload: Record<string, unknown> = {}) => app.inject({ method: "POST", url: `/v1/crews/${crewId}/out-calls`, headers: user.auth, payload });
+  const callId = async (user: User, crewId: string) => ((await call(user, crewId)).json() as { id: string }).id;
+  const setStatus = (user: User, night: string, status: string) => app.inject({ method: "PUT", url: "/v1/status", headers: user.auth, payload: { night, status } });
+  const answer = (user: User, id: string, reply: string) => {
+    clock += 60_000;
+    return app.inject({ method: "POST", url: `/v1/out-calls/${id}/reply`, headers: user.auth, payload: { reply } });
+  };
+  const statusOf = async (user: User, crewId: string) => (await board(user, crewId)).statuses.find((s) => s.userId === user.id)?.status;
+  const unread = async (user: User) => (await db.query("select 1 from notifications where user_id = $1 and kind = 'outCall' and read_at is null", [user.id])).length;
+
+  it("goes away once I stay in, in every crew, and stops counting as unread", async () => {
+    const [lea, tom] = [await account("lea"), await account("tom")];
+    const [first, second] = [await crewOf(lea, tom), await crewOf(lea, tom)];
+    for (const status of ["home", "unavailable"]) {
+      await callId(lea, first);
+      await callId(lea, second);
+      expect(await unread(tom)).toBe(2);
+      await setStatus(lea, (await board(lea, first)).tonight, status);
+      expect((await board(tom, first)).calls).toEqual([]);
+      expect((await board(tom, second)).calls).toEqual([]);
+      expect(await unread(tom)).toBe(0);
+    }
+  });
+
+  it("goes away with the status it came with", async () => {
+    const [lea, tom] = [await account("lea"), await account("tom")];
+    const crewId = await crewOf(lea, tom);
+    await callId(lea, crewId);
+    const { tonight } = await board(lea, crewId);
+    await app.inject({ method: "DELETE", url: `/v1/status/${tonight}`, headers: lea.auth });
+    expect((await board(tom, crewId)).calls).toEqual([]);
+    expect(await unread(tom)).toBe(0);
+  });
+
+  it("stays while I may still go out, for another night, or once it is a party", async () => {
+    const [lea, tom] = [await account("lea"), await account("tom")];
+    const crewId = await crewOf(lea, tom);
+    const id = await callId(lea, crewId);
+    const { tonight } = await board(lea, crewId);
+    await setStatus(lea, tonight, "maybe");
+    await setStatus(lea, "2026-11-08", "home");
+    // Someone else staying in takes nothing of Léa's away.
+    await setStatus(tom, tonight, "home");
+    expect((await board(tom, crewId)).calls.map((c) => c.id)).toEqual([id]);
+    const partyId = randomUUID();
+    await app.inject({ method: "POST", url: "/v1/parties", headers: lea.auth, payload: { id: partyId, crewId, name: "Zinc", mood: "party", kind: "party", startsAt: clock, endsAt: clock + 3_600_000 } });
+    await app.inject({ method: "POST", url: `/v1/out-calls/${id}/party`, headers: lea.auth, payload: { partyId } });
+    await setStatus(lea, tonight, "home");
+    expect((await board(tom, crewId)).calls).toEqual([expect.objectContaining({ id, partyId })]);
+  });
+
+  it("does not turn 'not tonight' to one crew into a status for the others", async () => {
+    const [lea, tom, ana] = [await account("lea"), await account("tom"), await account("ana")];
+    const [mine, theirs] = [await crewOf(lea, ana), await crewOf(tom, lea)];
+    await setStatus(lea, (await board(lea, mine)).tonight, "going_out");
+    const id = await callId(tom, theirs);
+    await answer(lea, id, "no");
+    expect(await statusOf(lea, mine)).toBe("going_out");
+    await answer(lea, id, "maybe");
+    expect(await statusOf(lea, mine)).toBe("going_out");
+    // Yes then no to the same call: I was going out before it, I still am.
+    await answer(lea, id, "in");
+    await answer(lea, id, "no");
+    expect(await statusOf(lea, mine)).toBe("going_out");
+    expect((await board(tom, theirs)).calls[0]!.replies).toEqual([{ userId: lea.id, reply: "no" }]);
+  });
+
+  it("keeps me out when I drop one call for another", async () => {
+    const [lea, tom, ana] = [await account("lea"), await account("tom"), await account("ana")];
+    const [first, second] = [await crewOf(tom, lea), await crewOf(ana, lea)];
+    const [toms, anas] = [await callId(tom, first), await callId(ana, second)];
+    await answer(lea, toms, "in");
+    await answer(lea, anas, "in");
+    await answer(lea, toms, "no");
+    expect(await statusOf(lea, second)).toBe("going_out");
+  });
+
+  it("gives a status to whoever had none, and takes back a yes said by mistake", async () => {
+    const [tom, lea, ana] = [await account("tom"), await account("lea"), await account("ana")];
+    const crewId = await crewOf(tom, lea, ana);
+    const id = await callId(tom, crewId);
+    await answer(lea, id, "no");
+    expect(await statusOf(lea, crewId)).toBe("home");
+    await answer(lea, id, "in");
+    expect(await statusOf(lea, crewId)).toBe("going_out");
+    await answer(ana, id, "in");
+    await answer(ana, id, "no");
+    expect(await statusOf(ana, crewId)).toBe("home");
+  });
+
+  it("does not show the calls and replies of people who left", async () => {
+    const [lea, tom, ana] = [await account("lea"), await account("tom"), await account("ana")];
+    const crewId = await crewOf(tom, lea, ana);
+    await callId(lea, crewId);
+    const id = await callId(tom, crewId);
+    await answer(ana, id, "in");
+    for (const user of [lea, ana]) await app.inject({ method: "DELETE", url: `/v1/crews/${crewId}/members/me`, headers: user.auth });
+    expect((await board(tom, crewId)).calls).toEqual([expect.objectContaining({ id, replies: [] })]);
+  });
+
+  it("takes the phone's own id, so a second try does not call twice", async () => {
+    const [lea, tom] = [await account("lea"), await account("tom")];
+    const crewId = await crewOf(lea, tom);
+    const id = randomUUID();
+    for (let i = 0; i < 2; i += 1) {
+      const sent = await call(lea, crewId, { id, note: "Le Zinc" });
+      expect([sent.statusCode, sent.json()]).toEqual([201, { id }]);
+    }
+    expect((await board(tom, crewId)).calls).toHaveLength(1);
+    expect(await unread(tom)).toBe(1);
+    // Someone else's id is not theirs to reuse.
+    expect((await call(tom, crewId, { id })).statusCode).toBe(409);
   });
 });
 

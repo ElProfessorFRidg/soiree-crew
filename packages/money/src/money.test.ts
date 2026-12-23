@@ -1,5 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { balances, convertAmount, formatMoney, inPoolCurrency, parseAmount, parseRate, roundRotation, settle, shares, SplitError, type Expense, type RoundRecord } from "./index";
+import {
+  amountDue,
+  balances,
+  convertAmount,
+  formatMoney,
+  inPoolCurrency,
+  isSettled,
+  parseAmount,
+  parseRate,
+  roundRotation,
+  settle,
+  shares,
+  SplitError,
+  type Expense,
+  type RoundRecord,
+} from "./index";
 
 const eur = (id: string, payerId: string, amount: number, split: Expense["split"]): Expense => ({ id, payerId, amount, currency: "EUR", split });
 
@@ -27,17 +42,17 @@ describe("balances and settlement (O-70)", () => {
     ];
     const balance = balances(expenses, [], "EUR");
     expect(balance).toEqual({ jade: 3000, malik: 0, ines: -3000 });
-    expect(settle(balance)).toEqual([{ fromId: "ines", toId: "jade", amount: 3000 }]);
+    expect(settle(balance, "EUR")).toEqual([{ fromId: "ines", toId: "jade", amount: 3000 }]);
   });
   it("counts repayments already made", () => {
     const expenses = [eur("1", "jade", 2000, { kind: "equal", members: ["jade", "malik"] })];
     const balance = balances(expenses, [{ fromId: "malik", toId: "jade", amount: 1000, currency: "EUR" }], "EUR");
-    expect(settle(balance)).toEqual([]);
+    expect(settle(balance, "EUR")).toEqual([]);
   });
   it("needs at most n - 1 transfers", () => {
     const people = ["a", "b", "c", "d", "e"];
     const expenses = people.map((p, i) => eur(String(i), p, (i + 1) * 1337, { kind: "equal", members: people }));
-    const transfers = settle(balances(expenses, [], "EUR"));
+    const transfers = settle(balances(expenses, [], "EUR"), "EUR");
     expect(transfers.length).toBeLessThanOrEqual(people.length - 1);
     const after = balances(expenses, transfers.map((t) => ({ ...t, currency: "EUR" })), "EUR");
     expect(Object.values(after).every((v) => v === 0)).toBe(true);
@@ -45,6 +60,56 @@ describe("balances and settlement (O-70)", () => {
   it("keeps currencies apart on trips", () => {
     const expenses = [eur("1", "a", 1000, { kind: "equal", members: ["a", "b"] }), { ...eur("2", "b", 1000, { kind: "equal", members: ["a", "b"] }), currency: "GBP" }];
     expect(balances(expenses, [], "EUR")).toEqual({ a: 500, b: -500 });
+  });
+});
+
+describe("a few cents are nobody's debt (O-70)", () => {
+  const roundsOf = (people: string[], amount: number, times = 1): Expense[] =>
+    Array.from({ length: times }, (_, t) => people.map((p) => eur(`${t}-${p}`, p, amount, { kind: "equal", members: people, turns: true }))).flat();
+
+  it("asks for nothing when everyone paid the same", () => {
+    expect(settle(balances(roundsOf(["ana", "bob", "cleo"], 2000), [], "EUR"), "EUR")).toEqual([]);
+    expect(settle(balances(roundsOf(["a", "b", "c", "d", "e", "f", "g"], 5000), [], "EUR"), "EUR")).toEqual([]);
+  });
+
+  it("still lists 11 cents, and keeps the cents it hides in the balance", () => {
+    expect(settle({ ana: -11, bob: 11 }, "EUR")).toEqual([{ fromId: "ana", toId: "bob", amount: 11 }]);
+    expect(settle({ ana: -10, bob: 10 }, "EUR")).toEqual([]);
+    // Two forgotten 6 cents make a debt of 12: the first one was hidden, never dropped.
+    const six = eur("1", "bob", 6, { kind: "equal", members: ["ana"] });
+    const balance = balances([six, { ...six, id: "2" }], [], "EUR");
+    expect(settle(balance, "EUR")).toEqual([{ fromId: "ana", toId: "bob", amount: 12 }]);
+  });
+
+  it("counts the small change in the currency's own smallest coin", () => {
+    // Amounts are hundredths in every currency: 10 yen is 1000, and 11 yen is a debt.
+    expect(isSettled(1000, "JPY")).toBe(true);
+    expect(isSettled(-1100, "JPY")).toBe(false);
+    expect(settle({ ana: -1000, bob: 1000 }, "JPY")).toEqual([]);
+    expect(isSettled(10, "EUR")).toBe(true);
+    expect(isSettled(-11, "EUR")).toBe(false);
+    // Three decimals: what is stored is still hundredths, so that is what gets rounded.
+    expect(isSettled(10, "KWD")).toBe(true);
+    expect(isSettled(11, "KWD")).toBe(false);
+  });
+
+  it("says what someone is asked for, the same as the transfers listed", () => {
+    const transfers = settle({ ana: -1005, bob: 995, cleo: 10 }, "EUR");
+    expect(transfers).toEqual([{ fromId: "ana", toId: "bob", amount: 995 }]);
+    expect(amountDue(transfers, "ana")).toBe(-995);
+    expect(amountDue(transfers, "bob")).toBe(995);
+    expect(amountDue(transfers, "cleo")).toBe(0);
+  });
+
+  it("takes turns for the leftover cents, so a season of rounds does not add up to a debt", () => {
+    const people = ["ana", "bob", "cleo"];
+    expect(settle(balances(roundsOf(people, 2000, 20), [], "EUR"), "EUR")).toEqual([]);
+    const pounds = inPoolCurrency({ ...eur("e", "a", 1000, { kind: "amounts", amounts: { a: 500, b: 500 }, turns: true }), currency: "GBP" }, "EUR", 1171);
+    expect(pounds.split.turns).toBe(true);
+  });
+
+  it("never moves the shares of an expense recorded before that, which may be repaid already", () => {
+    for (const id of ["e1", "e2", "e3", "e4"]) expect(shares(eur(id, "a", 2000, { kind: "equal", members: ["a", "b", "c"] }))).toEqual({ a: 667, b: 667, c: 666 });
   });
 });
 
@@ -73,9 +138,47 @@ describe("round rotation (N-18)", () => {
     expect(order).toEqual(["b", "c", "d", "e", "a"]);
   });
 
-  it("lets someone far behind pay twice in a row", () => {
-    const history = [round("jade", ["jade", "malik"], 1), round("jade", ["jade", "malik"], 2)];
-    expect(roundRotation(["jade", "malik"], history, "tonight").order).toEqual(["malik", "malik"]);
+  it("lets someone far behind tonight pay twice in a row, never for another night", () => {
+    const history = (night: string) => [round("jade", ["jade", "malik"], 1, night), round("jade", ["jade", "malik"], 2, night)];
+    expect(roundRotation(["jade", "malik"], history("tonight"), "tonight").order).toEqual(["malik", "malik"]);
+    expect(roundRotation(["jade", "malik"], history("last-week"), "tonight").order).toEqual(["malik", "jade"]);
+  });
+
+  it("counts tonight first: the past costs one turn at most", () => {
+    const four = ["ana", "bob", "cleo", "dan"];
+    // Twelve nights of four rounds; Dan skipped every other turn, the others covered.
+    const history: RoundRecord[] = [];
+    for (let night = 0; night < 12; night++) for (const [i, p] of ["ana", "bob", "cleo", night % 2 ? "dan" : "ana"].entries()) history.push(round(p, four, night * 10 + i, `night-${night}`));
+    expect(roundRotation(four, history, "tonight").order[0]).toBe("dan");
+    const named: string[] = [];
+    for (let turn = 0; turn < 4; turn++) {
+      const next = roundRotation(four, history, "tonight").order[0]!;
+      named.push(next);
+      history.push(round(next, four, 1_000 + turn));
+    }
+    expect([...named].sort()).toEqual(four);
+  });
+
+  it("asks someone 30 drinks behind once, then everyone else before them again", () => {
+    const history = Array.from({ length: 10 }, (_, night) => [0, 1, 2].map((i) => round(i === 1 ? "bob" : "cleo", ["ana", "bob", "cleo"], night * 10 + i, `night-${night}`))).flat();
+    const { order, standings } = roundRotation(["ana", "bob", "cleo"], history, "tonight");
+    expect(order[0]).toBe("ana");
+    expect([...order].sort()).toEqual(["ana", "bob", "cleo"]);
+    // One round behind is the most a past can weigh.
+    expect(standings[0]!.balance).toBe(-2);
+  });
+
+  it("forgets what is older than the crew's last five nights", () => {
+    const night = (n: number, payer: string) => round(payer, ["ana", "bob"], n, `night-${n}`);
+    const old = [night(1, "ana"), night(2, "ana")];
+    const recent = [3, 4, 5, 6, 7].map((n) => round("theo", ["theo"], n, `night-${n}`));
+    expect(roundRotation(["ana", "bob"], [...old, ...recent], "tonight").standings.map((s) => s.balance)).toEqual([0, 0]);
+    expect(roundRotation(["ana", "bob"], [...old, ...recent.slice(1)], "tonight").standings.map((s) => s.balance)).toEqual([1, -1]);
+  });
+
+  it("breaks tonight's tie with the past, whoever was paid for the most first", () => {
+    const history = [round("bob", ["ana", "bob", "cleo"], 1, "last-week"), round("bob", ["ana", "cleo"], 2, "last-week"), round("ana", ["ana", "bob", "cleo"], 3, "last-week")];
+    expect(roundRotation(["ana", "bob", "cleo"], history, "tonight").order).toEqual(["cleo", "ana", "bob"]);
   });
 
   it("credits every member when the payer did not drink", () => {

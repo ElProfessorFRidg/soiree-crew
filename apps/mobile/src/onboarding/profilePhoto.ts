@@ -1,6 +1,8 @@
 import * as ImagePicker from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { api } from "@/server/api";
+import { sessionStillCurrent, useSession } from "@/server/session";
+import { useAppStore } from "@/state/store";
 import { askPermission } from "@/system/askPermission";
 
 const SIDE = 256;
@@ -39,6 +41,33 @@ export async function uploadProfilePhoto(photo: string): Promise<void> {
     method: "PUT",
     body: { data: photo.replace(/^data:image\/jpeg;base64,/, "") },
   });
+}
+
+async function asDataAddress(url: string): Promise<string> {
+  const blob = await (await fetch(url)).blob();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error ?? new Error("photo"));
+    reader.readAsDataURL(blob);
+  });
+}
+
+/**
+ * O-04: the photo follows the account. What the server has comes to this phone; at the first link, a
+ * photo picked before the account existed goes up when the account has none.
+ */
+export async function linkProfilePhoto(first: boolean): Promise<void> {
+  const { session } = useSession.getState();
+  const mine = useAppStore.getState().profilePhoto;
+  if (!session || (mine && !first)) return;
+  const { photoUrl } = await api<{ photoUrl: string | null }>("/v1/me");
+  if (!photoUrl) {
+    if (mine) await uploadProfilePhoto(mine);
+    return;
+  }
+  const photo = await asDataAddress(photoUrl);
+  if (sessionStillCurrent(session)) useAppStore.setState({ profilePhoto: photo });
 }
 
 export async function removeProfilePhoto(): Promise<void> {

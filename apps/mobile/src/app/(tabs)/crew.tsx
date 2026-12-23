@@ -1,13 +1,16 @@
-import { router, useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useCallback, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { duration, space } from "@crew/design-tokens";
 import { CreateCrewForm, JoinByCode, type CrewDraft } from "@/crew/AddCrew";
 import { CrewArrival } from "@/crew/CrewArrival";
-import { CrewPage, partyWhen, useUnreadTotal } from "@/crew/CrewPage";
-import { crewErrorMessage, showJoined } from "@/crew/invite";
+import { ReconnectCard, useSessionEnded } from "@/crew/ReconnectCard";
+import { CrewPage, DeclinedParty, partyWhen, useUnreadTotal } from "@/crew/CrewPage";
+import { crewErrorMessage } from "@/crew/invite";
+import { showJoined } from "@/crew/showJoined";
 import { moodIcon } from "@/crew/moods";
+import { splitParties } from "@/crew/nights";
 import { PublicCrewList } from "@/crew/PublicCrewList";
 import { ServerLine } from "@/crew/ServerChoice";
 import { SosBanner } from "@/crew/SosBanner";
@@ -18,6 +21,7 @@ import { NightAlerts } from "@/party/NightAlerts";
 import { useT } from "@/i18n";
 import { haptic } from "@/motion/haptics";
 import { acceptInvite, createCrew, joinOpenCrew, refreshCrews, refreshParties, useCrewData, type OpenCrew, type Party } from "@/server/crewData";
+import { rememberCrew, useDefaultCrew } from "@/server/defaultCrew";
 import { normaliseServerUrl, useSession } from "@/server/session";
 import { useAppStore } from "@/state/store";
 import { useTheme } from "@/theme";
@@ -92,9 +96,9 @@ function AddCrewPanel({ busy, onCode, onCreate, onDiscover }: { busy: "create" |
   return (
     <Animated.View entering={FadeIn.duration(duration.enter)} style={styles.addBlock}>
       <Text variant="label">{i18n.t("crew.joinCrew")}</Text>
-      <JoinByCode busy={busy === "join"} onSubmit={onCode} />
+      <JoinByCode secondary busy={busy === "join"} onSubmit={onCode} />
       <Text variant="label">{i18n.t("crew.newCrew")}</Text>
-      <CreateCrewForm withKind busy={busy === "create"} onSubmit={onCreate} />
+      <CreateCrewForm withKind secondary busy={busy === "create"} onSubmit={onCreate} />
       <Button label={i18n.t("crewHub.seePublic")} icon="search" variant="outline" height={48} onPress={onDiscover} />
     </Animated.View>
   );
@@ -104,14 +108,21 @@ export default function CrewScreen() {
   const i18n = useT();
   const theme = useTheme();
   const session = useSession((state) => state.session);
+  const ended = useSessionEnded();
   const crews = useCrewData((state) => state.crews);
   const parties = useCrewData((state) => state.parties);
   const hourCycle = useAppStore((state) => state.preferences.hourCycle);
   const [view, setView] = useState<"mine" | "discover">("mine");
-  // Several crews: one page at a time, picked in the switcher.
+  // Several crews: one page at a time, picked in the switcher or by the notification that opened the tab.
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const selected = crews.find((c) => c.id === selectedId) ?? crews[0] ?? null;
+  const selected = useDefaultCrew(selectedId);
   const [adding, setAdding] = useState(false);
+  const show = useCallback((crewId: string) => {
+    setSelectedId(crewId);
+    rememberCrew(crewId);
+    setAdding(false);
+  }, []);
+  const { crewId: asked } = useLocalSearchParams<{ crewId?: string }>();
   const [busy, setBusy] = useState<"create" | "join" | null>(null);
   const pendingInvite = usePendingInvite((state) => state.invite);
   const joinRequests = useInvitations((state) => state.joinRequests);
@@ -124,32 +135,45 @@ export default function CrewScreen() {
     }, [session]),
   );
 
-  // QOL-05: an invite link opened before signing up is accepted as soon as the account exists.
   useFocusEffect(
     useCallback(() => {
-      if (session && pendingInvite) router.push("/join");
+      if (!asked) return;
+      show(asked);
+      setView("mine");
+      // Used once, so another notification of the same crew works again after I picked a different one.
+      router.setParams({ crewId: undefined });
+    }, [asked, show]),
+  );
+
+  // QOL-05: an invite link opened before signing up is taken up by the code screen. Once per visit of the
+  // app: when the server could not be reached, going back must not open it again.
+  const offered = useRef<string | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      if (!session || !pendingInvite || offered.current === pendingInvite.code) return;
+      offered.current = pendingInvite.code;
+      router.push("/join");
     }, [session, pendingInvite]),
   );
 
   if (!session) {
     return (
       <Screen title={i18n.t("crew.connectTitle")} withToasts>
-        <CrewArrival />
+        <ReconnectCard />
+        {ended ? null : <CrewArrival />}
       </Screen>
     );
   }
 
-  const now = Date.now();
   const crewNameOf = (id: string) => crews.find((c) => c.id === id)?.name ?? "";
-  // COM-05: a guest card stays while its crew can still be brought along.
-  const invitations = parties.filter((p) => p.closedAt === null && p.endsAt > now && (p.myResponse !== "going" || (p.guest?.mayBringCrew ?? false)));
-  const going = parties
-    .filter((p) => p.closedAt === null && p.endsAt > now && p.myResponse === "going" && !invitations.includes(p))
-    .sort((a, b) => a.startsAt - b.startsAt);
+  const { invitations, going, declined } = splitParties(parties, Date.now());
   const mine = new Set(crews.map((c) => c.id));
   // Nights of other crews I was invited to: they belong to no page of mine, so they stay on top.
-  const elsewhere = going.filter((p) => p.guest || !mine.has(p.crewId));
-  const upcoming = selected ? going.filter((p) => p.crewId === selected.id && !p.guest) : [];
+  const isElsewhere = (p: Party) => Boolean(p.guest) || !mine.has(p.crewId);
+  const ofSelected = (p: Party) => p.crewId === selected?.id && !p.guest;
+  const elsewhere = going.filter(isElsewhere);
+  const declinedElsewhere = declined.filter(isElsewhere);
+  const hostOf = (p: Party) => (p.guest && !p.withoutCrew ? i18n.t("crew.guestInvite", { name: p.guest.invitedBy ?? "?" }) : crewNameOf(p.crewId));
 
   const onCode = (code: string, server: string | null) => {
     const url = server ? normaliseServerUrl(server) : null;
@@ -163,9 +187,7 @@ export default function CrewScreen() {
       .then((joined) => {
         haptic.confirmed();
         showJoined(joined, i18n, router.navigate);
-        if (joined.partyId) return;
-        setSelectedId(joined.crewId);
-        setAdding(false);
+        if (!joined.partyId) show(joined.crewId);
       })
       .catch((error: unknown) => showToast({ tone: "danger", message: crewErrorMessage(error, i18n) }))
       .finally(() => setBusy(null));
@@ -177,8 +199,7 @@ export default function CrewScreen() {
       const id = await createCrew(draft.name, draft.kind, { open: draft.open, ...(draft.category ? { category: draft.category } : {}) });
       haptic.confirmed();
       showToast({ message: i18n.t("arrival.created", { crew: draft.name }) });
-      setSelectedId(id);
-      setAdding(false);
+      show(id);
       return true;
     } catch (error) {
       showToast({ tone: "danger", message: crewErrorMessage(error, i18n) });
@@ -193,7 +214,7 @@ export default function CrewScreen() {
       await joinOpenCrew(crew.id);
       haptic.confirmed();
       showToast({ message: i18n.t("arrival.joined", { crew: crew.name }) });
-      setSelectedId(crew.id);
+      show(crew.id);
       setView("mine");
     } catch (error) {
       showFailure(i18n)(error);
@@ -271,19 +292,22 @@ export default function CrewScreen() {
           ))}
         </View>
       ) : null}
-      {view === "mine" && elsewhere.length ? (
+      {view === "mine" && elsewhere.length + declinedElsewhere.length ? (
         <View key="elsewhere">
-          <Text variant="label">{i18n.t("crew.upcoming")}</Text>
+          <Text variant="label">{i18n.t(elsewhere.some((p) => p.live) ? "party.tonight" : "crew.upcoming")}</Text>
           {elsewhere.map((party, index) => (
             <Row
               key={party.id}
               title={party.name || i18n.t(`newParty.moods.${party.mood}`)}
-              subtitle={[party.guest && !party.withoutCrew ? i18n.t("crew.guestInvite", { name: party.guest.invitedBy ?? "?" }) : crewNameOf(party.crewId), partyWhen(party, i18n, hourCycle)].filter(Boolean).join(", ")}
+              subtitle={[hostOf(party), partyWhen(party, i18n, hourCycle)].filter(Boolean).join(", ")}
               leading={party.live ? <LiveDot size={10} /> : <Icon name={moodIcon(party.mood)} color={theme.textMuted} />}
               trailing={<Icon name="chev" color={theme.textMuted} />}
               onPress={() => router.push({ pathname: "/live", params: { id: party.id } })}
               last={index === elsewhere.length - 1}
             />
+          ))}
+          {declinedElsewhere.map((party) => (
+            <DeclinedParty key={party.id} party={party} from={hostOf(party)} />
           ))}
         </View>
       ) : null}
@@ -295,10 +319,7 @@ export default function CrewScreen() {
               key={c.id}
               label={c.name}
               selected={c.id === selected?.id && !adding}
-              onPress={() => {
-                setSelectedId(c.id);
-                setAdding(false);
-              }}
+              onPress={() => show(c.id)}
             />
           ))}
           <Chip label={i18n.t("crewHub.add")} icon="plus" selected={adding} onPress={() => setAdding((on) => !on)} />
@@ -314,7 +335,7 @@ export default function CrewScreen() {
       ) : null}
       {view === "mine" && showAdd && crews.length !== 1 ? addPanel : null}
 
-      {view === "mine" && selected && !(adding && crews.length > 1) ? <CrewPage key={`page-${selected.id}`} crew={selected} upcoming={upcoming} /> : null}
+      {view === "mine" && selected && !(adding && crews.length > 1) ? <CrewPage key={`page-${selected.id}`} crew={selected} upcoming={going.filter(ofSelected)} declined={declined.filter(ofSelected)} /> : null}
 
       {/* One crew: no switcher, the way to a second one sits under the crew, and opens right there. */}
       {view === "mine" && crews.length === 1 ? (

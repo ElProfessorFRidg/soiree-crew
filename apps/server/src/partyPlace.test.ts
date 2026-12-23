@@ -97,20 +97,21 @@ describe("where a party is", () => {
     expect((await setPlace(jade, party.id, null)).json()).toEqual({ place: null });
   });
 
+  /** Who the sweep asked, once ending the party can no longer be undone. */
+  async function askedAfter(partyId: string, host: User): Promise<string[]> {
+    expect((await app.inject({ method: "POST", url: `/v1/parties/${partyId}/close`, headers: host.auth })).statusCode).toBe(200);
+    clock += 45 * 60_000;
+    await sweepNotifications({ db, sealer: new Sealer(randomBytes(32).toString("base64")), live, now: () => clock, publicUrl: "https://crew.test", hashSecret: "s" } as never);
+    return (await db.query<{ user_id: string }>("select user_id from notification_marks where key = $1", [`homecheck:${partyId}`])).map((m) => m.user_id).sort();
+  }
+
   it("never asks the host of a home party whether they got home", async () => {
     const { users, crewId } = await crewOf("jade", "tom");
     const [jade, tom] = users as [User, User];
     const { party } = (await create(jade, crewId, { kind: "home", hostId: jade.id })).json() as { party: { id: string } };
     await go(tom, party.id);
     await db.query("update party_members set last_activity_at = $2 where party_id = $1", [party.id, clock]);
-    heard = [];
-    await app.inject({ method: "POST", url: `/v1/parties/${party.id}/close`, headers: jade.auth });
-    expect(heard.filter((h) => h.type === "party.homeCheck").map((h) => h.userId)).toEqual([tom.id]);
-
-    clock += 2 * 60_000;
-    await sweepNotifications({ db, sealer: new Sealer(randomBytes(32).toString("base64")), live, now: () => clock, publicUrl: "https://crew.test", hashSecret: "s" } as never);
-    const marks = await db.query<{ user_id: string }>("select user_id from notification_marks where key = $1", [`homecheck:${party.id}`]);
-    expect(marks.map((m) => m.user_id)).toEqual([tom.id]);
+    expect(await askedAfter(party.id, jade)).toEqual([tom.id]);
   });
 
   it("still asks everyone when nobody said whose home it is", async () => {
@@ -118,8 +119,7 @@ describe("where a party is", () => {
     const [jade, tom] = users as [User, User];
     const { party } = (await create(jade, crewId, { kind: "home" })).json() as { party: { id: string } };
     await go(tom, party.id);
-    heard = [];
-    await app.inject({ method: "POST", url: `/v1/parties/${party.id}/close`, headers: jade.auth });
-    expect(heard.filter((h) => h.type === "party.homeCheck").map((h) => h.userId).sort()).toEqual([jade.id, tom.id].sort());
+    await db.query("update party_members set last_activity_at = $2 where party_id = $1", [party.id, clock]);
+    expect(await askedAfter(party.id, jade)).toEqual([jade.id, tom.id].sort());
   });
 });

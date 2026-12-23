@@ -15,5 +15,8 @@ export function mergeMeta(saved: ChatMeta | null, early: ChatMeta): ChatMeta {
     settings: { ...EMPTY_META.settings, ...base.settings },
     held: [...base.held, ...early.held],
     lastRead: { ...base.lastRead, ...early.lastRead },
+    lastReadAt: { ...base.lastReadAt, ...early.lastReadAt },
+    // Muted before the server could know: it hears about all of them.
+    quietPending: saved?.quietPending ?? base.quiet,
   };
 }

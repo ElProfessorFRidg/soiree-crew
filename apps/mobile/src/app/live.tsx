@@ -2,19 +2,21 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Linking, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, LinearTransition } from "react-native-reanimated";
-import { duration } from "@crew/design-tokens";
+import { duration, space } from "@crew/design-tokens";
 import { breathRatio, countryRules, formatBacValue } from "@crew/units";
 import { bacColor, glassesText } from "@/drinks/display";
 import { useT } from "@/i18n";
 import { useCrewNames } from "@/crew/names";
-import { formatClock } from "@/i18n/format";
+import { formatClock, formatDayTime, formatDuration } from "@/i18n/format";
 import { easings } from "@/motion/easing";
 import { haptic } from "@/motion/haptics";
-import { closeParty, hostsAtHome, refreshLiveParty, setPartyStatus, setQuietAfter, useCrewData, type LiveMember } from "@/server/crewData";
+import { ApiError } from "@/server/api";
+import { cancelParty, closeParty, hostsAtHome, refreshLiveParty, reopenParty, setPartyStatus, setQuietAfter, useCrewData, type LiveMember } from "@/server/crewData";
 import { mapUrl } from "@/party/NightAlerts";
 import { KeepGroup, useCanKeep } from "@/party/KeepGroup";
 import { PartyCode } from "@/party/PartyCode";
 import { PartyPlaceRow } from "@/party/PartyPlace";
+import { planActions, silenceMs } from "@/party/rules";
 import { Stepper } from "@/ui/Stepper";
 import { useSession } from "@/server/session";
 import { useNow } from "@/state/hooks";
@@ -49,7 +51,6 @@ function MemberRow({ member, me, crewId, closed }: { member: LiveMember; me: boo
   const now = useNow(30_000);
   const home = member.homeSafeAt !== null;
   const absent = member.response !== "going";
-  const quietMinutes = member.lastActivityAt ? Math.round((now - member.lastActivityAt) / 60_000) : 0;
   // O-37: who speeds up and who slows down, from the last hour against the one before.
   const pace = member.pace;
   const paceTrend = pace && pace.lastHour > pace.previousHour ? "up" : pace && pace.lastHour < pace.previousHour ? "down" : null;
@@ -79,7 +80,7 @@ function MemberRow({ member, me, crewId, closed }: { member: LiveMember; me: boo
             />
           ) : null}
           {paceTrend === "up" ? <Tag label={i18n.t("live.speedingUp")} tone="amber" /> : paceTrend === "down" ? <Tag label={i18n.t("live.slowingDown")} /> : null}
-          {member.quiet && !member.batteryLow ? <Tag label={i18n.t("live.quiet", { minutes: quietMinutes })} tone="amber" icon="clock" /> : null}
+          {member.quiet && !member.batteryLow ? <Tag label={i18n.t("live.quiet", { duration: formatDuration(silenceMs(member, now), i18n.language) })} tone="amber" icon="clock" /> : null}
           {!absent ? (
             <Text variant="small">
               {glassesText(member.drinks, member.water, i18n)}
@@ -207,8 +208,19 @@ export default function LiveScreen() {
   const share = useLiveShare();
   const canKeep = useCanKeep(id);
   const crewRole = useCrewData((state) => state.crews.find((c) => c.id === party?.crewId)?.role);
+  const now = useNow(30_000);
+  const [gone, setGone] = useState(false);
 
   useArrivals(live?.members, me);
+  // The people already there when the screen opens are simply there; only who comes in later fades in.
+  const listShown = useRef(false);
+  const loaded = live !== undefined;
+  useEffect(() => {
+    if (!loaded) return;
+    listShown.current = true;
+    // Asked for once: hiding the code, then coming back, must not open it again.
+    if (code) router.setParams({ code: undefined });
+  }, [loaded, code]);
 
   useEffect(() => {
     if (id) void markPartyLaunched(id).catch(() => undefined);
@@ -216,15 +228,26 @@ export default function LiveScreen() {
 
   useEffect(() => {
     if (!id) return;
-    const refresh = () => void refreshLiveParty(id).catch(() => undefined);
+    setGone(false);
+    const refresh = () =>
+      void refreshLiveParty(id).catch((error: unknown) => {
+        // O-40: called off while its notification waited. Without network, what is on the phone stays.
+        if (error instanceof ApiError && error.failure.kind === "http" && error.failure.status === 404) setGone(true);
+      });
     refresh();
     const timer = setInterval(refresh, refreshMs);
     return () => clearInterval(timer);
   }, [id, refreshMs]);
 
-  if (!id) return null;
+  if (!id || gone)
+    return (
+      <Screen back brand title={party?.name || i18n.t("live.title")} withToasts>
+        <Text>{i18n.t("live.gone")}</Text>
+      </Screen>
+    );
+  const can = party ? planActions(party, { me, crewRole }, now) : null;
   const mine = live?.members.find((m) => m.userId === me);
-  const ended = party ? party.closedAt !== null || party.endsAt < Date.now() : live ? !live.party.live && live.party.closedAt !== null : false;
+  const ended = party ? party.closedAt !== null || party.endsAt < now : live ? !live.party.live && live.party.closedAt !== null : false;
   // Going first, then by name; people at home sink to the bottom.
   const members = [...(live?.members ?? [])].sort((a, b) => {
     const rank = (m: LiveMember) => (m.response !== "going" ? 2 : m.homeSafeAt !== null ? 1 : 0);
@@ -235,30 +258,54 @@ export default function LiveScreen() {
   // Without a crew anyone there brings a friend in; a crew's party opens to outsiders by its crew.
   const canInvite = !!party && !ended && party.myResponse === "going" && (party.withoutCrew === true || (party.withoutCrew === false && !party.guest));
 
-  // The server refuses it to anyone else.
-  const runsIt = party !== undefined && (party.createdBy === me || crewRole === "admin");
-
   const toggle = (status: { homeSafe?: boolean; designatedDriver?: boolean }) => {
     haptic.select();
     setPartyStatus(id, status).catch(showFailure(i18n));
   };
 
+  const reopen = () => void reopenParty(id).then(() => haptic.confirmed()).catch(showFailure(i18n));
+  const end = async () => {
+    const ok = await confirmAction({ title: i18n.t("live.closeConfirm", { party: party?.name ?? "" }), confirmLabel: i18n.t("live.close"), cancelLabel: i18n.t("live.closeKeep") });
+    if (!ok) return;
+    try {
+      await closeParty(id);
+      showToast({ message: i18n.t("live.closed"), ...(can?.undoClose ? { action: { label: i18n.t("common.undo"), onPress: reopen } } : {}) });
+    } catch (error) {
+      showFailure(i18n)(error);
+    }
+  };
+  const callOff = async () => {
+    const ok = await confirmAction({ title: i18n.t("live.cancelConfirm", { party: party?.name ?? "" }), confirmLabel: i18n.t("live.cancel"), cancelLabel: i18n.t("live.cancelKeep") });
+    if (!ok) return;
+    try {
+      await cancelParty(id);
+      showToast({ message: i18n.t("live.cancelled") });
+      if (router.canGoBack()) router.back();
+      else router.replace("/(tabs)/crew");
+    } catch (error) {
+      showFailure(i18n)(error);
+    }
+  };
+
   return (
     <Screen back brand title={party?.name || live?.party.name || i18n.t("live.title")} withToasts>
+      {party && party.startsAt > now ? <Text variant="h3">{formatDayTime(party.startsAt, i18n, hourCycle)}</Text> : null}
       {live ? <Text variant="small">{i18n.t("live.updated", { time: formatClock(live.fetchedAt, i18n.language, hourCycle) })}</Text> : null}
       {/* Above the people: each one who comes in would push it from under the next camera. */}
       {canInvite && live ? <PartyCode party={party} startOpen={code === "1" || (others === 0 && party.withoutCrew === true)} /> : null}
       <View>
         {members.map((member) => (
-          <Animated.View key={member.userId} entering={FadeIn.duration(duration.enter)} layout={LinearTransition.duration(duration.reorder).easing(easings.reorder)}>
+          <Animated.View key={member.userId} {...(listShown.current ? { entering: FadeIn.duration(duration.enter) } : {})} layout={LinearTransition.duration(duration.reorder).easing(easings.reorder)}>
             <MemberRow member={member} me={member.userId === me} crewId={live?.party.crewId} closed={live?.party.closedAt != null} />
           </Animated.View>
         ))}
       </View>
+      {/* Someone coming in moves the rest down, never in one jump. */}
+      <Animated.View layout={LinearTransition.duration(duration.reorder).easing(easings.reorder)} style={styles.below}>
       {party ? <PartyPlaceRow party={party} /> : null}
       {members.some(lastSeen) ? <LastKnown members={members} /> : null}
       {members.some((m) => m.arrivedAt || m.homeSafeAt) ? <Movements members={members} /> : null}
-      {live?.party.live && party && runsIt ? <QuietSetting partyId={id} minutes={party.quietAfterMinutes ?? 45} /> : null}
+      {party && can?.close ? <QuietSetting partyId={id} minutes={party.quietAfterMinutes ?? 45} /> : null}
       {mine && mine.response === "going" && live?.party.live ? (
         <Panel>
           {/* The host is home already. */}
@@ -300,18 +347,10 @@ export default function LiveScreen() {
           <Button label={i18n.t("goingHome.open")} icon="car" variant="outline" height={48} onPress={() => router.push({ pathname: "/home", params: { id } })} />
         </Panel>
       ) : null}
-      {live?.party.live && runsIt ? (
-        <Button
-          label={i18n.t("live.close")}
-          variant="outline"
-          height={48}
-          onPress={() =>
-            void confirmAction({ title: i18n.t("live.closeConfirm", { party: live.party.name }), confirmLabel: i18n.t("live.close"), cancelLabel: i18n.t("live.closeKeep") }).then((ok) => {
-              if (ok) void closeParty(id).catch(showFailure(i18n));
-            })
-          }
-        />
-      ) : null}
+      {can?.move ? <Button label={i18n.t("live.move")} icon="clock" variant="secondary" height={52} onPress={() => router.push({ pathname: "/new-party", params: { partyId: id } })} /> : null}
+      {can?.cancel ? <Button label={i18n.t("live.cancel")} variant="outline" height={48} onPress={() => void callOff()} /> : null}
+      {can?.close ? <Button label={i18n.t("live.close")} variant="outline" height={48} onPress={() => void end()} /> : null}
+      {can?.reopen ? <Button label={i18n.t("live.reopen")} variant="secondary" height={52} onPress={reopen} /> : null}
       {ended ? (
         // JOY-09: once the party is over, the photo strip is offered right here.
         <Panel>
@@ -326,12 +365,14 @@ export default function LiveScreen() {
       {/* COM-08, O-77: a party (its name, its notes) can go to the crew's admins. */}
       {party?.createdBy === me ? null : <ReportPanel targetKind="party" targetId={id} compact />}
       <Text variant="disclaimer">{i18n.t("party.notice")}</Text>
+      </Animated.View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  below: { gap: space.sectionGap },
   member: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 64, paddingVertical: 10, borderBottomWidth: 1 },
   tags: { flexDirection: "row", flexWrap: "wrap", gap: 6, alignItems: "center", marginTop: 4 },
   bac: { alignItems: "flex-end", gap: 2 },

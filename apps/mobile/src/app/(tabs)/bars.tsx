@@ -9,8 +9,10 @@ import { takeoversBetween, type BossSnapshot } from "@/motion/math/takeover";
 import { CrewMap } from "@/map/CrewMap";
 import { fitRegion, regionAround, type LatLng } from "@/motion/math/map";
 import { VenuePreview } from "@/map/VenuePreview";
+import { othersHere } from "@/map/whereTo";
 import { useLevelNow } from "@/state/levelNow";
 import { useCrewData, useLiveParty } from "@/server/crewData";
+import { rememberCrew, useDefaultCrew } from "@/server/defaultCrew";
 import { useSession } from "@/server/session";
 import {
   currentFix,
@@ -30,7 +32,7 @@ import {
   fetchFriendLocations,
   type FriendLocation,
 } from "@/location/liveShare";
-import { followMyPosition, setMyPosition, useMyPosition } from "@/location/myPosition";
+import { followMyPosition, isRecent, setMyPosition, useMyPosition } from "@/location/myPosition";
 import { useEco, useEcoInterval } from "@/power/eco";
 import { Avatar } from "@/ui/Avatar";
 import { OpenTags } from "@/venues/HoursPanel";
@@ -46,7 +48,8 @@ export default function BarsScreen() {
   const { height } = layout;
   const session = useSession((state) => state.session);
   const crews = useCrewData((state) => state.crews);
-  const [crewId, setCrewId] = useState<string | null>(crews[0]?.id ?? null);
+  const [picked, setPicked] = useState<string | null>(null);
+  const crewId = useDefaultCrew(picked)?.id ?? null;
   const data = useVenueData((state) =>
     crewId ? state.byCrew[crewId] : undefined,
   );
@@ -110,7 +113,7 @@ export default function BarsScreen() {
     if (mine) {
       haptic.select();
       setRegion(null);
-      return;
+      if (isRecent()) return;
     }
     setLocating(true);
     const result = await currentFix("nearby").finally(() => setLocating(false));
@@ -122,10 +125,6 @@ export default function BarsScreen() {
     setMyPosition({ lat: result.fix.lat, lng: result.fix.lng });
     setRegion(null);
   };
-
-  useEffect(() => {
-    if (!crews.some((crew) => crew.id === crewId)) setCrewId(crews[0]?.id ?? null);
-  }, [crews, crewId]);
 
   // Each crew has its own map extent and selection. Reusing the previous crew's viewport can
   // make the new crew's venues look missing until the map is manually moved a long way back.
@@ -172,7 +171,7 @@ export default function BarsScreen() {
 
   const venues = useMemo(() => {
     const all = data?.venues ?? [];
-    if (filter === "friends") return all.filter((v) => v.hereNow > 0);
+    if (filter === "friends") return all.filter((v) => othersHere(v) > 0);
     if (filter === "fog")
       return all.filter((v) => !v.explored && v.kind !== "home");
     // TER-01: known to be open now, or in happy hour now, from the owner's or the crew's hours.
@@ -184,7 +183,7 @@ export default function BarsScreen() {
     const all = data?.venues ?? [];
     return {
       all: all.length,
-      friends: all.filter((venue) => venue.hereNow > 0).length,
+      friends: all.filter((venue) => othersHere(venue) > 0).length,
       fog: all.filter((venue) => !venue.explored && venue.kind !== "home").length,
       open: all.filter((venue) => venue.openNow === true).length,
       happy: all.filter((venue) => venue.happyNow === true).length,
@@ -252,7 +251,10 @@ export default function BarsScreen() {
               key={crew.id}
               label={crew.name}
               selected={crew.id === crewId}
-              onPress={() => setCrewId(crew.id)}
+              onPress={() => {
+                setPicked(crew.id);
+                rememberCrew(crew.id);
+              }}
             />
           ))}
         </View>
@@ -344,9 +346,9 @@ export default function BarsScreen() {
                 <Tag label={i18n.t("bars.noBoss")} />
               )}
               {!selected.explored ? <Tag label={i18n.t("bars.fog")} /> : null}
-              {selected.hereNow > 0 ? (
+              {othersHere(selected) > 0 ? (
                 <Tag
-                  label={i18n.plural("bars.hereNow", selected.hereNow)}
+                  label={i18n.plural("bars.hereNow", othersHere(selected))}
                   tone="ok"
                 />
               ) : null}

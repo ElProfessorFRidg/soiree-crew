@@ -1,4 +1,5 @@
 import { router } from "expo-router";
+import * as Notifications from "expo-notifications";
 import { useEffect, useRef, useState } from "react";
 import { Image, Platform, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, SlideInLeft, SlideInRight, useAnimatedStyle, withTiming } from "react-native-reanimated";
@@ -7,21 +8,25 @@ import { useT } from "@/i18n";
 import { easings } from "@/motion/easing";
 import { haptic } from "@/motion/haptics";
 import { AccountStep } from "@/onboarding/AccountStep";
+import { BackStep } from "@/onboarding/BackStep";
 import { ConsentPanel } from "@/onboarding/ConsentPanel";
-import { ageFromBirthDate, bodyDraft, freshDraft, nextStep, previousStep, progress, visibleSteps, type FlowContext, type OnboardingDraft, type Step } from "@/onboarding/flow";
+import { ageFromBirthDate, bodyDraft, freshDraft, nextStep, previousStep, progress, resumeStep, type FlowContext, type OnboardingDraft, type Step } from "@/onboarding/flow";
 import { CrewStep } from "@/onboarding/CrewStep";
-import { BacStep, BirthStep, commitBirthDate, PhotoStep } from "@/onboarding/IdentitySteps";
+import { skipArrival } from "@/onboarding/skipArrival";
+import { liveRoute } from "@/party/rules";
+import { BacStep, PhotoStep } from "@/onboarding/IdentitySteps";
 import { removeProfilePhoto, uploadProfilePhoto } from "@/onboarding/profilePhoto";
 import { askForReminders, NotificationsStep } from "@/onboarding/NotificationsStep";
-import { ClosingStep, LocationStep, RegionStep, VisibilityStep } from "@/onboarding/SetupSteps";
+import { ClosingStep, VisibilityStep } from "@/onboarding/SetupSteps";
 import { isVisibilityKey } from "@/onboarding/visibility";
 import { ValueCards } from "@/onboarding/ValueCards";
 import { draftFromProfile, saveProfile } from "@/profile/saveProfile";
+import { useCrewData } from "@/server/crewData";
+import { useLastAccount } from "@/server/lastAccount";
 import { usePendingInvite } from "@/server/pendingInvite";
+import { useRestore } from "@/server/restore";
 import { useSession } from "@/server/session";
 import { useAppStore } from "@/state/store";
-import { askPermission } from "@/system/askPermission";
-import { openAppSettings } from "@/system/permissions";
 import { useTheme } from "@/theme";
 import { Button, IconButton } from "@/ui/Button";
 import { Panel } from "@/ui/controls";
@@ -30,12 +35,12 @@ import { Screen } from "@/ui/Screen";
 import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
 
-// O-01 to O-05, PREF-02, PROF-01, PROF-02, SEC-08: the arrival flow of the Arrivee board as one
-// continuous run, a question per screen: account, date of birth, photo, consent, body profile, the
-// settings read from the phone, the five visibility choices, the crew, the permissions one by one and the
-// finished card. Every answer is written to the app store (and the server when it has one) as it is
-// given, so a closed app reopens on the screen it stopped at. Consent comes before the weight is
-// typed (SEC-08, ADR 0006).
+// O-01 to O-05, PROF-01, PROF-02, SEC-08: the arrival flow of the Arrivee board as one continuous run, a
+// question per screen: account, photo, consent, body profile, the five visibility choices, the crew, the
+// notifications and the finished card. Someone back to an account that existed gets one screen that says
+// what came back, and only the questions their account cannot answer. Every answer is written to the app
+// store (and the server when it has one) as it is given, so a closed app reopens on the screen it stopped
+// at. Consent comes before the weight is typed (SEC-08, ADR 0006).
 
 const appIcon = require("../../assets/icon.png") as number;
 
@@ -78,20 +83,28 @@ function DraftBanner({ onClose }: { onClose: () => void }) {
 
 function initialDraft(): OnboardingDraft {
   const { onboarding, profile } = useAppStore.getState();
-  return onboarding ?? freshDraft(draftFromProfile(profile), profile?.healthConsentAt != null);
+  if (onboarding) return onboarding;
+  const fresh = freshDraft(draftFromProfile(profile), profile?.healthConsentAt != null);
+  // iOS keeps the session when the app is deleted: whoever reinstalls is already signed in.
+  return useSession.getState().session ? { ...fresh, step: "back", existing: true } : fresh;
 }
 
 export default function Onboarding() {
   const i18n = useT();
-  const preferences = useAppStore((state) => state.preferences);
   const stored = useAppStore((state) => state.onboarding);
   const session = useSession((state) => state.session);
   const [forward, setForward] = useState(true);
   const [finishing, setFinishing] = useState(false);
   const leavingAccount = useRef(false);
   const completed = useRef(false);
-  const [committing, setCommitting] = useState(false);
-  const [tooYoung, setTooYoung] = useState(false);
+  // Read once: an answer given on the notifications step must not remove that step from under the person.
+  const [notificationsAnswered, setNotificationsAnswered] = useState(false);
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    void Notifications.getPermissionsAsync()
+      .then((answer) => setNotificationsAnswered(answer.granted || !answer.canAskAgain))
+      .catch(() => undefined);
+  }, []);
   const [restored, setRestored] = useState(() => {
     const draft = useAppStore.getState().onboarding;
     const found = !restoreAnnounced && draft !== null && draft.step !== "welcome";
@@ -123,34 +136,30 @@ export default function Onboarding() {
   const context: FlowContext = {
     signedIn: session !== null,
     accountVisited: draft.accountVisited,
-    accountFirst: draft.accountMode === "signin",
+    existing: draft.existing,
+    hasCrew: draft.hasCrew,
     health: draft.health,
     // Still true on the step itself, where accepting uses the invite up.
     invited: draft.step === "crew" || (pendingInvite !== null && pendingInvite.server === session?.url),
     notificationsSupported: Platform.OS !== "web",
-    locationSupported: Platform.OS !== "web",
+    notificationsAnswered,
   };
-  // Older builds saved a separate "birth" step that is now part of account creation.
-  // Never throw an in-progress user back to the welcome page after an update.
-  const step: Step = visibleSteps(context).includes(draft.step)
-    ? draft.step
-    : draft.step === "birth"
-      ? (session ? "photo" : draft.accountVisited ? "account" : "welcome")
-      : "welcome";
+  const step: Step = resumeStep(draft.step, context);
   const after = nextStep(step, context);
   const name = session?.displayName ?? "";
   const personId = session?.userId ?? "me";
 
-  const finish = () => {
+  const finish = (route?: "/health-consent" | "/chat/backup") => {
     if (completed.current || useAppStore.getState().onboardedAt !== null) return;
     completed.current = true;
     useAppStore.setState((state) => ({
       onboardedAt: Date.now(),
       onboarding: null,
-      profilePhoto: draft.photo,
-      firstRun: state.firstRun.active ? state.firstRun : { ...state.firstRun, active: true },
+      // Back to an account: its photo came with it, and its first steps were made long ago.
+      ...(draft.existing ? {} : { profilePhoto: draft.photo, firstRun: { ...state.firstRun, active: true } }),
     }));
     router.replace("/(tabs)");
+    if (route) router.push(route);
   };
   const go = (next: Step | "done", isForward = true) => {
     if (next === "done") {
@@ -163,8 +172,10 @@ export default function Onboarding() {
     update({ step: next });
   };
   const advance = () => go(nextStep(step, context));
+  // Signed in, nothing before the first question can be changed any more: no arrow that leads nowhere.
+  const before = previousStep(step, context);
+  const previous = before === "welcome" && session ? null : before;
   const back = () => {
-    const previous = step === "account" && draft.accountReturn ? draft.accountReturn : previousStep(step, context);
     if (previous) go(previous, false);
   };
   const leaveAccount = () => {
@@ -174,15 +185,11 @@ export default function Onboarding() {
     const stored = useAppStore.getState().onboarding;
     if (stored?.step !== "account") return;
     leavingAccount.current = true;
-    const target = stored.accountReturn && stored.accountReturn !== "account"
-      ? stored.accountReturn : "photo";
     useAppStore.setState((state) => ({
-      onboarding: { ...draftOf(state.onboarding), step: target, accountReturn: null, savedAt: Date.now() },
+      onboarding: { ...draftOf(state.onboarding), step: stored.existing ? "back" : "photo", savedAt: Date.now() },
     }));
     setForward(true);
     setRestored(false);
-    // Someone is waiting for them: the invite opens now, the rest of the questions can wait.
-    if (useSession.getState().session && usePendingInvite.getState().invite) router.replace("/join");
   };
 
   // Making or opening the account moves on by itself, to where the account was asked from. A
@@ -190,6 +197,8 @@ export default function Onboarding() {
   useEffect(() => {
     if (step !== "account") leavingAccount.current = false;
     if (session && step === "account") leaveAccount();
+    // The session was read from the phone after this screen opened.
+    if (session && step === "welcome") update({ existing: true, step: "back" });
     // leaveAccount only changes the draft.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, step]);
@@ -210,63 +219,22 @@ export default function Onboarding() {
   }, [session, draft.photo, draft.photoSent]);
 
   const next = i18n.t("onboarding.next");
-  const askLocation = async () => {
-    setFinishing(true);
-    const answer = await askPermission("location", "checkin").finally(() => setFinishing(false));
-    update({
-      permissions: {
-        ...draft.permissions,
-        location: answer.granted ? "granted" : "skipped",
-      },
-    });
-    if (!answer.granted && !answer.declined) {
-      showToast({
-        message: i18n.t("journey.locDenied"),
-        durationMs: 8_000,
-        ...(answer.canAskAgain
-          ? {}
-          : {
-              action: {
-                label: i18n.t("common.openSettings"),
-                onPress: openAppSettings,
-              },
-            }),
-      });
-    }
-    advance();
-  };
-
   const footer = (() => {
     switch (step) {
       case "welcome":
         return null;
       case "account":
         return <Button label={i18n.t("onboarding.guest")} variant="outline" height={48} onPress={leaveAccount} />;
-      case "birth":
+      case "back":
         return (
           <Button
-            label={next}
+            label={i18n.t("onboarding.back.go")}
             height={56}
-            loading={committing}
-            disabled={draft.birthDate === null}
             onPress={() => {
-              if (draft.birthDate === null) return;
-              setCommitting(true);
-              void commitBirthDate(draft.birthDate, preferences.legalCountry)
-                .then((result) => {
-                  if (result === "ok") {
-                    setTooYoung(false);
-                    advance();
-                  } else if (result === "under") {
-                    haptic.error();
-                    setTooYoung(true);
-                  } else
-                    showToast({
-                      tone: "danger",
-                      message: i18n.t("crew.offline"),
-                    });
-                })
-                .finally(() => setCommitting(false));
+              // Not known yet: the Crew tab asks, never this screen.
+              const hasCrew = useRestore.getState().state !== "done" || useCrewData.getState().crews.length > 0;
+              update({ hasCrew });
+              go(nextStep("back", { ...context, hasCrew }));
             }}
           />
         );
@@ -312,8 +280,6 @@ export default function Onboarding() {
             }}
           />
         );
-      case "region":
-        return <Button label={next} height={56} onPress={advance} />;
       case "notifications":
         return (
           <Button
@@ -335,27 +301,10 @@ export default function Onboarding() {
             }}
           />
         );
-      case "location":
-        return (
-          <View style={styles.footer}>
-            <Button label={i18n.t("journey.locAllow")} height={56} loading={finishing} onPress={() => void askLocation()} />
-            <Button
-              label={i18n.t("journey.locSkip")}
-              variant="outline"
-              height={48}
-              onPress={() => {
-                update({
-                  permissions: { ...draft.permissions, location: "skipped" },
-                });
-                advance();
-              }}
-            />
-          </View>
-        );
       case "crew":
         return <Button label={i18n.t("journey.crewSkip")} variant="outline" height={48} onPress={advance} />;
       case "closing":
-        return <Button label={i18n.t("journey.closingGo")} height={56} onPress={finish} />;
+        return <Button label={i18n.t("journey.closingGo")} height={56} onPress={() => finish()} />;
       default: {
         // The five visibility screens: nothing is pre-ticked, so Continue waits for a tap on one of the four.
         const answered = isVisibilityKey(step) && draft.visibility[step] !== undefined;
@@ -374,9 +323,11 @@ export default function Onboarding() {
       <View style={styles.stack}>
       {step !== "welcome" ? (
         <>
-          <View style={styles.top}>
-            <IconButton icon="back" accessibilityLabel={i18n.t("common.back")} onPress={back} />
-          </View>
+          {previous ? (
+            <View style={styles.top}>
+              <IconButton icon="back" accessibilityLabel={i18n.t("common.back")} onPress={back} />
+            </View>
+          ) : null}
           <Progress index={index} total={total} />
         </>
       ) : null}
@@ -389,7 +340,6 @@ export default function Onboarding() {
               update({
                 accountMode: "create",
                 accountVisited: true,
-                accountReturn: null,
               });
               go("account");
             }}
@@ -397,25 +347,30 @@ export default function Onboarding() {
               update({
                 accountMode: "signin",
                 accountVisited: true,
-                accountReturn: null,
               });
               go("account");
             }}
             onGuest={() => go(nextStep("welcome", context))}
           />
         ) : null}
-        {step === "account" ? <AccountStep mode={draft.accountMode} onModeChange={(accountMode) => update({ accountMode })} birthDate={draft.birthDate} onAuthenticated={leaveAccount} /> : null}
-        {step === "birth" ? (
-          <BirthStep
-            birthDate={draft.birthDate}
-            country={preferences.legalCountry}
-            tooYoung={tooYoung}
-            onChange={(birthDate) => {
-              setTooYoung(false);
-              update({ birthDate });
+        {step === "account" ? (
+          <AccountStep
+            mode={draft.accountMode}
+            onModeChange={(accountMode) => update({ accountMode })}
+            draft={draft.account}
+            onDraft={(account) => update({ account, birthDate: account.birthDate })}
+            onAccount={({ existing, joined }) => update({ existing, ...(joined ? { hasCrew: true } : {}) })}
+            onAuthenticated={leaveAccount}
+            onParty={(partyId) => {
+              // Someone is waiting for them: the party opens now, the rest of the questions can wait.
+              completed.current = true;
+              skipArrival();
+              router.replace("/(tabs)");
+              router.push(liveRoute(partyId));
             }}
           />
         ) : null}
+        {step === "back" ? <BackStep name={name} personId={personId} onOpen={finish} /> : null}
         {step === "photo" ? (
           <PhotoStep
             photo={draft.photo}
@@ -434,7 +389,6 @@ export default function Onboarding() {
           </>
         ) : null}
         {step === "bac" ? <BacStep draft={body} onChange={(profile) => update({ profile, profileEdited: true })} birthDate={draft.birthDate} /> : null}
-        {step === "region" ? <RegionStep /> : null}
         {isVisibilityKey(step) ? (
           <VisibilityStep
             item={step}
@@ -452,7 +406,6 @@ export default function Onboarding() {
         ) : null}
         {step === "crew" ? <CrewStep onDone={advance} doneLabel={next} /> : null}
         {step === "notifications" ? <NotificationsStep health={draft.health} /> : null}
-        {step === "location" ? <LocationStep /> : null}
         {step === "closing" ? (
           <ClosingStep name={name || i18n.t("journey.previewYou")} username={session?.username ?? null} personId={personId} photo={draft.photo} age={age} visibility={draft.visibility} />
         ) : null}
@@ -472,6 +425,7 @@ function draftOf(stored: OnboardingDraft | null): OnboardingDraft {
 
 function Welcome({ onCreate, onSignIn, onGuest, signedIn }: { onCreate: () => void; onSignIn: () => void; onGuest: () => void; signedIn: boolean }) {
   const i18n = useT();
+  const cameBack = useLastAccount((state) => state.server !== null);
   return (
     <View style={styles.welcome}>
       <Image source={appIcon} style={styles.welcomeIcon} accessibilityIgnoresInvertColors />
@@ -484,12 +438,14 @@ function Welcome({ onCreate, onSignIn, onGuest, signedIn }: { onCreate: () => vo
           <Button label={i18n.t("onboarding.next")} height={56} onPress={onGuest} />
         ) : (
           <>
-            <Button label={i18n.t("onboarding.createAccount")} height={56} onPress={onCreate} />
-            <Button label={i18n.t("onboarding.guest")} variant="secondary" height={52} onPress={onGuest} />
+            {/* Someone signed out of this phone: the way back in comes first. */}
+            {cameBack ? <Button label={i18n.t("onboarding.haveAccount")} height={56} onPress={onSignIn} /> : null}
+            <Button label={i18n.t("onboarding.createAccount")} variant={cameBack ? "secondary" : "primary"} height={cameBack ? 52 : 56} onPress={onCreate} />
+            {cameBack ? null : <Button label={i18n.t("onboarding.haveAccount")} variant="secondary" height={52} onPress={onSignIn} />}
+            <Button label={i18n.t("onboarding.guest")} variant="outline" height={48} onPress={onGuest} />
             <Text variant="small" align="center">
               {i18n.t("onboarding.guestHint")}
             </Text>
-            <Button label={i18n.t("onboarding.haveAccount")} variant="outline" height={48} onPress={onSignIn} />
           </>
         )}
       </View>

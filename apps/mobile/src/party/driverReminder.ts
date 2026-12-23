@@ -6,6 +6,7 @@ import { showFailure } from "@/server/errors";
 import { useSession } from "@/server/session";
 import { useAppStore } from "@/state/store";
 import { showToast } from "@/ui/Toast";
+import { currentParty } from "./rules";
 
 /** A drink logged this long after it was drunk is a catch-up, not a drink in hand: still worth the reminder. */
 const FRESH_MS = 3 * 60 * 60_000;
@@ -15,8 +16,7 @@ function drivingParty(): string | null {
   const me = useSession.getState().session?.userId;
   if (!me) return null;
   const { parties, live } = useCrewData.getState();
-  const now = Date.now();
-  const party = parties.find((p) => p.myResponse === "going" && p.closedAt === null && p.startsAt <= now && p.endsAt >= now);
+  const party = currentParty(parties, Date.now());
   if (!party) return null;
   return live[party.id]?.members.find((m) => m.userId === me)?.designatedDriver ? party.id : null;
 }

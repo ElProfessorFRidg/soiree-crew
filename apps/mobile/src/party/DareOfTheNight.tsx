@@ -4,10 +4,11 @@ import { nightKey } from "@crew/units";
 import { refreshCrewCards, useCrewCards } from "@/games/crewCards";
 import { deckLanguage } from "@/games/i18n";
 import { useT } from "@/i18n";
-import { useLiveParty } from "@/server/crewData";
+import { useAmHome, useLiveParty } from "@/server/crewData";
 import { useAppStore } from "@/state/store";
 import { Panel } from "@/ui/controls";
 import { Text } from "@/ui/Text";
+import { dareTime } from "./rules";
 
 /** Same night, same dare: a stable pick from the night's date, so the whole crew sees one. */
 function pick<T>(items: readonly T[], seed: string): T | undefined {
@@ -26,6 +27,7 @@ const standalone = (text: string) => !text.includes("{");
 export function DareOfTheNight({ now }: { now: number }) {
   const i18n = useT();
   const live = useLiveParty();
+  const home = useAmHome();
   const boundary = useAppStore((state) => state.preferences.dayBoundaryHour);
   // The cards are the crew's own: a guest gets the app's deck.
   const crewId = live && !live.party.guest && !live.party.withoutCrew ? live.party.crewId : undefined;
@@ -33,7 +35,7 @@ export function DareOfTheNight({ now }: { now: number }) {
   useEffect(() => {
     if (crewId) void refreshCrewCards(crewId).catch(() => undefined);
   }, [crewId]);
-  if (!live) return null;
+  if (!live || !dareTime(live.party.kind, home, new Date(now).getHours(), boundary)) return null;
   const own = (cards ?? []).filter((c) => c.status === "approved" && c.kind === "dare" && c.level === "normal" && standalone(c.text)).map((c) => c.text);
   const dares = own.length ? own : contentFor(deckLanguage(i18n.language)).truthDare.dare.normal.filter(standalone);
   const night = nightKey(now, -new Date(now).getTimezoneOffset(), boundary);

@@ -2,20 +2,22 @@ import { router } from "expo-router";
 import { useEffect } from "react";
 import { Linking, StyleSheet, View } from "react-native";
 import { POISONING_CARD_THRESHOLD } from "@crew/bac";
-import { palette } from "@crew/design-tokens";
+import { palette, size } from "@crew/design-tokens";
 import { breathRatio, countryRules, formatBacValue } from "@crew/units";
 import { useT, type Translator } from "@/i18n";
-import { formatClock } from "@/i18n/format";
+import { formatClock, formatDuration } from "@/i18n/format";
 import { haptic } from "@/motion/haptics";
-import { hostsAtHome, refreshLiveParty, setPartyStatus, useCrewData, useEndedParty, useLiveParty, type LiveMember } from "@/server/crewData";
+import { refreshLiveParty, sayStillOut, setPartyStatus, useCrewData, useEndedParty, useLiveParty, useStillOut, type LiveMember } from "@/server/crewData";
 import { showFailure } from "@/server/errors";
 import { useSession } from "@/server/session";
 import { useNow } from "@/state/hooks";
+import { useLevelNow } from "@/state/levelNow";
 import { useAppStore } from "@/state/store";
 import { Button } from "@/ui/Button";
 import { Panel } from "@/ui/controls";
 import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
+import { homeCheckView, liveRoute, silenceMs } from "./rules";
 
 export const mapUrl = (p: { lat: number; lng: number }) => `https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lng}#map=18/${p.lat}/${p.lng}`;
 
@@ -34,7 +36,7 @@ function DangerCard({ member, partyId, i18n }: { member: LiveMember; partyId: st
       <Button label={i18n.t("party.callEmergency", { number })} icon="phone" variant="danger" height={52} onPress={() => void Linking.openURL(`tel:${number}`)} />
       <View style={styles.row}>
         <Button label={i18n.t("party.sos")} icon="alert" variant="secondary" height={48} style={styles.flex} onPress={() => router.push("/sos")} />
-        <Button label={i18n.t("unwell.see")} icon="pin" variant="outline" height={48} style={styles.flex} onPress={() => router.push({ pathname: "/live", params: { id: partyId } })} />
+        <Button label={i18n.t("unwell.see")} icon="pin" variant="outline" height={48} style={styles.flex} onPress={() => router.push(liveRoute(partyId))} />
       </View>
     </Panel>
   );
@@ -43,11 +45,10 @@ function DangerCard({ member, partyId, i18n }: { member: LiveMember; partyId: st
 /** N-29 and QOL-10: no sign of life for longer than the party allows; a low battery is said, not hidden. */
 function QuietCard({ member, partyId, now, i18n }: { member: LiveMember; partyId: string; now: number; i18n: Translator }) {
   const hourCycle = useAppStore((state) => state.preferences.hourCycle);
-  const minutes = member.lastActivityAt ? Math.round((now - member.lastActivityAt) / 60_000) : 0;
   return (
     <Panel tint="amber" style={styles.panel}>
       <Text variant="h3" accessibilityLiveRegion="polite">
-        {i18n.t("nightAlerts.quietTitle", { name: member.displayName, minutes })}
+        {i18n.t("nightAlerts.quietTitle", { name: member.displayName, duration: formatDuration(silenceMs(member, now), i18n.language) })}
       </Text>
       {member.batteryLow ? (
         <Text variant="small">
@@ -58,7 +59,7 @@ function QuietCard({ member, partyId, now, i18n }: { member: LiveMember; partyId
         {member.lastKnown ? (
           <Button label={i18n.t("nightAlerts.lastKnown")} icon="pin" variant="secondary" height={48} style={styles.flex} onPress={() => void Linking.openURL(mapUrl(member.lastKnown!))} />
         ) : null}
-        <Button label={i18n.t("unwell.see")} variant="outline" height={48} style={styles.flex} onPress={() => router.push({ pathname: "/live", params: { id: partyId } })} />
+        <Button label={i18n.t("unwell.see")} variant="outline" height={48} style={styles.flex} onPress={() => router.push(liveRoute(partyId))} />
       </View>
     </Panel>
   );
@@ -69,29 +70,38 @@ function HomeCheck({ i18n, now }: { i18n: Translator; now: number }) {
   const ended = useEndedParty(now);
   const live = useCrewData((state) => (ended ? state.live[ended.id] : undefined));
   const me = useSession((state) => state.session?.userId);
+  const stillOutUntil = useStillOut((state) => (ended ? (state[ended.id] ?? 0) : 0));
+  const big = useLevelNow((state) => state.level === 3);
   useEffect(() => {
     if (ended) void refreshLiveParty(ended.id).catch(() => undefined);
   }, [ended?.id]);
   if (!ended || !live) return null;
-  const going = live.members.filter((m) => m.response === "going");
-  const mine = going.find((m) => m.userId === me);
-  const missing = going.filter((m) => m.userId !== me && m.homeSafeAt === null && !hostsAtHome(ended, m.userId));
-  const asked = mine !== undefined && mine.homeSafeAt === null && !hostsAtHome(ended, me);
+  const { missing, ...view } = homeCheckView(live.members, me, ended);
+  const asked = view.asked && stillOutUntil <= now;
   if (!asked && missing.length === 0) return null;
   return (
     <Panel {...(asked ? { tint: "amber" as const } : {})} style={styles.panel}>
       {asked ? (
         <>
-          <Text variant="h3">{i18n.t("homeCheck.title", { party: ended.name })}</Text>
+          <Text variant="h3">{i18n.t("homeCheck.title", { party: ended.name || i18n.t(`newParty.moods.${ended.mood}`) })}</Text>
           <Button
             label={i18n.t("live.imHome")}
             icon="home"
-            height={56}
+            height={big ? size.levelThreeTarget : 56}
             onPress={() => {
               haptic.confirmed();
               void setPartyStatus(ended.id, { homeSafe: true })
                 .then(() => showToast({ message: i18n.t("party.homeMarked") }))
                 .catch(showFailure(i18n));
+            }}
+          />
+          <Button
+            label={i18n.t("homeCheck.stillOut")}
+            variant="secondary"
+            height={big ? size.levelThreeTarget : 48}
+            onPress={() => {
+              haptic.select();
+              void sayStillOut(ended.id).catch(showFailure(i18n));
             }}
           />
         </>

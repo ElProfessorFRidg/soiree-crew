@@ -8,9 +8,11 @@ import { useCrewNames } from "@/crew/names";
 import { haptic } from "@/motion/haptics";
 import { usePeople } from "@/party/people";
 import { ApiError } from "@/server/api";
-import { useCrewData, useLiveParty } from "@/server/crewData";
-import { createPool, fetchPartySpend, fetchPools, fetchRounds, type PoolSummary, type RoundsState } from "@/server/moneyData";
+import { useLiveParty } from "@/server/crewData";
+import { useDefaultGroup } from "@/server/defaultCrew";
+import { createPool, fetchFormerPools, fetchPartySpend, fetchPools, fetchRounds, type FormerPool, type PoolSummary, type RoundsState } from "@/server/moneyData";
 import { checkBudget } from "@/money/budgetAlert";
+import { budgetLine, foldPools } from "@/money/pools";
 import { Chip } from "@/ui/controls";
 import { useSession } from "@/server/session";
 import { setPreferences } from "@/state/preferences";
@@ -49,8 +51,8 @@ function useTonightSpent(partyId: string | undefined, currency: string, refresh:
 }
 
 /** An older server refuses a guest whose party has no pot yet: for them there is simply none. */
-const noneYet = (error: unknown): { pools: PoolSummary[] } => {
-  if (error instanceof ApiError && error.failure.kind === "http" && error.failure.status === 404) return { pools: [] };
+const noneYet = (error: unknown): { pools: PoolSummary[]; former: FormerPool[] } => {
+  if (error instanceof ApiError && error.failure.kind === "http" && error.failure.status === 404) return { pools: [], former: [] };
   throw error;
 };
 
@@ -58,15 +60,16 @@ export default function MoneyScreen() {
   const i18n = useT();
   const theme = useTheme();
   const { crewId } = useLocalSearchParams<{ crewId?: string }>();
-  const crews = useCrewData((state) => state.crews);
   const live = useLiveParty();
   // The pots are the crew's I came from, or the party's: a night without a crew has its own.
   const party = live?.party;
-  const groupId = crewId ?? (party && (party.withoutCrew || party.guest || crews.some((c) => c.id === party.crewId)) ? party.crewId : crews[0]?.id);
+  const groupId = useDefaultGroup(crewId);
   const people = usePeople(groupId, party?.crewId === groupId ? party?.id : null);
   const me = useSession((state) => state.session?.userId);
   const preferences = useAppStore((state) => state.preferences);
   const [pools, setPools] = useState<PoolSummary[]>([]);
+  const [former, setFormer] = useState<FormerPool[]>([]);
+  const [showFolded, setShowFolded] = useState(false);
   const [rounds, setRounds] = useState<RoundsState | null>(null);
   const [poolName, setPoolName, clearPoolName] = useDraft("money:pool-name");
   const [poolId, renewPoolId] = useFormId();
@@ -88,14 +91,21 @@ export default function MoneyScreen() {
     if (previousContext.current !== context) {
       previousContext.current = context;
       setPools([]);
+      setFormer([]);
       setRounds(null);
     }
     const [poolResult, roundResult] = await Promise.allSettled([
-      crewKey ? fetchPools(crewKey).catch(noneYet) : Promise.resolve({ pools: [] as PoolSummary[] }),
+      // Without a crew only the pools of the ones I left remain; an older server does not know them.
+      crewKey
+        ? fetchPools(crewKey).catch(noneYet)
+        : fetchFormerPools().then((data) => ({ pools: [] as PoolSummary[], former: data.former })).catch(() => ({ pools: [] as PoolSummary[], former: [] as FormerPool[] })),
       partyKey ? fetchRounds(partyKey) : Promise.resolve(null),
     ]);
     if (request !== requestGeneration.current) return;
-    if (poolResult.status === "fulfilled") setPools(poolResult.value.pools);
+    if (poolResult.status === "fulfilled") {
+      setPools(poolResult.value.pools);
+      setFormer(poolResult.value.former ?? []);
+    }
     if (roundResult.status === "fulfilled") setRounds(roundResult.value);
     setLoadError(poolResult.status === "rejected" || roundResult.status === "rejected");
     setRefresh((n) => n + 1);
@@ -111,6 +121,28 @@ export default function MoneyScreen() {
   const ratio = budget && spent !== null ? spent / budget : 0;
   const crewName = useCrewNames(groupId);
   const nextPayer = rounds?.present.find((p) => p.userId === rounds.nextPayerId);
+  const line = budgetLine(!!partyKey, spent);
+  const { shown, folded } = foldPools(pools, Date.now());
+  const poolRows = (list: readonly (PoolSummary | FormerPool)[]) => (
+    <View>
+      {list.map((pool, index) => (
+        <Row
+          key={pool.id}
+          title={"crewName" in pool ? `${pool.name} · ${pool.crewName}` : pool.name}
+          subtitle={
+            pool.myBalance > 0
+              ? i18n.t("money.owedToYou", { amount: money(pool.myBalance, pool.currency) })
+              : pool.myBalance < 0
+                ? i18n.t("money.youOwe", { amount: money(-pool.myBalance, pool.currency) })
+                : i18n.t("money.settled")
+          }
+          trailing={<Icon name="chev" color={theme.textMuted} />}
+          onPress={() => router.push({ pathname: "/pool", params: { id: pool.id } })}
+          last={index === list.length - 1}
+        />
+      ))}
+    </View>
+  );
   const nextName = nextPayer ? crewName(nextPayer.userId, nextPayer.name) : undefined;
 
   return (
@@ -137,7 +169,13 @@ export default function MoneyScreen() {
         <Text variant="h3">{i18n.t("money.budget")}</Text>
         {budget ? (
           <>
-            <Text>{spent === null ? i18n.t("common.waitingNetwork") : i18n.t("money.budgetSpent", { spent: money(spent), budget: money(budget) })}</Text>
+            <Text>
+              {line === "perNight"
+                ? i18n.t("money.budgetPerNight", { budget: money(budget) })
+                : line === "waiting"
+                  ? i18n.t("common.waitingNetwork")
+                  : i18n.t("money.budgetSpent", { spent: money(spent ?? 0), budget: money(budget) })}
+            </Text>
             {/* Budget bar colours from DESIGN.md §4: ok under 70 %, amber to 90 %, danger beyond. */}
             {spent !== null ? <View style={[styles.bar, { backgroundColor: theme.surfaceRaised }]}>
               <View
@@ -148,7 +186,7 @@ export default function MoneyScreen() {
                 }}
               />
             </View> : null}
-            {spent === null ? null : ratio >= 1 ? (
+            {line === "waiting" ? null : ratio >= 1 ? (
               <Text color={theme.danger}>{i18n.t("money.budgetOver")}</Text>
             ) : ratio >= 0.9 ? (
               <Text color={theme.amberText}>{i18n.t("money.budgetNear")}</Text>
@@ -183,24 +221,20 @@ export default function MoneyScreen() {
 
       <Text variant="label">{i18n.t("money.pools")}</Text>
       {!loadError && pools.length === 0 ? <Text>{i18n.t("money.noPool")}</Text> : null}
-      <View>
-        {pools.map((pool, index) => (
-          <Row
-            key={pool.id}
-            title={pool.name}
-            subtitle={
-              pool.myBalance > 0
-                ? i18n.t("money.owedToYou", { amount: money(pool.myBalance, pool.currency) })
-                : pool.myBalance < 0
-                  ? i18n.t("money.youOwe", { amount: money(-pool.myBalance, pool.currency) })
-                  : i18n.t("money.settled")
-            }
-            trailing={<Icon name="chev" color={theme.textMuted} />}
-            onPress={() => router.push({ pathname: "/pool", params: { id: pool.id } })}
-            last={index === pools.length - 1}
-          />
-        ))}
-      </View>
+      {poolRows(shown)}
+      {folded.length ? (
+        showFolded ? (
+          poolRows(folded)
+        ) : (
+          <Button label={i18n.plural("money.oldPools", folded.length)} variant="outline" height={44} onPress={() => setShowFolded(true)} />
+        )
+      ) : null}
+      {former.length ? (
+        <>
+          <Text variant="label">{i18n.t("money.formerPools")}</Text>
+          {poolRows(former)}
+        </>
+      ) : null}
 
       {groupId && people.length ? (
         <Panel>

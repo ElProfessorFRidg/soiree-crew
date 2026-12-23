@@ -1,4 +1,4 @@
-import { useSession } from "./session";
+import { endSession, useSession } from "./session";
 import { RequestCooldown, retryAfterMs } from "@/ui/pure/requestCooldown";
 import { publicReads } from "@/ui/pure/readCache";
 import { Platform } from "react-native";
@@ -126,6 +126,10 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
     const error = fail(failure);
     reportCompatibility({ ...compatibility, origin, feature, method, code: error.diagnostic.code, status: response.status });
     throw error;
+  }
+  // Only this session's own token counts: a wrong password is a 401 too, and says nothing about it.
+  if (response.status === 401 && token && token === session?.token && sameServer && (code === "unauthenticated" || code === "session_revoked")) {
+    void endSession(token, code === "session_revoked");
   }
   if (!response.ok) throw fail({ kind: "http", status: response.status, code });
   incompatible.delete(featureKey);

@@ -8,8 +8,12 @@ import { keepGroup, refreshLiveParty, useCrewData } from "@/server/crewData";
 import { showFailure } from "@/server/errors";
 import { useSession } from "@/server/session";
 import { answerCrewOffer, type CrewOffer } from "@/server/socialData";
+import { peopleText } from "./sosReach";
 import { Button } from "@/ui/Button";
-import { Panel } from "@/ui/controls";
+import { confirmAction } from "@/ui/confirm";
+import { useTheme } from "@/theme";
+import { Panel, Row } from "@/ui/controls";
+import { Icon } from "@/ui/Icon";
 import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
 
@@ -30,8 +34,12 @@ export function useCanKeep(partyId: string | undefined): boolean {
 /** The people of that night become a crew, once each of them agrees. Never a reminder: it waits here, and goes once done. */
 export function KeepGroup({ partyId }: { partyId: string }) {
   const i18n = useT();
-  // The night already has a name: one tap keeps the group, typing is for who wants another.
-  const [name, setName] = useState(() => useCrewData.getState().parties.find((p) => p.id === partyId)?.name ?? "");
+  // Named after its people: one tap keeps the group, and two kept Saturdays do not look the same.
+  const [name, setName] = useState(() => {
+    const me = useSession.getState().session?.userId;
+    const there = (useCrewData.getState().live[partyId]?.members ?? []).filter((m) => m.response === "going");
+    return peopleText([...there.filter((m) => m.userId === me), ...there.filter((m) => m.userId !== me)].map((m) => m.displayName), i18n).slice(0, 40).trim();
+  });
   const [busy, setBusy] = useState(false);
   const keep = () => {
     setBusy(true);
@@ -54,14 +62,38 @@ export function KeepGroup({ partyId }: { partyId: string }) {
   );
 }
 
+/** On the first screen: that a group waits for my answer, which is given in the Crew tab, away from the doors of tonight. */
+export function CrewOfferRow({ offer }: { offer: CrewOffer }) {
+  const i18n = useT();
+  const theme = useTheme();
+  return (
+    <Panel>
+      <Row
+        title={offer.name}
+        subtitle={offer.from ? i18n.t("keepGroup.waiting", { name: offer.from }) : i18n.t("keepGroup.waitingPlain")}
+        leading={<Icon name="users" color={theme.textMuted} />}
+        trailing={<Icon name="chev" color={theme.textMuted} />}
+        onPress={() => router.push("/(tabs)/crew")}
+        last
+      />
+    </Panel>
+  );
+}
+
 /** Someone kept the group of a night I was at: I am in it only if I say yes. */
 export function CrewOfferCard({ offer }: { offer: CrewOffer }) {
   const i18n = useT();
   const [busy, setBusy] = useState<"yes" | "no" | null>(null);
-  const answer = (accept: boolean) => {
+  const answer = async (accept: boolean) => {
+    // A no is final, for me and for whoever asked.
+    if (!accept && !(await confirmAction({ title: i18n.t("keepGroup.refuseConfirm", { name: offer.name }), confirmLabel: i18n.t("crew.refuse"), cancelLabel: i18n.t("permissions.notNow") }))) return;
     setBusy(accept ? "yes" : "no");
     answerCrewOffer(offer.crewId, accept)
-      .then(() => (accept ? haptic.confirmed() : haptic.select()))
+      .then(() => {
+        if (!accept) return haptic.select();
+        haptic.confirmed();
+        showToast({ message: i18n.t("arrival.joined", { crew: offer.name }) });
+      })
       .catch(showFailure(i18n))
       .finally(() => setBusy(null));
   };
@@ -70,8 +102,8 @@ export function CrewOfferCard({ offer }: { offer: CrewOffer }) {
       <Text variant="h3">{offer.name}</Text>
       <Text variant="small">{offer.from ? i18n.t("keepGroup.offer", { name: offer.from }) : i18n.t("keepGroup.offerPlain")}</Text>
       <View style={styles.actions}>
-        <Button label={i18n.t("crew.refuse")} variant="outline" height={48} style={styles.flex} disabled={busy !== null} loading={busy === "no"} onPress={() => answer(false)} />
-        <Button label={i18n.t("crew.join")} height={48} style={styles.flex} disabled={busy !== null} loading={busy === "yes"} onPress={() => answer(true)} />
+        <Button label={i18n.t("crew.refuse")} variant="outline" height={48} style={styles.flex} disabled={busy !== null} loading={busy === "no"} onPress={() => void answer(false)} />
+        <Button label={i18n.t("crew.join")} height={48} style={styles.flex} disabled={busy !== null} loading={busy === "yes"} onPress={() => void answer(true)} />
       </View>
     </Panel>
   );

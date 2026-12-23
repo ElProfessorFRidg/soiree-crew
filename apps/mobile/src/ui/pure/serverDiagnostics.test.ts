@@ -4,6 +4,7 @@ const native = vi.hoisted(() => ({ probe: vi.fn() }));
 vi.mock("react-native", () => ({ Platform: { OS: "ios" }, Settings: { set: vi.fn() } }));
 vi.mock("expo-secure-store", () => ({ getItemAsync: vi.fn(), setItemAsync: vi.fn(), deleteItemAsync: vi.fn(), AFTER_FIRST_UNLOCK: "unlocked" }));
 vi.mock("@/system/extra", () => ({ extraNumber: () => 121 }));
+vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: vi.fn(async () => null), setItem: vi.fn(async () => undefined), removeItem: vi.fn(async () => undefined) } }));
 vi.mock("../../../modules/network-diagnostics", () => ({ hasNativeNetworkProbe: true, nativeNetworkProbe: (base: string, path: string) => native.probe(base, path) }));
 
 import { api, ApiError } from "../../server/api";

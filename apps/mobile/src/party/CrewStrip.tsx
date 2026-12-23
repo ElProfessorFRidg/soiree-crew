@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { breathRatio, countryRules, formatBacValue } from "@crew/units";
 import { space } from "@crew/design-tokens";
 import { useT } from "@/i18n";
+import { formatDuration } from "@/i18n/format";
 import { useCrewNames } from "@/crew/names";
 import { useLiveParty } from "@/server/crewData";
 import { usePendingInvite } from "@/server/pendingInvite";
@@ -14,10 +15,11 @@ import { Tag } from "@/ui/controls";
 import { Icon } from "@/ui/Icon";
 import { ScalePressable } from "@/ui/Pressable";
 import { useTheme } from "@/theme";
-import { CrewOfferCard } from "./KeepGroup";
+import { CrewOfferRow } from "./KeepGroup";
 import { Text } from "@/ui/Text";
 import { Button } from "@/ui/Button";
 import { useTonightInvitation, InvitationCard } from "./Invitation";
+import { liveRoute, silenceMs } from "./rules";
 
 /** No party yet: what waits for an answer, else the two ways into a night, starting it or joining it. */
 function BeforeParty({ height = 52 }: { height?: number }) {
@@ -29,13 +31,20 @@ function BeforeParty({ height = 52 }: { height?: number }) {
   if (invited) return <InvitationCard party={invited.party} crewName={invited.crewName} />;
   return (
     <>
-      {offer ? <CrewOfferCard offer={offer} /> : null}
+      {offer ? <CrewOfferRow offer={offer} /> : null}
       <View style={styles.doors}>
         <Button label={i18n.t("party.startTogether")} icon="users" variant="secondary" height={height} style={styles.door} onPress={() => router.push("/new-party")} />
         <Button label={i18n.t("arrival.codeCta")} icon="qr" variant={waiting ? "primary" : "outline"} height={height} style={styles.door} onPress={() => router.push("/join")} />
       </View>
     </>
   );
+}
+
+/** At a party without a crew that nobody joined yet: showing its code is the next thing to do. */
+export function useAloneAtParty(): boolean {
+  const current = useLiveParty();
+  const me = useSession((state) => state.session?.userId);
+  return current?.party.withoutCrew === true && !current.live?.members.some((m) => m.userId !== me && m.response === "going");
 }
 
 const showCode = (id: string) => router.push({ pathname: "/live", params: { id, code: "1" } });
@@ -90,13 +99,13 @@ export function CrewStrip({ big }: { big?: boolean }) {
               : member.designatedDriver
                 ? { label: i18n.t("live.driver"), tone: "water" as const }
                 : member.quiet
-                  ? { label: i18n.t("live.quiet", { minutes: member.lastActivityAt ? Math.round((Date.now() - member.lastActivityAt) / 60_000) : 0 }), tone: "amber" as const }
+                  ? { label: i18n.t("live.quiet", { duration: formatDuration(silenceMs(member, Date.now()), i18n.language) }), tone: "amber" as const }
                   : null;
           return (
             <ScalePressable
               key={member.userId}
               accessibilityLabel={nameOf(member.userId, member.displayName)}
-              onPress={() => router.push({ pathname: "/live", params: { id: current.party.id } })}
+              onPress={() => router.push(liveRoute(current.party.id))}
               style={[styles.cell, { minWidth: big ? 72 : 66 }]}
             >
               <Avatar personId={member.userId} name={nameOf(member.userId, member.displayName)} size={size} faded={member.homeSafeAt !== null} />

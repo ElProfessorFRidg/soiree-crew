@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { BacSimulation, distributionVolume, type BodyProfile } from "@crew/bac";
-import { HttpError, PART_OF_PARTY, requireUser, type Context } from "../context";
+import { assertNightTakes, HttpError, PART_OF_PARTY, requireUser, type Context } from "../context";
 import { intakeOf } from "../nightWatch";
 import { assertPublishable } from "../posting";
 import { RateLimiter } from "../ratelimit";
@@ -146,7 +146,8 @@ export function recapRoutes(app: FastifyInstance, ctx: Context): void {
       waterRows.some((w) => w.user_id === m.user_id) ||
       checkIns.some((c) => c.user_id === m.user_id) ||
       gamePlayers.has(m.user_id) ||
-      (m.last_activity_at !== null && m.last_activity_at >= party.starts_at);
+      // "I'm home" said days later is not a trace of the night.
+      (m.last_activity_at !== null && m.last_activity_at >= party.starts_at && m.last_activity_at <= (party.closed_at ?? party.ends_at));
     // Nobody is invited to a night without a crew: who is in it scanned its code.
     const present = members.filter((m) => active(m) || party.without_crew);
 
@@ -355,6 +356,7 @@ export function recapRoutes(app: FastifyInstance, ctx: Context): void {
   app.post<{ Params: { id: string } }>("/v1/parties/:id/quotes", async (request, reply) => {
     const user = requireUser(request);
     const party = await partyForMember(ctx, request.params.id, user.id);
+    await assertNightTakes(ctx, party.id, user.id);
     const input = z.object({ id: z.string().uuid(), text: z.string().trim().min(2).max(200), saidBy: z.string().uuid().nullable() }).parse(request.body);
     const going = await ctx.db.query<{ user_id: string }>("select user_id from party_members where party_id = $1 and response = 'going'", [party.id]);
     const ids = new Set(going.map((g) => g.user_id));

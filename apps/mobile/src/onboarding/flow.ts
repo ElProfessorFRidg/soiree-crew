@@ -7,28 +7,31 @@ import type { Audience, VisibilityKey } from "./visibility";
 export type Step =
   | "welcome"
   | "account"
-  | "birth"
+  | "back"
   | "photo"
   | "consent"
   | "bac"
-  | "region"
   | VisibilityKey
   | "crew"
   | "notifications"
-  | "location"
   | "closing";
+
+/** Steps older versions had: a draft left on one of them goes on from where it stood. */
+type FormerStep = "birth" | "region" | "location";
 
 export type PermissionAnswer = "granted" | "skipped";
 
 /** What the arrival flow keeps between launches: every answer is written as it is given. */
 export interface OnboardingDraft {
-  step: Step;
+  step: Step | FormerStep;
+  /** The account existed before this phone: nothing it already knows is asked again. */
+  existing?: boolean;
+  /** Came with an invite, or back to crews: the crew step has nothing left to ask. */
+  hasCrew?: boolean;
   /** The account form opens on a new account or on "J'ai déjà un compte". */
   accountMode: "create" | "signin";
   /** The account step was opened at least once, so it counts in the progress. */
   accountVisited: boolean;
-  /** Where the account step leads once the account exists. */
-  accountReturn: Step | null;
   health: boolean;
   /** "Continuer sans calcul de taux": no body data, no profile step. */
   skippedHealth: boolean;
@@ -45,7 +48,16 @@ export interface OnboardingDraft {
   /** The audience chosen on each visibility screen; missing means not answered yet. */
   visibility: Partial<Record<VisibilityKey, Audience>>;
   permissions: Partial<Record<"notifications" | "location", PermissionAnswer>>;
+  /** What was typed in the account form, all but the password, so a closed app does not lose it. */
+  account?: AccountDraft;
   savedAt: number;
+}
+
+export interface AccountDraft {
+  firstName: string;
+  username: string;
+  email: string;
+  birthDate: string | null;
 }
 
 /** First days on the Party screen: the checklist, the settings card and what ticks them. */
@@ -63,34 +75,57 @@ export type FirstRunCard = "settings" | "checklist" | "preview" | "notifications
 export interface FlowContext {
   signedIn: boolean;
   accountVisited: boolean;
-  /** Signing in to an account that exists asks for it first; a new account comes after the date of birth, so a minor never gets one. */
-  accountFirst?: boolean;
+  /** The account existed before this phone. */
+  existing?: boolean;
+  hasCrew?: boolean;
   health: boolean;
   /** An invite link brought them here. Without one nobody is asked for a crew: a night works on its own. */
   invited: boolean;
   /** A browser tab cannot send local reminders, so the web has no notifications step. */
   notificationsSupported: boolean;
-  /** Only the phone asks for its position. */
-  locationSupported: boolean;
+  /** The phone's own question was answered already, either way: asking again changes nothing. */
+  notificationsAnswered?: boolean;
 }
 
 /** The visibility screens, in the order they come. They need an account: the server keeps what was chosen. */
 export const VISIBILITY_STEPS: readonly VisibilityKey[] = ["venues", "titles", "badges", "find", "presence"];
 
-/** The steps actually shown, welcome first. */
+/**
+ * The steps actually shown, welcome first. Country, units and currency are read from the phone and
+ * corrected from the Party screen; the position is asked at the first check-in, where it is used.
+ */
 export function visibleSteps(context: FlowContext): Step[] {
   const steps: Step[] = ["welcome"];
-  if (context.accountVisited && context.accountFirst) steps.push("account");
   // The date of birth is asked inside the account form, only when an account is created: a guest or someone signing in is never asked.
-  if (context.accountVisited && !context.accountFirst) steps.push("account");
+  if (context.accountVisited || context.existing) steps.push("account");
+  const reminders = context.notificationsSupported && !context.notificationsAnswered;
+  if (context.existing) {
+    // Photo, consent, weight and privacy choices are the account's: asking again would write over them.
+    steps.push("back");
+    if (context.invited && !context.hasCrew) steps.push("crew");
+    if (reminders) steps.push("notifications");
+    return steps;
+  }
   steps.push("photo", "consent");
   if (context.health) steps.push("bac");
-  steps.push("region");
-  if (context.signedIn) steps.push(...VISIBILITY_STEPS, ...(context.invited ? (["crew"] as const) : []));
-  if (context.notificationsSupported) steps.push("notifications");
-  if (context.locationSupported) steps.push("location");
+  if (context.signedIn) steps.push(...VISIBILITY_STEPS);
+  if (context.signedIn && context.invited && !context.hasCrew) steps.push("crew");
+  if (reminders) steps.push("notifications");
   steps.push("closing");
   return steps;
+}
+
+/**
+ * Where a draft opens again. A step that is no longer shown leads to the next one that is: nobody goes
+ * back to the welcome because the app was updated, or because an answer came in meanwhile.
+ */
+export function resumeStep(saved: Step | FormerStep, context: FlowContext): Step {
+  const steps = visibleSteps(context);
+  if ((steps as string[]).includes(saved)) return saved as Step;
+  if (saved === "birth") return context.signedIn ? "photo" : context.accountVisited ? "account" : "welcome";
+  const order: (Step | FormerStep)[] = ["account", "back", "photo", "consent", "bac", "region", ...VISIBILITY_STEPS, "crew", "notifications", "location", "closing"];
+  const after = order.slice(order.indexOf(saved) + 1);
+  return steps.find((step) => after.includes(step)) ?? steps[steps.length - 1]!;
 }
 
 /** The step after this one, or "done". A step that is no longer shown leads to the one that comes after its place. */
@@ -99,6 +134,17 @@ export function nextStep(step: Step, context: FlowContext): Step | "done" {
   const index = steps.indexOf(step);
   if (index === -1) return steps[1] ?? "done";
   return steps[index + 1] ?? "done";
+}
+
+export type AccountGap = "birth" | "tooYoung" | "firstName" | "username" | "password";
+
+/** The first thing the new-account form still needs, in the order it is filled; null when it can be sent. */
+export function accountGap(form: { birthDate: string | null; firstName: string; usernameOk: boolean; passwordOk: boolean }, minAge: number, now: number): AccountGap | null {
+  if (form.birthDate === null) return "birth";
+  if ((ageFromBirthDate(form.birthDate, now) ?? 0) < minAge) return "tooYoung";
+  if (!form.firstName.trim()) return "firstName";
+  if (!form.usernameOk) return "username";
+  return form.passwordOk ? null : "password";
 }
 
 /** The way back skips the account form once the account exists: there is nothing left to fill. */
@@ -144,7 +190,6 @@ export function freshDraft(profile: ProfileDraft, health: boolean): OnboardingDr
     step: "welcome",
     accountMode: "create",
     accountVisited: false,
-    accountReturn: null,
     health,
     skippedHealth: false,
     consentAt: null,
@@ -170,9 +215,11 @@ export interface ChecklistState {
   hasLogged: boolean;
   invited: boolean;
   played: boolean;
+  /** The account has a way back in. Null without an account, or while its server has not said. */
+  canReturn: boolean | null;
 }
 
 /** The first-run checklist goes once every item is ticked; it never comes back. */
 export function checklistDone(state: ChecklistState): boolean {
-  return state.hasLogged && state.invited && state.played;
+  return state.hasLogged && state.invited && state.played && state.canReturn !== false;
 }

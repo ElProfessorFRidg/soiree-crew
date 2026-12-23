@@ -48,6 +48,9 @@ export interface StatusDetails {
 
 const NO_DETAILS: StatusDetails = { fromMinute: null, toMinute: null, place: "" };
 
+/** Staying in takes my call back with it, unless it already became a party; the server does the same. */
+const withoutMyCalls = (radar: Radar, night: string, me: string): Radar["calls"] => (night === radar.tonight ? radar.calls.filter((c) => c.userId !== me || c.partyId) : radar.calls);
+
 /** Optimistic status change, for tonight or another night of the week: the tile flips at once and comes back if the server refuses. */
 export async function setNightStatus(crewId: string, night: string, status: NightStatus, me: string, details: StatusDetails = NO_DETAILS): Promise<void> {
   const requestSession = useSession.getState().session;
@@ -58,7 +61,13 @@ export async function setNightStatus(crewId: string, night: string, status: Nigh
   const byCrew = Object.fromEntries(
     Object.entries(before).map(([id, radar]) => [
       id,
-      radar.nights.includes(night) ? { ...radar, statuses: [...radar.statuses.filter((s) => !(s.userId === me && s.night === night)), { userId: me, night, status, ...kept }] } : radar,
+      radar.nights.includes(night)
+        ? {
+            ...radar,
+            statuses: [...radar.statuses.filter((s) => !(s.userId === me && s.night === night)), { userId: me, night, status, ...kept }],
+            calls: out ? radar.calls : withoutMyCalls(radar, night, me),
+          }
+        : radar,
     ]),
   );
   useRadar.setState({ byCrew });
@@ -76,7 +85,7 @@ export async function clearNightStatus(crewId: string, night: string, me: string
   const requestSession = useSession.getState().session;
   const before = useRadar.getState().byCrew;
   useRadar.setState({
-    byCrew: Object.fromEntries(Object.entries(before).map(([id, radar]) => [id, { ...radar, statuses: radar.statuses.filter((s) => !(s.userId === me && s.night === night)) }])),
+    byCrew: Object.fromEntries(Object.entries(before).map(([id, radar]) => [id, { ...radar, statuses: radar.statuses.filter((s) => !(s.userId === me && s.night === night)), calls: withoutMyCalls(radar, night, me) }])),
   });
   try {
     await api(`/v1/status/${night}`, { method: "DELETE" });
@@ -86,10 +95,10 @@ export async function clearNightStatus(crewId: string, night: string, me: string
   }
 }
 
-export async function callCrew(crewId: string, note: string): Promise<string> {
-  const { id } = await api<{ id: string }>(`/v1/crews/${crewId}/out-calls`, { method: "POST", body: { note } });
+/** `id` names the call, not the try: sent again after a lost answer, it is still one call. */
+export async function callCrew(crewId: string, input: { id: string; note: string }): Promise<void> {
+  await api(`/v1/crews/${crewId}/out-calls`, { method: "POST", body: input });
   await refreshRadar(crewId).catch(() => undefined);
-  return id;
 }
 
 export async function replyToCall(crewId: string, callId: string, reply: "in" | "maybe" | "no"): Promise<void> {

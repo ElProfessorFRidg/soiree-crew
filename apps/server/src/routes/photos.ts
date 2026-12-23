@@ -4,7 +4,8 @@ import { readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { HttpError, PART_OF_PARTY, requireUser, type Context } from "../context";
+import { assertNightTakes, HttpError, PART_OF_PARTY, requireUser, type Context } from "../context";
+import { seenAlive } from "../partyLife";
 import { assertCanPost } from "../posting";
 import { RateLimiter } from "../ratelimit";
 
@@ -79,6 +80,7 @@ export function photoRoutes(app: FastifyInstance, ctx: Context): void {
   app.post<{ Params: { id: string } }>("/v1/parties/:id/photos", { bodyLimit: 8 * 1024 * 1024 }, async (request, reply) => {
     const user = requireUser(request);
     await assertGoing(ctx, request.params.id, user.id);
+    await assertNightTakes(ctx, request.params.id, user.id);
     await assertCanPost(ctx, user.id);
     uploads.check(user.id);
     const input = z
@@ -99,6 +101,7 @@ export function photoRoutes(app: FastifyInstance, ctx: Context): void {
       bytes,
       ctx.now(),
     ]);
+    await seenAlive(ctx, user.id);
     const members = await ctx.db.query<{ user_id: string }>("select user_id from party_members where party_id = $1 and response = 'going'", [request.params.id]);
     ctx.live.notify(members.map((m) => m.user_id), { type: "party.changed", partyId: request.params.id });
     return reply.status(201).send({ id: input.id });

@@ -263,12 +263,14 @@ export default function FeedScreen() {
   const labels = useCrewLabels(crewId);
   const pulse = useFeedPulse((state) => (crewId ? (state[crewId] ?? 0) : 0));
   const [items, setItems] = useState<FeedEntry[] | null>(null);
+  const [names, setNames] = useState<Record<string, string>>({});
   const [open, setOpen] = useState<Set<string>>(new Set());
   const load = useCallback(
     () =>
       fetchFeed(crewId)
         .then((data) => {
           setItems(data.items);
+          setNames(data.names ?? {});
           // The markers were seen with this load: they clear now, the highlight stays until the next one.
           if (data.unseenMentions > 0) void markFeedSeen(crewId).catch(() => undefined);
         })
@@ -290,7 +292,8 @@ export default function FeedScreen() {
     // My own name, not "you": every line is a third-person sentence.
     const label = labels.get(id);
     if (id === me && !label) return myName ?? "?";
-    return label ?? "?";
+    // Someone who left the crew keeps the name the server knows them by.
+    return label ?? names[id] ?? "?";
   };
   const line = (item: Line): { title: string; onPress?: () => void } => {
     switch (item.kind) {

@@ -60,7 +60,8 @@ export interface PendingMutation {
   envelope?: import("./envelope").Envelope;
 }
 
-export type RejectionReason = "future_drink" | "invalid" | "party_closed";
+/** "erased": the person deleted it, or withdrew their consent, on another phone. Nobody needs to hear about it. */
+export type RejectionReason = "future_drink" | "invalid" | "party_closed" | "erased";
 
 export type TransportResult =
   | { status: "accepted"; serverTime: number }

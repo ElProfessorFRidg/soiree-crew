@@ -9,6 +9,7 @@ import { Panel } from "@/ui/controls";
 import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
 import { showFailure } from "@/server/errors";
+import { liveRoute } from "./rules";
 
 /**
  * N-36: "not feeling well", told quietly to the crew of the live party. Mine shows how to say it's
@@ -49,7 +50,7 @@ export function UnwellBanner() {
           <Text variant="h3" accessibilityLiveRegion="polite">
             {i18n.t("unwell.other", { name: m.displayName })}
           </Text>
-          <Button label={i18n.t("unwell.see")} icon="pin" height={52} onPress={() => router.push({ pathname: "/live", params: { id: live!.party.id } })} />
+          <Button label={i18n.t("unwell.see")} icon="pin" height={52} onPress={() => router.push(liveRoute(live.party.id))} />
         </Panel>
       ))}
     </>

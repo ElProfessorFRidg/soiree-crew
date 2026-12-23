@@ -5,7 +5,6 @@ import { buildApp } from "./app";
 import { Sealer } from "./crypto";
 import { connectPglite, migrate, type Db } from "./db";
 import { LiveHub } from "./live";
-import { eventHash } from "./routes/mutations";
 
 const MIN = 60_000;
 const H = 60 * MIN;
@@ -43,8 +42,8 @@ async function party(host: User, crewId: string, startsAt: number) {
   return id;
 }
 const beer = (at: number) => ({ kind: "drink.add" as const, drink: { id: randomUUID(), kind: "beer", presetId: "beer-pint", volumeMl: 500, abv: 0.05, withFood: false, consumedAt: at, loggedAt: clock } });
-async function log(user: User, mutation: object, envelope?: object) {
-  const answer = await post(user, "/v1/mutations", { mutations: [{ key: envelope ? (envelope as { key: string }).key : randomUUID(), mutation, ...(envelope ? { envelope: (envelope as { body: object }).body } : {}) }] });
+async function log(user: User, mutation: object) {
+  const answer = await post(user, "/v1/mutations", { mutations: [{ key: randomUUID(), mutation }] });
   expect(answer.json()).toMatchObject({ results: [{ status: "accepted" }] });
 }
 const drinksAt = async (partyId: string, user: User) => (await db.query("select 1 from drinks where party_id = $1 and user_id = $2 and deleted_at is null", [partyId, user.id])).length;
@@ -90,55 +89,5 @@ describe("what I logged before joining", () => {
     const second = await party(jade, crewId, clock - 30 * MIN);
     await post(tom, `/v1/parties/${second}/response`, { response: "going" });
     expect([await drinksAt(first, tom), await drinksAt(second, tom)]).toEqual([1, 0]);
-  });
-});
-
-describe("a night spent offline", () => {
-  async function offline(user: User, ageMs: number) {
-    const { nonces } = (await post(user, "/v1/nonces")).json() as { nonces: { nonce: string }[] };
-    return (mutation: object) => {
-      const key = randomUUID();
-      return { key, body: { installId: randomUUID(), bootId: "boot-1", seq: 1, prevHash: "", nonce: nonces[0]!.nonce, ageMs, hash: eventHash("", key, mutation) } };
-    };
-  }
-
-  it("still counts when the phone proves the drink was logged before the end", async () => {
-    const { jade, crewId } = await pair();
-    const night = await party(jade, crewId, clock);
-    const seal = await offline(jade, 2 * H);
-    clock += H;
-    const drink = beer(clock);
-    clock += H;
-    await post(jade, `/v1/parties/${night}/close`);
-    clock += H;
-    await log(jade, drink, seal(drink));
-    expect(await drinksAt(night, jade)).toBe(1);
-    const me = (await db.query<{ arrived_at: number; last_activity_at: number }>("select arrived_at, last_activity_at from party_members where party_id = $1 and user_id = $2", [night, jade.id]))[0]!;
-    expect([me.arrived_at, me.last_activity_at]).toEqual([clock - 2 * H, clock - 2 * H]);
-  });
-
-  it("adds nothing to a finished night without that proof, or when it was logged after", async () => {
-    const { jade, crewId } = await pair();
-    const night = await party(jade, crewId, clock);
-    clock += 2 * H;
-    await post(jade, `/v1/parties/${night}/close`);
-    clock += H;
-    await log(jade, beer(clock - 2 * H));
-    const late = beer(clock - 2 * H);
-    await log(jade, late, (await offline(jade, 10 * MIN))(late));
-    expect(await drinksAt(night, jade)).toBe(0);
-  });
-
-  it("does not take a proof given out once the night was over", async () => {
-    const { jade, crewId } = await pair();
-    const night = await party(jade, crewId, clock);
-    clock += H;
-    const at = clock;
-    await post(jade, `/v1/parties/${night}/close`);
-    clock += 12 * H;
-    const seal = await offline(jade, 12 * H + 10 * MIN);
-    const drink = beer(at - 10 * MIN);
-    await log(jade, drink, seal(drink));
-    expect(await drinksAt(night, jade)).toBe(0);
   });
 });

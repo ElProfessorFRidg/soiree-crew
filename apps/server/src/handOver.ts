@@ -8,8 +8,10 @@ const OF_THE_NIGHT = ["pools", "game_results", "sos_alerts", "notifications", "c
  * Call before the last person of a crew goes. A night that began without a crew belongs to everyone who
  * was there, so it does not go with them: one of the others holds it from now on, without a crew again.
  * Anything the crew did besides goes with the crew, as for any other, and is never shown to that person.
+ * The crews stay locked until the caller is done, so of two people leaving at once the second is the last.
  */
 export async function handOverNights(tx: Db, userId: string, crewId: string | null, now: number): Promise<void> {
+  await tx.query("select id from crews where ($2::uuid is null or id = $2) and id in (select crew_id from crew_members where user_id = $1) order by id for update", [userId, crewId]);
   const nights = await tx.query<{ id: string; name: string; time_zone: string; heir: string }>(
     `select distinct on (p.id) p.id, p.name, c.time_zone, m.user_id as heir
      from parties p join crews c on c.id = p.crew_id

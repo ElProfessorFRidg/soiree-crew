@@ -239,11 +239,15 @@ export function feedRoutes(app: FastifyInstance, ctx: Context): void {
         mentionsMe: comments.some((c) => mentionRows.some((m) => m.comment_id === c.id && m.user_id === user.id && m.seen_at === null)),
       };
     };
+    // People who left keep their name on what they did.
+    const people = [...new Set(items.flatMap((item) => (item.kind === "digest" ? item.userIds : peopleOf(item))))];
+    const nameRows = people.length ? await ctx.db.query<{ id: string; display_name: string }>("select id, display_name from users where id = any($1::uuid[])", [people]) : [];
     const unseenMentions = mentionRows.filter((m) => m.user_id === user.id && m.seen_at === null).length;
     return {
       items: items.map((item) =>
         item.kind === "digest" ? { ...item, ...social(item.key), items: item.items.map((inner) => ({ ...inner, ...social(inner.key) })) } : { ...item, ...social(item.key) },
       ),
+      names: Object.fromEntries(nameRows.map((n) => [n.id, n.display_name])),
       unseenMentions,
     };
   });

@@ -3,7 +3,7 @@ import { Platform, StyleSheet, View } from "react-native";
 import { avatarColor, palette, radius, space } from "@crew/design-tokens";
 import { unreadCount, useChat, type Conversation } from "@/chat/store";
 import { useT, type Translator } from "@/i18n";
-import { formatClock } from "@/i18n/format";
+import { formatDayTime } from "@/i18n/format";
 import { haptic } from "@/motion/haptics";
 import { respondToParty, type Crew, type Party } from "@/server/crewData";
 import { useSession } from "@/server/session";
@@ -23,8 +23,7 @@ import { moodIcon } from "./moods";
 import { RadarSection } from "./RadarSection";
 
 export function partyWhen(party: Party, i18n: Translator, hourCycle: "h12" | "h23"): string {
-  const day = new Intl.DateTimeFormat(i18n.locale, { weekday: "long", day: "numeric", month: "long" }).format(new Date(party.startsAt));
-  return `${day}, ${formatClock(party.startsAt, i18n.language, hourCycle)}`;
+  return formatDayTime(party.startsAt, i18n, hourCycle);
 }
 
 /** MSG-01: every unread message across conversations, muted ones left out; for the chat button's badge. */
@@ -38,8 +37,36 @@ export function useUnreadTotal(): number {
   return conversations.reduce((total, c) => total + (quiet?.includes(c.id) ? 0 : unreadCount(c.id, me)), 0);
 }
 
+/** A night I said no to: out of the way, and one tap to change my mind while it is still ahead. */
+export function DeclinedParty({ party, from }: { party: Party; from?: string }) {
+  const i18n = useT();
+  const theme = useTheme();
+  const hourCycle = useAppStore((state) => state.preferences.hourCycle);
+  const when = `${partyWhen(party, i18n, hourCycle)} · ${i18n.t("crew.declined")}`;
+  return (
+    <View style={styles.declined}>
+      <Icon name={moodIcon(party.mood)} color={theme.textMuted} />
+      <View style={styles.flex}>
+        <Text variant="h3" muted>
+          {party.name || i18n.t(`newParty.moods.${party.mood}`)}
+        </Text>
+        <Text variant="small">{from ? `${from}, ${when}` : when}</Text>
+      </View>
+      <Button
+        label={i18n.t("crew.going")}
+        variant="outline"
+        height={44}
+        onPress={() => {
+          haptic.select();
+          respondToParty(party.id, "going").catch((error: unknown) => showToast({ tone: "danger", message: crewErrorMessage(error, i18n) }));
+        }}
+      />
+    </View>
+  );
+}
+
 /** The next night of this crew I am going to: going or not in one tap, the calendar, the party. */
-function NextParty({ crew, upcoming }: { crew: Crew; upcoming: Party[] }) {
+function NextParty({ crew, upcoming, declined }: { crew: Crew; upcoming: Party[]; declined: Party[] }) {
   const i18n = useT();
   const theme = useTheme();
   const hourCycle = useAppStore((state) => state.preferences.hourCycle);
@@ -75,7 +102,7 @@ function NextParty({ crew, upcoming }: { crew: Crew; upcoming: Party[] }) {
           />
           <Button label={i18n.t("crewHub.openParty")} variant="outline" height={44} onPress={() => router.push({ pathname: "/live", params: { id: next.id } })} />
         </Panel>
-      ) : (
+      ) : declined.length ? null : (
         <Text muted>{i18n.t("crewHub.noParty")}</Text>
       )}
       {later.length ? (
@@ -99,6 +126,9 @@ function NextParty({ crew, upcoming }: { crew: Crew; upcoming: Party[] }) {
           ))}
         </View>
       ) : null}
+      {declined.map((party) => (
+        <DeclinedParty key={party.id} party={party} />
+      ))}
       <Button label={i18n.t("crew.newParty")} icon="plus" height={56} onPress={() => router.push({ pathname: "/new-party", params: { crewId: crew.id } })} />
     </View>
   );
@@ -165,11 +195,11 @@ function CrewDiscussions({ crewId }: { crewId: string }) {
 }
 
 /** The selected crew's page: its radar, next night, chats, then the crew card itself. */
-export function CrewPage({ crew, upcoming }: { crew: Crew; upcoming: Party[] }) {
+export function CrewPage({ crew, upcoming, declined }: { crew: Crew; upcoming: Party[]; declined: Party[] }) {
   return (
     <View style={styles.page}>
       <RadarSection crewId={crew.id} />
-      <NextParty crew={crew} upcoming={upcoming} />
+      <NextParty crew={crew} upcoming={upcoming} declined={declined} />
       <CrewDiscussions crewId={crew.id} />
       <CrewCard crew={crew} />
     </View>
@@ -182,6 +212,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   pair: { flexDirection: "row", gap: 10 },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  declined: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56 },
   side: { flexDirection: "row", alignItems: "center", gap: 8 },
   square: { width: 38, height: 38, borderRadius: radius.buttonSmall, alignItems: "center", justifyContent: "center" },
   squareText: { fontSize: 14, lineHeight: 17 },

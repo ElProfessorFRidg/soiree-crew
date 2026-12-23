@@ -3,6 +3,7 @@ import { useCallback, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { backupNow, createRecoveryKey, hasRecoveryKey, restoreBackup, turnOffBackup } from "@/chat/backup";
 import { releaseHeld, updateMeta } from "@/chat/engine";
+import { conversationTitle, useNames } from "@/chat/names";
 import { useChat } from "@/chat/store";
 import { Field } from "@/crew/Field";
 import { useT } from "@/i18n";
@@ -25,6 +26,7 @@ export default function ChatBackupScreen() {
   const hourCycle = useAppStore((s) => s.preferences.hourCycle);
   const meta = useChat((s) => s.meta);
   const conversations = useChat((s) => s.conversations);
+  const name = useNames();
   const [hasKey, setHasKey] = useState<boolean | null>(null);
   const [newKey, setNewKey] = useState<string | null>(null);
   const [revealed, setRevealed] = useState(false);
@@ -58,7 +60,10 @@ export default function ChatBackupScreen() {
   };
 
   const guarded = meta.settings.guarded;
-  const titleOf = (conversationId: string) => conversations.find((c) => c.id === conversationId)?.title ?? "";
+  const titleOf = (conversationId: string) => {
+    const held = conversations.find((c) => c.id === conversationId);
+    return held ? conversationTitle(held, name) : "";
+  };
 
   return (
     <Screen back title={i18n.t("chat.backupTitle")} withToasts>

@@ -30,7 +30,7 @@ A web action requires both `webFallback: true` and an explicit `WEB_APP_URL` HTT
 
 Compatibility notices are deduplicated for five minutes and do not block navigation or local screens. The failing endpoint is cooled down for five minutes (temporary outages respect `Retry-After`, with a 30-second minimum). Unrelated API functions stay available. Safety actions can be retried immediately after a malformed proxy response; they do not enter the feature compatibility cooldown. Their server-side safety quotas still apply. Ordinary 429 responses retain their actual `Retry-After` delay in the translated message.
 
-## Parties without a crew (migrations 053 and 054)
+## Parties without a crew (migrations 059 and 060)
 
 Nothing here needs a compatibility rule: old builds keep every contract they know.
 

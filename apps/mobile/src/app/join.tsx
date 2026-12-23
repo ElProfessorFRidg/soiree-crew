@@ -4,22 +4,20 @@ import { useT } from "@/i18n";
 import { haptic } from "@/motion/haptics";
 import type { AccountMode } from "@/crew/AccountForm";
 import { JoinByCode } from "@/crew/AddCrew";
-import { crewErrorMessage, showJoined } from "@/crew/invite";
+import { crewErrorMessage, inviteIsOver } from "@/crew/invite";
+import { showJoined } from "@/crew/showJoined";
 import { officialServer } from "@/crew/servers";
 import { AccountStep } from "@/onboarding/AccountStep";
+import { noteArrival, noteTyped, skipArrival } from "@/onboarding/skipArrival";
+import { liveRoute } from "@/party/rules";
 import { acceptInvite } from "@/server/crewData";
 import { usePendingInvite } from "@/server/pendingInvite";
 import { normaliseServerUrl, useSession } from "@/server/session";
 import { isOnboarded, useAppStore } from "@/state/store";
 import { useTheme } from "@/theme";
+import { Button } from "@/ui/Button";
 import { Screen } from "@/ui/Screen";
 import { Text } from "@/ui/Text";
-
-/** Somebody waits for this person: the questions of the arrival come later, from the first screen. */
-function skipArrival(): void {
-  if (isOnboarded(useAppStore.getState())) return;
-  useAppStore.setState((state) => ({ onboardedAt: Date.now(), onboarding: null, firstRun: { ...state.firstRun, active: true } }));
-}
 
 /**
  * QOL-05: the one place where a code lets someone in, whether it came from a link
@@ -36,11 +34,16 @@ export default function JoinScreen() {
   const [mode, setMode] = useState<AccountMode>("create");
   const [problem, setProblem] = useState<string | null>(null);
   const [tried, setTried] = useState<string | undefined>();
+  // The invite is still good, the network was not: it waits for another try.
+  const [stuck, setStuck] = useState(false);
+  const typed = useAppStore((state) => state.onboarding?.account);
   const accepting = useRef(false);
+  const opened = useRef(false);
 
   // Kept on the phone, so closing the app halfway through the account loses nothing.
   const open = (code: string, server: string | null) => {
     const url = normaliseServerUrl(server ?? session?.url ?? officialServer() ?? "");
+    setStuck(false);
     setProblem(url ? null : i18n.t("arrival.pickServerFirst"));
     if (url) usePendingInvite.setState({ invite: { code: code.trim().toUpperCase(), server: url } });
   };
@@ -51,7 +54,7 @@ export default function JoinScreen() {
   }, [ready, params.code, params.server]);
 
   useEffect(() => {
-    if (!ready || !session || !pending || accepting.current) return;
+    if (!ready || !session || !pending || stuck || accepting.current) return;
     const refuse = (message: string) => {
       haptic.error();
       setProblem(message);
@@ -70,11 +73,16 @@ export default function JoinScreen() {
         if (joined.partyId) skipArrival();
         showJoined(joined, i18n, isOnboarded(useAppStore.getState()) ? router.replace : () => router.replace("/onboarding"));
       })
-      .catch((error: unknown) => refuse(crewErrorMessage(error, i18n)))
+      .catch((error: unknown) => {
+        if (inviteIsOver(error)) return refuse(crewErrorMessage(error, i18n));
+        haptic.error();
+        setProblem(crewErrorMessage(error, i18n));
+        setStuck(true);
+      })
       .finally(() => {
         accepting.current = false;
       });
-  }, [ready, session, pending, i18n]);
+  }, [ready, session, pending, stuck, i18n]);
 
   return (
     <Screen back title={i18n.t("arrival.codeCta")} withToasts>
@@ -85,12 +93,40 @@ export default function JoinScreen() {
       ) : null}
       {!pending ? (
         <JoinByCode initialCode={tried ?? params.code} onSubmit={open} />
+      ) : session && stuck ? (
+        <Button
+          label={i18n.t("common.retry")}
+          height={56}
+          onPress={() => {
+            setProblem(null);
+            setStuck(false);
+          }}
+        />
       ) : session ? (
         <Text>{i18n.t("join.accepting")}</Text>
       ) : ready ? (
         <>
           <Text>{i18n.t("join.connectFirst")}</Text>
-          <AccountStep key={pending.server} titled={false} mode={mode} onModeChange={setMode} birthDate={null} />
+          <AccountStep
+            key={pending.server}
+            titled={false}
+            mode={mode}
+            onModeChange={setMode}
+            draft={typed}
+            onDraft={noteTyped}
+            onAccount={({ existing, joined }) => {
+              opened.current = joined;
+              noteArrival({ existing, hasCrew: joined, accountMode: mode, accountVisited: true, step: existing ? "back" : "photo" });
+            }}
+            onAuthenticated={() => {
+              // A code that no longer works leaves them here, to type another one.
+              if (opened.current) router.replace(isOnboarded(useAppStore.getState()) ? "/(tabs)/crew" : "/onboarding");
+            }}
+            onParty={(partyId) => {
+              skipArrival();
+              router.replace(liveRoute(partyId));
+            }}
+          />
         </>
       ) : null}
     </Screen>

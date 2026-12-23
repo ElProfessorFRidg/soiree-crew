@@ -2,6 +2,9 @@ import { estimateBac, POISONING_CARD_THRESHOLD, type BodyProfile, type DrinkInta
 import type { Context } from "./context";
 import type { Db } from "./db";
 import { notifyDanger, notifyQuiet, notifyUnwell } from "./notifications/producers";
+import { closeEnded, lastLocalHour } from "./partyLife";
+import { crewTimeZone } from "./territory";
+import { DEFAULT_DAY_BOUNDARY_HOUR } from "./time";
 
 // The server keeps an eye on the night: who went quiet (N-29), whose estimate went past 2.0 g/L
 // (O-88), who should hear first that someone is unwell (N-36). Alerts travel as live-socket hints;
@@ -12,6 +15,11 @@ const HOUR_MS = 3_600_000;
 export const PRE_PARTY_MS = 12 * HOUR_MS;
 /** N-29: default for a new party, in minutes. */
 export const QUIET_AFTER_DEFAULT_MIN = 45;
+/** N-29: the others hear about the same person this many times a night, no more. */
+const QUIET_ALERTS_PER_NIGHT = 2;
+/** N-29: on a trip, silence means something in the evening only; asleep or on the beach, nobody taps. */
+const TRIP_WATCH_FROM_HOUR = 21;
+const TRIP_WATCH_MS = 9 * HOUR_MS;
 /** O-88: told again only after the estimate came back this far under the threshold. */
 const DANGER_RESET_BELOW = POISONING_CARD_THRESHOLD - 0.2;
 /** N-36: this many of the nearest members hear first when positions are shared. */
@@ -49,18 +57,51 @@ export async function memberBac(ctx: Context, userId: string, partyStartsAt: num
 
 interface LivePartyRow {
   id: string;
+  crew_id: string;
+  kind: "party" | "trip";
   starts_at: number;
   ends_at: number;
   closed_at: number | null;
   quiet_after_minutes: number;
 }
 
+/** The stretch of a party the watch looks at: all of it, or the current evening of a trip. */
+export interface Watch {
+  on: boolean;
+  /** Signs of life from here on; before it, silence says nothing. */
+  from: number;
+  /** Counters and "home" start again here. */
+  dayFrom: number;
+}
+
+export async function watchOf(ctx: Context, party: Pick<LivePartyRow, "crew_id" | "kind" | "starts_at">, now: number): Promise<Watch> {
+  if (party.kind === "party") return { on: true, from: party.starts_at, dayFrom: 0 };
+  const timeZone = await crewTimeZone(ctx.db, party.crew_id);
+  const from = lastLocalHour(now, timeZone, TRIP_WATCH_FROM_HOUR);
+  return { on: now - from < TRIP_WATCH_MS, from, dayFrom: lastLocalHour(now, timeZone, DEFAULT_DAY_BOUNDARY_HOUR) };
+}
+
+interface Watched {
+  home_safe_at: number | null;
+  last_seen_at: number | null;
+  arrived_at: number | null;
+  last_activity_at: number | null;
+}
+
+/** O-37: seen at this party at least once. */
+const wasThere = (m: Pick<Watched, "arrived_at" | "last_activity_at">) => m.arrived_at !== null || m.last_activity_at !== null;
+
+/** N-29: at the party, not home, and nothing from them for longer than the party allows. */
+export function isQuiet(party: Pick<LivePartyRow, "quiet_after_minutes">, watch: Watch, m: Watched, now: number): boolean {
+  return watch.on && m.home_safe_at === null && wasThere(m) && m.last_seen_at !== null && m.last_seen_at >= watch.from && now - m.last_seen_at > party.quiet_after_minutes * 60_000;
+}
+
 /**
  * The minute sweep, every open live view and a new drink all run these checks, often at once. Whoever
  * marks the row first sends the alert, so nobody hears it twice.
  */
-async function claimAlert(db: Db, mark: string, unclaimed: string, partyId: string, userId: string, now: number): Promise<boolean> {
-  const rows = await db.query(`update party_members set ${mark} where party_id = $1 and user_id = $2 and ${unclaimed} returning user_id`, [partyId, userId, now]);
+async function claimAlert(db: Db, mark: string, unclaimed: string, partyId: string, userId: string, now: number, more: unknown[] = []): Promise<boolean> {
+  const rows = await db.query(`update party_members set ${mark} where party_id = $1 and user_id = $2 and ${unclaimed} returning user_id`, [partyId, userId, now, ...more]);
   return rows.length > 0;
 }
 
@@ -69,8 +110,14 @@ export async function checkDanger(ctx: Context, party: Pick<LivePartyRow, "id" |
   const now = ctx.now();
   const bac = await memberBac(ctx, userId, party.starts_at, now);
   if (bac === null) return false;
-  const row = (await ctx.db.query<{ danger_alerted_at: number | null }>("select danger_alerted_at from party_members where party_id = $1 and user_id = $2", [party.id, userId]))[0];
-  if (!row) return false;
+  const row = (
+    await ctx.db.query<{ danger_alerted_at: number | null; closed_at: number | null }>(
+      "select m.danger_alerted_at, p.closed_at from party_members m join parties p on p.id = m.party_id where m.party_id = $1 and m.user_id = $2",
+      [party.id, userId],
+    )
+  )[0];
+  // A drink that syncs once the night is over is history: nobody is there to go and look.
+  if (!row || row.closed_at !== null) return false;
   if (bac < DANGER_RESET_BELOW && row.danger_alerted_at !== null) {
     await ctx.db.query("update party_members set danger_alerted_at = null where party_id = $1 and user_id = $2", [party.id, userId]);
     return false;
@@ -120,33 +167,46 @@ export async function tellUnwell(ctx: Context, partyId: string, userId: string):
 export async function sweepParty(ctx: Context, party: LivePartyRow): Promise<void> {
   const now = ctx.now();
   if (party.closed_at !== null || party.starts_at > now || party.ends_at < now) return;
-  const members = await ctx.db.query<{
-    user_id: string;
-    home_safe_at: number | null;
-    last_activity_at: number | null;
-    quiet_alerted_at: number | null;
-    battery_low: boolean;
-    unwell_at: number | null;
-    unwell_widened_at: number | null;
-  }>(
-    `select user_id, home_safe_at, last_activity_at, quiet_alerted_at, battery_low, unwell_at, unwell_widened_at
+  const watch = await watchOf(ctx, party, now);
+  // On a trip, "home" was last night's: a new day starts out again.
+  if (watch.dayFrom) await ctx.db.query("update party_members set home_safe_at = null where party_id = $1 and home_safe_at < $2", [party.id, watch.dayFrom]);
+  const members = await ctx.db.query<
+    Watched & {
+      user_id: string;
+      quiet_alerted_at: number | null;
+      battery_low: boolean;
+      unwell_at: number | null;
+      unwell_widened_at: number | null;
+    }
+  >(
+    `select user_id, home_safe_at, last_seen_at, arrived_at, last_activity_at, quiet_alerted_at, battery_low, unwell_at, unwell_widened_at
      from party_members where party_id = $1 and response = 'going'`,
     [party.id],
   );
   const ids = members.map((m) => m.user_id);
-  const quietAfter = party.quiet_after_minutes * 60_000;
   for (const m of members) {
     const others = ids.filter((id) => id !== m.user_id);
-    if (
-      m.home_safe_at === null &&
-      m.last_activity_at !== null &&
-      now - m.last_activity_at > quietAfter &&
-      (m.quiet_alerted_at === null || m.quiet_alerted_at < m.last_activity_at) &&
-      (await claimAlert(ctx.db, "quiet_alerted_at = $3", "(quiet_alerted_at is null or quiet_alerted_at < last_activity_at)", party.id, m.user_id, now))
-    ) {
-      // QOL-10: a dead phone is not a missing person; the hint says the battery was low.
-      ctx.live.notify(others, { type: "party.quiet", partyId: party.id, userId: m.user_id, batteryLow: m.battery_low });
-      await notifyQuiet(ctx, party.id, m.user_id, others);
+    if (isQuiet(party, watch, m, now) && (m.quiet_alerted_at === null || m.quiet_alerted_at < m.last_seen_at!)) {
+      // Someone home and asleep cannot go and look. When nobody else gave a sign of being there, whoever said yes hears it.
+      const out = members.filter((o) => o.user_id !== m.user_id && o.home_safe_at === null);
+      const there = out.filter(wasThere);
+      const told = (there.length ? there : out).map((o) => o.user_id);
+      if (
+        told.length &&
+        (await claimAlert(
+          ctx.db,
+          "quiet_alerted_at = $3, quiet_alerts = case when quiet_night = $4 then quiet_alerts + 1 else 1 end, quiet_night = $4",
+          "(quiet_alerted_at is null or quiet_alerted_at < last_seen_at) and (quiet_night is distinct from $4 or quiet_alerts < $5)",
+          party.id,
+          m.user_id,
+          now,
+          [watch.from, QUIET_ALERTS_PER_NIGHT],
+        ))
+      ) {
+        // QOL-10: a dead phone is not a missing person; the hint says the battery was low.
+        ctx.live.notify(told, { type: "party.quiet", partyId: party.id, userId: m.user_id, batteryLow: m.battery_low });
+        await notifyQuiet(ctx, party.id, m.user_id, told);
+      }
     }
     if (
       m.unwell_at !== null &&
@@ -165,9 +225,10 @@ export async function sweepParty(ctx: Context, party: LivePartyRow): Promise<voi
 
 /** Every party live right now. */
 export async function sweepLiveParties(ctx: Context): Promise<void> {
+  await closeEnded(ctx);
   const now = ctx.now();
   const parties = await ctx.db.query<LivePartyRow>(
-    "select id, starts_at, ends_at, closed_at, quiet_after_minutes from parties where closed_at is null and starts_at <= $1 and ends_at >= $1",
+    "select id, crew_id, kind, starts_at, ends_at, closed_at, quiet_after_minutes from parties where closed_at is null and starts_at <= $1 and ends_at >= $1",
     [now],
   );
   for (const party of parties) await sweepParty(ctx, party);

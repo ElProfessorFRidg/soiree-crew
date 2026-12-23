@@ -57,8 +57,8 @@ function VenueNumbers({ venueId }: { venueId: string }) {
       <Text>
         {[i18n.plural("crewStats.venueVisits", stats.visits), i18n.plural("crewStats.venueNights", stats.nights), i18n.plural("crewStats.venuePeople", stats.people)].join(", ")}
       </Text>
-      {stats.averageDrinks !== null ? <Text variant="small">{i18n.t("crewStats.venueAverage", { value: i18n.number(stats.averageDrinks, 1) })}</Text> : null}
-      {stats.averageSpend ? (
+      {stats.averageDrinks ? <Text variant="small">{i18n.t("crewStats.venueAverage", { value: i18n.number(stats.averageDrinks, 1) })}</Text> : null}
+      {stats.averageSpend?.amount ? (
         <Text variant="small">{i18n.t("crewStats.venueSpend", { amount: formatMoney(stats.averageSpend.amount, stats.averageSpend.currency, i18n.locale) })}</Text>
       ) : null}
       {stats.bestNights.length ? <Text variant="label">{i18n.t("crewStats.bestNights")}</Text> : null}
@@ -226,14 +226,14 @@ export default function VenueScreen() {
         </View>
       ) : null}
 
-      {page.rivalry ? (
+      {page.rivalry && page.rivalry.leaderPoints > 0 ? (
         <Panel tint={page.rivalry.myRank === 1 ? "amber" : undefined}>
           <Text variant="label">{i18n.t("venue.rivalryTitle")}</Text>
           <Text variant="h3">{i18n.t("venue.rivalryRank", { rank: page.rivalry.myRank, crews: page.rivalry.crews })}</Text>
           <Text variant="small">
             {page.rivalry.myRank === 1
-              ? i18n.t("venue.rivalryLead", { points: page.rivalry.myPoints })
-              : i18n.t("venue.rivalryBehind", { gap: page.rivalry.leaderPoints - page.rivalry.myPoints })}
+              ? i18n.plural("venue.rivalryLead", page.rivalry.myPoints)
+              : i18n.plural("venue.rivalryBehind", page.rivalry.leaderPoints - page.rivalry.myPoints)}
           </Text>
         </Panel>
       ) : null}

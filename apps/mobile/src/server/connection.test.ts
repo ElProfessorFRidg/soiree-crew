@@ -32,9 +32,17 @@ vi.mock("./pendingInvite", () => ({ usePendingInvite: { setState: () => undefine
 vi.mock("@/party/alerts", () => ({ onPartyAlert: () => undefined }));
 vi.mock("@/party/cheers", () => ({ onCheers: () => undefined }));
 vi.mock("@/money/budgetAlert", () => ({ checkBudget: quiet }));
-vi.mock("@/ui/Toast", () => ({ showToast: () => undefined }));
+const showToast = vi.hoisted(() => vi.fn());
+vi.mock("@/ui/Toast", () => ({ showToast }));
+const stopOuting = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("@/location/outing", () => ({ stopOuting }));
+const cancelEveryNotification = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("@/reminders/reminders", () => ({ cancelEveryNotification, refreshReminders: quiet }));
+vi.mock("@/onboarding/profilePhoto", () => ({ linkProfilePhoto: quiet }));
+vi.mock("./pendingReferral", () => ({ usePendingReferral: { setState: () => undefined } }));
+vi.mock("./gameData", () => ({ usePendingGames: { setState: () => undefined } }));
 vi.mock("@/chat/backup", () => ({ backupIfDue: quiet }));
-vi.mock("@/chat/engine", () => ({ onChatHint: () => undefined, onTyping: () => undefined, startChat: quiet }));
+vi.mock("@/chat/engine", () => ({ forgetChat: quiet, onChatHint: () => undefined, onTyping: () => undefined, startChat: quiet }));
 vi.mock("@/notify/inbox", () => ({ clearInbox: () => undefined, refreshInbox: quiet }));
 vi.mock("@/notify/push", () => ({ forgetPush: () => undefined, onNotificationHint: quiet, registerForPush: quiet }));
 vi.mock("./socialData", () => ({ clearInvitations: () => undefined, pulseFeed: () => undefined, refreshInvitations: quiet }));
@@ -43,7 +51,7 @@ const refreshSos = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock("./radarData", () => ({ refreshRadar: quiet, refreshSos, useRadar: { setState: () => undefined } }));
 vi.mock("./sosAlert", () => ({ closeSosAlert: () => undefined }));
 
-const server = vi.hoisted(() => ({ received: [] as { kind: string }[], preferences: null as object | null, profile: null as object | null }));
+const server = vi.hoisted(() => ({ received: [] as { kind: string }[], preferences: null as object | null, profile: null as object | null, drinks: [] as object[], healthWithdrawnAt: null as number | null }));
 vi.mock("./api", () => ({
   ApiError: class extends Error {},
   api: async (path: string, options: { body?: { mutations: { key: string; mutation: { kind: string } }[] } } = {}) => {
@@ -52,7 +60,8 @@ vi.mock("./api", () => ({
       server.received.push(item!.mutation);
       return { results: [{ key: item!.key, status: "accepted" }] };
     }
-    if (path.startsWith("/v1/sync")) return { serverTime: 100, drinks: [], water: [], customDrinks: [], preferences: server.preferences, profile: server.profile };
+    if (path.startsWith("/v1/sync")) return { serverTime: 100, drinks: server.drinks, water: [], customDrinks: [], preferences: server.preferences, profile: server.profile, healthWithdrawnAt: server.healthWithdrawnAt };
+    if (path === "/v1/me/credentials") return { hasPassword: true };
     return { nonces: [] };
   },
 }));
@@ -62,9 +71,10 @@ import { draftFromProfile, saveProfile } from "@/profile/saveProfile";
 import { buildDrink, useAppStore } from "@/state/store";
 import { submit } from "@/sync/engine";
 import { connect, wipePreviousAccount } from "./connection";
-import { useSession, type ServerSession } from "./session";
+import { useLastAccount } from "./lastAccount";
+import { saveSession, useSession, type ServerSession } from "./session";
 
-const sockets: { onopen?: () => void; onclose?: () => void; close: () => void }[] = [];
+const sockets: { onopen?: () => void; onclose?: (event?: { code: number }) => void; close: () => void }[] = [];
 class FakeSocket {
   close = () => undefined;
   constructor() {
@@ -84,7 +94,8 @@ const settle = () => vi.advanceTimersByTimeAsync(50);
 beforeEach(async () => {
   vi.useFakeTimers();
   vi.stubGlobal("WebSocket", FakeSocket);
-  Object.assign(server, { received: [], preferences: null, profile: null });
+  Object.assign(server, { received: [], preferences: null, profile: null, drinks: [], healthWithdrawnAt: null });
+  for (const spy of [showToast, stopOuting, cancelEveryNotification]) spy.mockClear();
   refreshSos.mockClear();
   sockets.length = 0;
   await settle();
@@ -175,6 +186,76 @@ describe("signing in to an account that exists", () => {
     signIn("bob");
     await settle();
     expect(server.received).toMatchObject([{ kind: "preferences.set", patch: { driverCategory: "standard", personalLimit: null } }]);
+  });
+});
+
+describe("coming back after another phone changed the account", () => {
+  it("does not send up again a drink the account deleted elsewhere", async () => {
+    const drink = pint();
+    submit(drink);
+    await settle();
+    server.drinks = [{ id: drink.drink.id, deleted: true }];
+    signIn("me");
+    await settle();
+    expect(kinds()).not.toContain("drink.add");
+    expect(useAppStore.getState().drinks).toEqual([]);
+  });
+
+  it("does not bring back a body profile whose consent was withdrawn elsewhere", async () => {
+    useAppStore.setState({ accountUserId: "me", uploadedToServerAt: 1, syncCursor: 1, profile: { weightKg: 80, bodyModel: "male", declaredBody: "male", healthConsentAt: 5 } });
+    server.healthWithdrawnAt = 50;
+    signIn("me");
+    await settle();
+    expect(useAppStore.getState().profile).toBeNull();
+    expect(kinds()).not.toContain("profile.set");
+  });
+});
+
+describe("a session that ends", () => {
+  const signedIn = async () => {
+    await saveSession(account("me"));
+    connect(account("me"));
+    await settle();
+    useAppStore.setState({ onboardedAt: 1, themeChoice: "dark", outingNudgeOn: true });
+    submit(pint());
+  };
+
+  it("by itself keeps everything here, and the same person carries on where they were", async () => {
+    await signedIn();
+    await settle();
+    sockets.at(-1)!.onclose!({ code: 4401 });
+    await settle();
+    expect(useSession.getState()).toMatchObject({ session: null, revoked: false });
+    expect(useLastAccount.getState()).toMatchObject({ server: "https://crew.example", username: "me" });
+    connect(null);
+    const tries = sockets.length;
+    submit(pint());
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(sockets).toHaveLength(tries);
+    expect(useAppStore.getState().drinks).toHaveLength(2);
+    expect(useAppStore.getState().onboardedAt).toBe(1);
+    server.received = [];
+
+    await saveSession(account("me"));
+    connect(account("me"));
+    await settle();
+    expect(kinds()).toEqual(["drink.add"]);
+    expect(useAppStore.getState().drinks).toHaveLength(2);
+    expect(useLastAccount.getState().username).toBeNull();
+  });
+
+  it("from another phone takes everything of the person off this one, says it, and goes back to the welcome", async () => {
+    await signedIn();
+    await settle();
+    sockets.at(-1)!.onclose!({ code: 4403 });
+    await settle();
+    connect(null);
+    await settle();
+    expect(useAppStore.getState()).toMatchObject({ drinks: [], profile: null, onboardedAt: null, accountUserId: null, outingNudgeOn: false, themeChoice: "dark" });
+    expect(showToast).toHaveBeenCalledTimes(1);
+    expect(stopOuting).toHaveBeenCalled();
+    expect(cancelEveryNotification).toHaveBeenCalled();
+    expect(useLastAccount.getState()).toMatchObject({ server: "https://crew.example", username: null });
   });
 });
 

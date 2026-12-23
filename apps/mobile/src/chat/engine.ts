@@ -12,13 +12,14 @@ import {
   type Directory,
   type KeyPackageBundle,
 } from "@crew/mls";
+import { markRead as markNoticesRead, useInbox } from "@/notify/inbox";
 import { api, ApiError } from "@/server/api";
 import { useSession } from "@/server/session";
 import { newId } from "@/state/store";
 import { vaultClosed } from "@/vault/vault";
 import { mergeHistory, mergeMeta } from "./history";
 import { loadSealed, removeAllSealed, removeSealed, saveSealed } from "./secure";
-import { EMPTY_META, useChat, type ChatMessage, type ChatMeta, type Conversation, type HeldMessage } from "./store";
+import { EMPTY_META, lastMessage, useChat, type ChatMessage, type ChatMeta, type Conversation, type HeldMessage } from "./store";
 
 // MSG-01, MSG-02, MSG-10: this phone's MLS client. Group state, keys and history stay sealed on the
 // phone (secure.ts); the server only relays ciphertext (apps/server/src/routes/chat.ts).
@@ -263,9 +264,11 @@ export function startChat(): Promise<void> {
       await ensureDevice();
       await refreshConversations();
       for (const c of useChat.getState().conversations) await loadHistory(c.id);
+      orderConversations();
       await processWelcomes();
       useChat.setState({ ready: true, problem: null });
       for (const c of useChat.getState().conversations) await syncConversation(c.id).catch(() => undefined);
+      orderConversations();
       await flushOutbox();
     } catch (error) {
       useChat.setState({ ready: true, problem: error instanceof ApiError && error.failure.kind !== "http" ? "offline" : "server" });
@@ -278,8 +281,53 @@ export function startChat(): Promise<void> {
 
 export async function refreshConversations(): Promise<void> {
   const res = await api<{ conversations: Conversation[] }>("/v1/conversations");
+  orderConversations(res.conversations);
+  void serial("quiet", settleQuiet).catch(() => undefined);
+}
+
+/** Newest message first. The server cannot tell a message from a receipt, so what this phone can read wins. */
+function orderConversations(list = useChat.getState().conversations): void {
+  const { messages } = useChat.getState();
   const order = (c: Conversation) => c.lastAt ?? c.startsAt ?? 0;
-  useChat.setState({ conversations: res.conversations.sort((a, b) => order(b) - order(a)) });
+  useChat.setState({ conversations: list.map((c) => ({ ...c, lastAt: lastMessage(messages[c.id])?.at ?? c.lastAt })).sort((a, b) => order(b) - order(a)) });
+}
+
+/**
+ * MSG-12: the switches flipped on this phone go to the server until it has them; past that, the
+ * server's copy, shared by all the person's phones, wins.
+ */
+async function settleQuiet(): Promise<void> {
+  for (const { id, muted } of useChat.getState().conversations) {
+    // A server without the mute route: muting stays on this phone.
+    if (muted === undefined) continue;
+    const { quiet, quietPending } = useChat.getState().meta;
+    const wanted = quiet.includes(id);
+    if (!quietPending.includes(id)) {
+      if (wanted !== muted) updateMeta((m) => ({ ...m, quiet: withOrWithout(m.quiet, id, muted) }));
+      continue;
+    }
+    if (wanted !== muted) {
+      await api(`/v1/conversations/${id}/mute`, { method: "PUT", body: { muted: wanted } });
+      useChat.setState((s) => ({ conversations: s.conversations.map((c) => (c.id === id ? { ...c, muted: wanted } : c)) }));
+    }
+    // Flipped again meanwhile: that change has its own turn.
+    if (useChat.getState().meta.quiet.includes(id) === wanted) updateMeta((m) => ({ ...m, quietPending: withOrWithout(m.quietPending, id, false) }));
+  }
+}
+
+const withOrWithout = (ids: string[], id: string, present: boolean) => [...ids.filter((i) => i !== id), ...(present ? [id] : [])];
+
+/** MSG-12: mutes a conversation, or brings it back, for all the person's phones. */
+export function setQuiet(conversationId: string, on: boolean): void {
+  updateMeta((m) => ({ ...m, quiet: withOrWithout(m.quiet, conversationId, on), quietPending: withOrWithout(m.quietPending, conversationId, true) }));
+  if (on) clearNotices(conversationId);
+  void serial("quiet", settleQuiet).catch(() => undefined);
+}
+
+/** QOL-03: the bell and the icon stop counting a conversation once it was read, or muted. */
+function clearNotices(conversationId: string): void {
+  const ids = useInbox.getState().items.filter((i) => i.kind === "chatMessage" && i.refId === conversationId && i.readAt === null).map((i) => i.id);
+  if (ids.length) void markNoticesRead(ids).catch(() => undefined);
 }
 
 /** `inside` is the conversation whose lock the caller already holds. */
@@ -553,6 +601,9 @@ function receive(conversationId: string, senderId: string, payload: ChatPayload,
   }
 }
 
+/** What is no new message for the others: the server notifies nobody of it. */
+const isSilent = (payload: ChatPayload) => payload.t !== "text" && payload.t !== "media";
+
 async function saveOutbox(): Promise<void> {
   if (restoredFor !== null && restoredFor === me()) await saveSealed(name("outbox"), outbox);
 }
@@ -571,7 +622,7 @@ async function flushConversation(conversationId: string, group: ChatGroup): Prom
       await saveOutbox();
     }
     try {
-      await api(`/v1/conversations/${conversationId}/messages`, { method: "POST", body: { kind: "application", epoch: item.epoch, data: item.ciphertext } });
+      await api(`/v1/conversations/${conversationId}/messages`, { method: "POST", body: { kind: "application", epoch: item.epoch, data: item.ciphertext, ...(isSilent(item.payload) ? { silent: true } : {}) } });
       outbox = outbox.filter((o) => o.id !== item.id);
       await saveOutbox();
       if (item.payload.t === "text" || item.payload.t === "media" || item.payload.t === "timer") patchMessage(conversationId, item.payload.id, { status: "sent" });
@@ -685,12 +736,14 @@ export async function setDisappearing(conversationId: string, seconds: number): 
 
 /** Marks the conversation read; with receipts on, tells the others too (MSG-10). */
 export function markRead(conversationId: string): void {
-  const list = useChat.getState().messages[conversationId] ?? [];
-  const last = [...list].reverse().find((m) => m.kind !== "timer");
+  clearNotices(conversationId);
+  const last = lastMessage(useChat.getState().messages[conversationId]);
   if (!last) return;
   const { meta } = useChat.getState();
-  if (meta.lastRead[conversationId] === last.id) return;
-  updateMeta((m) => ({ ...m, lastRead: { ...m.lastRead, [conversationId]: last.id } }));
+  const known = meta.lastRead[conversationId] === last.id;
+  if (known && meta.lastReadAt[conversationId] !== undefined) return;
+  updateMeta((m) => ({ ...m, lastRead: { ...m.lastRead, [conversationId]: last.id }, lastReadAt: { ...m.lastReadAt, [conversationId]: last.at } }));
+  if (known) return;
   if (meta.settings.readReceipts && last.senderId !== me() && !conversation(conversationId)?.readOnly) queue(conversationId, { t: "read", id: newId(), upTo: last.id });
 }
 

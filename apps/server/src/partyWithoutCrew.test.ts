@@ -80,6 +80,32 @@ describe("a party without a crew", () => {
     expect(await goingTo(lea, id)).toContain(lea.id);
   });
 
+  it("keeps its code when the night goes on later than planned, and drops it at the new end", async () => {
+    const { jade, tom, id, code } = await night();
+    clock += 5 * H - 10 * MIN;
+    expect((await post(tom, `/v1/parties/${id}/status`, { stillOut: true })).statusCode).toBe(200);
+    clock += 30 * MIN;
+    expect((await app.inject({ method: "GET", url: `/v1/invites/${code}` })).statusCode).toBe(200);
+    expect(await codeFor(jade, id)).toBe(code);
+    await scan(await account("lea"), code);
+    clock += 12 * H;
+    expect((await app.inject({ method: "GET", url: `/v1/invites/${code}` })).statusCode).toBe(404);
+    expect((await post(await account("ines"), `/v1/invites/${code}/accept`)).statusCode).toBe(404);
+  });
+
+  it("is moved or called off by its host only, and leaves nothing behind", async () => {
+    const [jade, tom] = [await account("jade"), await account("tom")];
+    const { id } = await party(jade, { startsAt: clock + DAY, endsAt: clock + DAY + 6 * H });
+    await scan(tom, await codeFor(jade, id));
+    const times = { startsAt: clock + DAY + H, endsAt: clock + DAY + 6 * H };
+    expect((await call(tom, "PATCH", `/v1/parties/${id}/settings`, times)).statusCode).toBeGreaterThanOrEqual(403);
+    expect((await call(jade, "PATCH", `/v1/parties/${id}/settings`, times)).statusCode).toBe(200);
+    expect((await call(tom, "DELETE", `/v1/parties/${id}`)).statusCode).toBeGreaterThanOrEqual(403);
+    expect((await call(jade, "DELETE", `/v1/parties/${id}`)).statusCode).toBe(200);
+    expect(await db.query("select id from crews")).toEqual([]);
+    expect((await get<{ parties: unknown[] }>(tom, "/v1/parties")).parties).toEqual([]);
+  });
+
   it("brings in what the newcomer already drank", async () => {
     const { jade, id, code } = await night();
     const lea = await account("lea");
@@ -254,6 +280,11 @@ describe("what a guest of one night can reach", () => {
     const expense = (by: User) => post(by, `/v1/pools/${mine.id}/expenses`, { id: randomUUID(), payerId: jade.id, amount: 2000, currency: "EUR", description: "Pizza", split: { kind: "equal", members: [jade.id, tom.id] } });
     expect((await expense(tom)).statusCode).toBe(201);
     expect(await seen(tom)).toBeNull();
+    // Nor does it once Jade has paid something for somebody else in the same pot, or Tom says she paid him back.
+    const alone = { id: randomUUID(), payerId: jade.id, amount: 100, currency: "EUR", description: "Jus", split: { kind: "equal", members: [jade.id] } };
+    expect((await post(jade, `/v1/pools/${mine.id}/expenses`, alone)).statusCode).toBe(201);
+    await post(tom, `/v1/pools/${mine.id}/repayments`, { id: randomUUID(), fromId: jade.id, toId: tom.id, amount: 1, currency: "EUR" });
+    expect(await seen(tom)).toBeNull();
     // Jade asks for the money back in the pot: Tom sees where to send it.
     expect((await expense(jade)).statusCode).toBe(201);
     expect(await seen(tom)).toMatchObject({ iban: "FR7630006000011234567890189" });
@@ -269,6 +300,45 @@ describe("what a guest of one night can reach", () => {
     expect((await get<{ pools: unknown[] }>(sam, `/v1/crews/${crewId}/pools`)).pools).toHaveLength(1);
     await call(sam, "DELETE", `/v1/crews/${crewId}/members/me`);
     expect((await call(sam, "GET", `/v1/crews/${crewId}/pools`)).statusCode).toBe(404);
+    expect((await post(sam, `/v1/crews/${crewId}/pools`, { id: randomUUID(), name: "Pot", currency: "EUR", memberIds: [jade.id] })).statusCode).toBe(404);
+  });
+
+  it("adds to the night for a week, not for good", async () => {
+    const { jade, tom, id, crewId } = await crewNight();
+    const pot = { id: randomUUID(), name: "Pot", currency: "EUR", partyId: id, memberIds: [jade.id] };
+    expect((await post(tom, `/v1/crews/${crewId}/pools`, pot)).statusCode).toBe(201);
+    await close(jade, id);
+    const adds = async (user: User) => {
+      const quote = await post(user, `/v1/parties/${id}/quotes`, { id: randomUUID(), text: "On reste encore un peu", saidBy: null });
+      const item = await post(user, `/v1/parties/${id}/items`, { id: randomUUID(), label: "Glace" });
+      const expense = await post(user, `/v1/pools/${pot.id}/expenses`, { id: randomUUID(), payerId: user.id, amount: 200, currency: "EUR", description: "Taxi", split: { kind: "equal", members: [jade.id, tom.id] } });
+      return [quote, item, expense].map((answer) => answer.statusCode);
+    };
+    clock += 3 * DAY;
+    expect(await adds(tom)).toEqual([201, 201, 201]);
+    clock += 30 * DAY;
+    expect(await adds(tom)).toEqual([409, 409, 409]);
+    expect(await adds(jade)).toEqual([201, 201, 201]);
+    // What they said, and what is owed, stays theirs to read and to settle.
+    expect((await call(tom, "GET", `/v1/parties/${id}/recap`)).statusCode).toBe(200);
+    expect((await call(tom, "GET", `/v1/pools/${pot.id}`)).statusCode).toBe(200);
+  });
+
+  it("does not open everyone's evening by saying they are home days later", async () => {
+    const { jade, tom, id } = await crewNight();
+    const said = async (mutation: object) => expect((await post(jade, "/v1/mutations", { mutations: [{ key: randomUUID(), mutation }] })).statusCode).toBe(200);
+    await said({ kind: "profile.set", profile: { weightKg: 70, bodyModel: "female", declaredBody: "female", healthConsentAt: clock } });
+    await said({ kind: "drink.add", drink: { id: randomUUID(), kind: "beer", presetId: "beer-pint", volumeMl: 500, abv: 0.05, withFood: false, consumedAt: clock, loggedAt: clock } });
+    // Tom said he was coming, and gave no sign of the night.
+    await db.query("update party_members set arrived_at = null, last_activity_at = null where party_id = $1 and user_id = $2", [id, tom.id]);
+    clock += H;
+    await close(jade, id);
+    const curve = async (user: User) => (await get<{ participants: { userId: string; curve: unknown[] }[] }>(user, `/v1/parties/${id}/recap`)).participants.find((p) => p.userId === jade.id)!.curve.length;
+    expect(await curve(jade)).toBeGreaterThan(0);
+    expect(await curve(tom)).toBe(0);
+    clock += 60 * DAY;
+    expect((await post(tom, `/v1/parties/${id}/status`, { homeSafe: true })).statusCode).toBe(200);
+    expect(await curve(tom)).toBe(0);
   });
 
   it("writes on the crew's board for that night only, and only about who was there", async () => {
@@ -330,6 +400,24 @@ describe("what a guest of one night can reach", () => {
     expect((await post(tom, `/v1/invites/${code}/accept`)).statusCode).toBe(404);
     expect((await post(await account("lea"), `/v1/invites/${toms}/accept`)).statusCode).toBe(404);
   });
+
+  it("loses a night that is over when the host blocks them afterwards", async () => {
+    const { jade, tom, max, id } = await night();
+    await close(jade, id);
+    expect((await call(tom, "GET", `/v1/parties/${id}/recap`)).statusCode).toBe(200);
+    await post(jade, `/v1/users/${tom.id}/block`);
+    expect((await call(tom, "GET", `/v1/parties/${id}/recap`)).statusCode).toBe(404);
+    expect((await call(max, "GET", `/v1/parties/${id}/recap`)).statusCode).toBe(200);
+  });
+
+  it("cannot be let in by somebody else once the host blocked them", async () => {
+    const { jade, tom, id } = await crewNight();
+    const lea = await account("lea");
+    await db.query("insert into party_join_requests (party_id, user_id, status, at) values ($1, $2, 'pending', $3)", [id, lea.id, clock]);
+    await post(jade, `/v1/users/${lea.id}/block`);
+    expect((await post(jade, `/v1/parties/${id}/join-requests/${lea.id}`, { approve: true })).statusCode).toBe(404);
+    expect((await call(tom, "GET", `/v1/parties/${id}/live`)).statusCode).toBe(200);
+  });
 });
 
 describe("a kept group", () => {
@@ -345,7 +433,7 @@ describe("a kept group", () => {
     const { jade, tom, max, id, crewId } = await kept();
     await post(tom, `/v1/crew-offers/${crewId}`, { accept: true });
     await post(max, `/v1/crew-offers/${crewId}`, { accept: false });
-    await post(jade, `/v1/parties/${id}/quotes`, { id: randomUUID(), text: "On reste encore un peu" });
+    await post(jade, `/v1/parties/${id}/quotes`, { id: randomUUID(), text: "On reste encore un peu", saidBy: null });
     const lea = await account("lea");
     await scan(lea, ((await post(jade, `/v1/crews/${crewId}/invites`)).json() as { code: string }).code);
     for (const page of ["recap", "live"]) {
@@ -355,6 +443,20 @@ describe("a kept group", () => {
     const feed = async (user: User) => JSON.stringify(await get(user, `/v1/crews/${crewId}/feed`));
     expect(await feed(tom)).toContain("Samedi");
     expect(await feed(lea)).not.toContain("Samedi");
+    // Nor in the calendar of the crew, nor by making a pot of that night to read who was there.
+    const calendar = async (user: User) => {
+      const { url } = (await post(user, `/v1/crews/${crewId}/calendar`)).json() as { url: string };
+      return (await app.inject({ method: "GET", url: new URL(url.replace(/^webcal/, "https")).pathname })).body;
+    };
+    expect(await calendar(tom)).toContain("Samedi");
+    expect(await calendar(lea)).not.toContain("Samedi");
+    // Nor in the story of the month, which counts the nights and quotes them.
+    await db.query("update party_members set arrived_at = $2 where party_id = $1", [id, clock]);
+    const month = async (user: User) => JSON.stringify(await get(user, `/v1/crews/${crewId}/wrapped?period=month&key=2026-11`));
+    expect(await month(tom)).toContain("On reste encore un peu");
+    expect(await month(lea)).toContain('"nights":0');
+    expect(await month(lea)).not.toContain("On reste encore un peu");
+    expect((await post(lea, `/v1/crews/${crewId}/pools`, { id: randomUUID(), name: "Pot", currency: "EUR", partyId: id, memberIds: [max.id] })).statusCode).toBe(400);
   });
 
   it.each(["leaves", "deletes their account"])("gives the night back to the others when the host %s before anyone said yes", async (how) => {
@@ -390,6 +492,7 @@ describe("a kept group", () => {
     const { jade, crewId } = await night();
     expect((await call(jade, "PATCH", `/v1/crews/${crewId}/settings`, { open: true })).statusCode).toBe(404);
     expect((await post(jade, `/v1/crews/${crewId}/invites`)).statusCode).toBe(404);
+    expect((await post(jade, "/v1/parties", { id: randomUUID(), crewId, name: "Dimanche", mood: "party", kind: "party", startsAt: clock, endsAt: clock + H })).statusCode).toBe(404);
     expect((await get<{ crews: unknown[] }>(jade, "/v1/me/export")).crews).toEqual([]);
   });
 });

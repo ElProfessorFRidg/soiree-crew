@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { formatMoney } from "@crew/money";
 import { logWater } from "@/drinks/actions";
@@ -9,8 +9,9 @@ import { useCrewNames } from "@/crew/names";
 import { formatClock } from "@/i18n/format";
 import { haptic } from "@/motion/haptics";
 import { fetchAlbum, type AlbumPhoto } from "@/photos/uploads";
-import { fetchPool, fetchPools } from "@/server/moneyData";
+import { fetchPool, fetchPools, type PoolDetail } from "@/server/moneyData";
 import { fetchRecap, type Recap } from "@/server/recapData";
+import { morningAccounts } from "@/recap/accounts";
 import { Alibi } from "@/recap/Alibi";
 import { useSession } from "@/server/session";
 import { useAppStore } from "@/state/store";
@@ -25,31 +26,25 @@ import { Text } from "@/ui/Text";
 /** Photos shown on the morning screen; the album has the rest. */
 const MORNING_PHOTOS = 12;
 
-interface Debt {
-  otherId: string;
-  name: string;
-  amount: number;
-  currency: string;
-  iOwe: boolean;
-}
-
 /**
  * QOL-20: the morning after. Calm and low contrast on the night theme (PROMPT
  * asks for dark), the recap, the night's photos, who owes what, and a glass of water.
  */
 export default function MorningScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // Without an id: drinks logged on one's own, no party behind them. The screen is then calm and water, nothing it cannot know.
+  const { id } = useLocalSearchParams<{ id?: string }>();
   const i18n = useT();
   const theme = useTheme();
   const me = useSession((state) => state.session?.userId);
   const preferences = useAppStore((state) => state.preferences);
   const [recap, setRecap] = useState<Recap | null>(null);
-  const [debts, setDebts] = useState<Debt[]>([]);
-  const [poolId, setPoolId] = useState<string | null>(null);
+  const [pool, setPool] = useState<PoolDetail | null | undefined>(undefined);
+  const [failed, setFailed] = useState(false);
   const [waterDone, setWaterDone] = useState(false);
   const [photos, setPhotos] = useState<AlbumPhoto[]>([]);
 
   useEffect(() => {
+    if (!id) return;
     void fetchAlbum(id)
       .then((list) => setPhotos([...list].sort((a, b) => a.at - b.at)))
       .catch(() => undefined);
@@ -57,42 +52,32 @@ export default function MorningScreen() {
   const crewName = useCrewNames(recap?.party.crewId);
   const canKeep = useCanKeep(id);
 
-  useEffect(() => {
+  const load = useCallback(() => {
+    if (!id) return;
+    setFailed(false);
     void fetchRecap(id)
       .then(async (data) => {
         setRecap(data);
         const { pools } = await fetchPools(data.party.crewId);
-        const pool = pools.find((p) => p.partyId === id);
-        if (!pool) return;
-        setPoolId(pool.id);
-        const detail = await fetchPool(pool.id);
-        const nameOf = (userId: string) => detail.members.find((m) => m.userId === userId)?.name ?? "?";
-        setDebts(
-          detail.settlement.flatMap((s) =>
-            s.transfers
-              .filter((t) => t.fromId === me || t.toId === me)
-              .map((t) => {
-                const iOwe = t.fromId === me;
-                const otherId = iOwe ? t.toId : t.fromId;
-                return { otherId, name: nameOf(otherId), amount: t.amount, currency: s.currency, iOwe };
-              }),
-          ),
-        );
+        const own = pools.find((p) => p.partyId === id);
+        setPool(own ? await fetchPool(own.id) : null);
       })
-      .catch(() => undefined);
-  }, [id, me]);
+      .catch(() => setFailed(true));
+  }, [id]);
+  useEffect(load, [load]);
+  const accounts = morningAccounts(pool, me, failed);
 
   const now = Date.now();
   const day = new Intl.DateTimeFormat(i18n.locale, { weekday: "long" }).format(new Date(now));
   const money = (amount: number, currency: string) => formatMoney(amount, currency, i18n.locale);
 
   return (
-    <Screen back title={i18n.t("morning.title")}>
+    <Screen back title={i18n.t("morning.title")} withToasts>
       <Text variant="small">
         {day}, {formatClock(now, i18n.language, preferences.hourCycle)}
       </Text>
       <Text variant="h2" color={theme.textMuted}>
-        {i18n.t("morning.calm")}
+        {i18n.t(recap ? "morning.calm" : "morning.calmNoRecap")}
       </Text>
 
       {recap ? (
@@ -131,21 +116,34 @@ export default function MorningScreen() {
         </>
       ) : null}
 
-      <Text variant="label">{i18n.t("morning.accounts")}</Text>
-      {debts.length === 0 ? <Text color={theme.textMuted}>{i18n.t("morning.allSquare")}</Text> : null}
-      {debts.map((debt) => (
-        <View key={`${debt.otherId}-${debt.currency}`} style={[styles.debt, { borderBottomColor: theme.line }]}>
-          <Avatar personId={debt.otherId} name={crewName(debt.otherId, debt.name)} size={34} faded />
-          <Text style={styles.flex} color={theme.textMuted}>
-            {debt.iOwe
-              ? i18n.t("money.youPay", { to: crewName(debt.otherId, debt.name), amount: money(debt.amount, debt.currency) })
-              : i18n.t("money.paysYou", { from: crewName(debt.otherId, debt.name), amount: money(debt.amount, debt.currency) })}
-          </Text>
-        </View>
-      ))}
-      {poolId ? <Button label={i18n.t("morning.seePool")} variant="outline" height={44} onPress={() => router.push({ pathname: "/pool", params: { id: poolId } })} /> : null}
+      {!id || accounts.kind === "loading" || accounts.kind === "none" ? null : (
+        <>
+          <Text variant="label">{i18n.t("morning.accounts")}</Text>
+          {accounts.kind === "failed" ? (
+            <>
+              <Text color={theme.textMuted}>{i18n.t("crew.offline")}</Text>
+              <Button label={i18n.t("common.retry")} variant="outline" height={44} onPress={load} />
+            </>
+          ) : null}
+          {accounts.kind === "allSquare" ? <Text color={theme.textMuted}>{i18n.t("morning.allSquare")}</Text> : null}
+          {accounts.kind === "meSquare" ? <Text color={theme.textMuted}>{i18n.t("morning.youAreSquare")}</Text> : null}
+          {accounts.kind === "debts"
+            ? accounts.debts.map((debt) => (
+                <View key={`${debt.otherId}-${debt.currency}`} style={[styles.debt, { borderBottomColor: theme.line }]}>
+                  <Avatar personId={debt.otherId} name={crewName(debt.otherId, debt.name)} size={34} faded />
+                  <Text style={styles.flex} color={theme.textMuted}>
+                    {debt.iOwe
+                      ? i18n.t("money.youPay", { to: crewName(debt.otherId, debt.name), amount: money(debt.amount, debt.currency) })
+                      : i18n.t("money.paysYou", { from: crewName(debt.otherId, debt.name), amount: money(debt.amount, debt.currency) })}
+                  </Text>
+                </View>
+              ))
+            : null}
+          {pool ? <Button label={i18n.t("morning.seePool")} variant="outline" height={44} onPress={() => router.push({ pathname: "/pool", params: { id: pool.pool.id } })} /> : null}
+        </>
+      )}
 
-      {canKeep ? <KeepGroup partyId={id} /> : null}
+      {canKeep && id ? <KeepGroup partyId={id} /> : null}
 
       <Alibi names={(recap?.participants ?? []).filter((p) => p.userId !== me).map((p) => crewName(p.userId, p.name))} />
 

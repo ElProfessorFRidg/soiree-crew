@@ -4,13 +4,14 @@ import { appIconsOf } from "../appIcons";
 import { RateLimiter } from "../ratelimit";
 import { BacSimulation, distributionVolume, type BodyProfile } from "@crew/bac";
 import { territoryTitles } from "@crew/territory";
+import { holdsAlcohol } from "../alcohol";
 import { HttpError, requireUser, type Context } from "../context";
 import { intakeOf } from "../nightWatch";
-import { currentReigns } from "../territory";
+import { currentReigns, currentSeason } from "../territory";
 import { addExtraSections, hiddenItems } from "../profileExtras";
 import { AUDIENCES, audiencesOf, canSee, PRESETS, SECTIONS, seesDates, STATS, STRANGER, type Relation, type Section } from "../profileRules";
 import { assertPublishable } from "../posting";
-import { dayBoundaryOf, nightOf, offsetMinutes } from "../time";
+import { dayBoundaryOf, nightOf } from "../time";
 import { ownNights, personalClock, personalHabits } from "../habits";
 
 const HOUR_MS = 3_600_000;
@@ -100,7 +101,7 @@ async function buildSections(ctx: Context, ownerId: string, relation: Relation, 
       {
         memberId: ownerId,
         ruled: ruled.map((r) => r.venue_id),
-        checkIns: shown.map((c) => ({ venueId: c.venue_id, night: nightOf(c.at, c.time_zone), thisSeason: now - c.at < 31 * 24 * HOUR_MS })),
+        checkIns: shown.map((c) => ({ venueId: c.venue_id, night: nightOf(c.at, c.time_zone), thisSeason: currentSeason(c.at, c.time_zone) === currentSeason(now, c.time_zone) })),
       },
     ]);
     const names = new Map(ruled.map((r) => [r.venue_id, r.name]));
@@ -132,33 +133,13 @@ async function buildSections(ctx: Context, ownerId: string, relation: Relation, 
 
   if (visible("drinks")) {
     const kinds = await ctx.db.query<{ kind: string; n: number }>(
-      "select kind, count(*)::int as n from drinks where user_id = $1 and deleted_at is null group by kind order by n desc limit 3",
+      `select kind, count(*)::int as n from drinks where user_id = $1 and deleted_at is null and ${holdsAlcohol()} group by kind order by n desc limit 3`,
       [ownerId],
     );
-    const total = (await ctx.db.query<{ n: number }>("select count(*)::int as n from drinks where user_id = $1 and deleted_at is null", [ownerId]))[0]!.n;
-    // N-13: habits as plain figures: the usual time of the first drink and the usual pace.
-    const own = await ownNights(ctx, ownerId);
-    const firsts: number[] = [];
-    const paces: number[] = [];
-    for (const { times } of own.nights) {
-      if (!times.length) continue;
-      const first = times[0]!;
-      const local = new Date(first + offsetMinutes(first, own.timeZone) * 60_000);
-      firsts.push(((local.getUTCHours() - 12 + 24) % 24) * 60 + local.getUTCMinutes());
-      const span = (times[times.length - 1]! - first) / HOUR_MS;
-      if (times.length >= 2 && span >= 0.5) paces.push(times.length / span);
-    }
-    const mean = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null);
-    const firstMean = mean(firsts);
-    const paceMean = mean(paces);
-    out.drinks = {
-      total,
-      favourites: kinds.map((k) => ({ kind: k.kind, count: k.n })),
-      usualFirstDrink: firstMean === null ? null : Math.round(firstMean),
-      usualPacePerHour: paceMean === null ? null : Math.round(paceMean * 10) / 10,
-      // N-13: when the night usually ends, on the owner's own night clock.
-      usualLeaving: (await personalHabits(ctx, ownerId, await personalClock(ctx, ownerId))).usualLeaving,
-    };
+    const total = (await ctx.db.query<{ n: number }>(`select count(*)::int as n from drinks where user_id = $1 and deleted_at is null and ${holdsAlcohol()}`, [ownerId]))[0]!.n;
+    // N-13: the same habits as the owner's own statistics, on their own night clock.
+    const { usualFirstDrink, usualPacePerHour, usualLeaving } = await personalHabits(ctx, ownerId, await personalClock(ctx, ownerId));
+    out.drinks = { total, favourites: kinds.map((k) => ({ kind: k.kind, count: k.n })), usualFirstDrink, usualPacePerHour, usualLeaving };
   }
 
   if (visible("records") && (relation.me || recordsPublic())) {
@@ -419,10 +400,11 @@ export function profileRoutes(app: FastifyInstance, ctx: Context): void {
     await ctx.db.query("delete from friendships where user_a = $1 and user_b = $2", [a, b]);
     await ctx.db.query("insert into blocks (blocker, blocked, at) values ($1, $2, $3) on conflict do nothing", [user.id, other, ctx.now()]);
     await ctx.db.query("delete from crew_offers where (user_id = $1 and offered_by = $2) or (user_id = $2 and offered_by = $1)", [user.id, other]);
-    // My party tonight: a guest I block is out of it, and their way back in is closed (joinPartyByInvite).
+    // My parties, over or not: a guest I block is out of them, and their ways back in are closed (joinPartyByInvite).
+    await ctx.db.query("delete from party_join_requests r using parties p where p.id = r.party_id and p.created_by = $1 and r.user_id = $2 and r.status = 'pending'", [user.id, other]);
     const out = await ctx.db.query<{ party_id: string }>(
-      "delete from party_members m using parties p where p.id = m.party_id and p.created_by = $1 and p.closed_at is null and p.ends_at >= $3 and m.user_id = $2 and m.guest returning m.party_id",
-      [user.id, other, ctx.now()],
+      "delete from party_members m using parties p where p.id = m.party_id and p.created_by = $1 and m.user_id = $2 and m.guest returning m.party_id",
+      [user.id, other],
     );
     for (const { party_id: partyId } of out) {
       const there = await ctx.db.query<{ user_id: string }>("select user_id from party_members where party_id = $1", [partyId]);

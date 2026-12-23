@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+import type { Party } from "@/server/crewData";
+import { birthdayParty, splitParties, whoIsOutText } from "./nights";
+
+const HOUR = 3_600_000;
+const now = new Date(2026, 11, 22, 18, 0).getTime();
+const party = (id: string, over: Partial<Party> = {}): Party => ({
+  id, crewId: "coloc", name: id, mood: "party", kind: "party", startsAt: now + 3 * HOUR, endsAt: now + 9 * HOUR, closedAt: null, live: false, myResponse: "going", ...over,
+});
+const ids = (parties: Party[]) => parties.map((p) => p.id);
+
+describe("who is out tonight, in words", () => {
+  const status = (night: string, value: "going_out" | "maybe" | "home" | "unavailable") => ({ night, status: value });
+  it("says nobody answered only when nobody did", () => {
+    expect(whoIsOutText([], "2026-12-22")).toBe("radar.nobody");
+    expect(whoIsOutText([status("2026-12-23", "going_out")], "2026-12-22")).toBe("radar.nobody");
+  });
+  it("says nobody is going out once someone answered", () => {
+    expect(whoIsOutText([status("2026-12-22", "home"), status("2026-12-22", "unavailable")], "2026-12-22")).toBe("radar.nobodyOut");
+  });
+  it("leaves it to the faces when someone is", () => {
+    expect(whoIsOutText([status("2026-12-22", "home"), status("2026-12-22", "maybe")], "2026-12-22")).toBeNull();
+  });
+});
+
+describe("the parties of the Crew tab", () => {
+  it("keeps only what waits for an answer among the invitations", () => {
+    const split = splitParties([party("asked", { myResponse: "invited" }), party("no", { myResponse: "declined" }), party("yes")], now);
+    expect([ids(split.invitations), ids(split.going), ids(split.declined)]).toEqual([["asked"], ["yes"], ["no"]]);
+  });
+  it("keeps a party I may bring a crew to, until I say no", () => {
+    const guest = { invitedBy: "Tom", mayBringCrew: true };
+    const split = splitParties([party("bring", { guest }), party("no", { guest, myResponse: "declined" })], now);
+    expect([ids(split.invitations), ids(split.going), ids(split.declined)]).toEqual([["bring"], [], ["no"]]);
+  });
+  it("lists the nights to come in order, without the ones that are over", () => {
+    const split = splitParties(
+      [party("late", { startsAt: now + 30 * HOUR, endsAt: now + 36 * HOUR }), party("soon"), party("closed", { closedAt: now - HOUR }), party("past", { endsAt: now - HOUR, myResponse: "invited" })],
+      now,
+    );
+    expect([ids(split.invitations), ids(split.going), ids(split.declined)]).toEqual([[], ["soon", "late"], []]);
+  });
+});
+
+describe("the party of a birthday", () => {
+  const jade = { name: "Jade", date: "2026-12-24" };
+  const on = (day: number, hour = 21) => ({ startsAt: new Date(2026, 11, day, hour).getTime(), endsAt: new Date(2026, 11, day, hour + 5).getTime() });
+  it("is the crew's birthday party of that night, whatever its name", () => {
+    const parties = [party("other-crew", { crewId: "lycee", mood: "birthday", ...on(24) }), party("drinks", on(24)), party("surprise", { mood: "birthday", ...on(24) })];
+    expect(birthdayParty(parties, "coloc", jade)?.id).toBe("surprise");
+    expect(birthdayParty(parties.slice(0, 2), "coloc", jade)).toBeNull();
+  });
+  it("counts a start after midnight with the evening before", () => {
+    expect(birthdayParty([party("late", { mood: "birthday", ...on(25, 1) })], "coloc", jade)?.id).toBe("late");
+  });
+  it("is found on another night of the week when it carries their name", () => {
+    const saturday = party("sat", { name: "Anniv de Jade", mood: "birthday", ...on(26) });
+    expect(birthdayParty([saturday], "coloc", jade)?.id).toBe("sat");
+    expect(birthdayParty([saturday], "coloc", { name: "Tom", date: "2026-12-25" })).toBeNull();
+    expect(birthdayParty([saturday], "coloc", { name: "Jade", date: "2027-01-15" })).toBeNull();
+  });
+});

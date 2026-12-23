@@ -4,6 +4,7 @@ import type { GameWin } from "@crew/territory";
 import { assertCrewMember, belongingTo, HttpError, requireUser, type Context } from "../context";
 import { partyAudience } from "./parties";
 import type { Db } from "../db";
+import { seenAlive } from "../partyLife";
 import { RateLimiter } from "../ratelimit";
 import { updateBoss } from "../territory";
 import { nightOf } from "../time";
@@ -170,6 +171,7 @@ export function gameRoutes(app: FastifyInstance, ctx: Context): void {
       }
     });
 
+    await seenAlive(ctx, user.id, playedAt);
     const takeover = venueId && winnerId ? await updateBoss(ctx, input.crewId, venueId) : null;
     // push: game.won.takeover (the crown moved because of a game won at the venue)
     const members = await ctx.db.query<{ user_id: string }>("select user_id from crew_members where crew_id = $1", [input.crewId]);

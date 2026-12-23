@@ -2,6 +2,7 @@ import * as SecureStore from "expo-secure-store";
 import { AppState, Platform } from "react-native";
 import { create } from "zustand";
 import { withDeadline } from "@/system/launchGuard";
+import { useLastAccount } from "./lastAccount";
 
 // The session token lives in the iOS Keychain / Android Keystore (SEC-05), never in AsyncStorage.
 const TOKEN_KEY = "crew.session.token";
@@ -23,9 +24,11 @@ interface SessionState {
   /** The Keychain has answered, or someone signed in or out: until then, no session does not mean signed out. */
   known: boolean;
   session: ServerSession | null;
+  /** Another phone signed this one out: what the account left here goes (server/connection.ts). */
+  revoked: boolean;
 }
 
-export const useSession = create<SessionState>(() => ({ ready: false, known: false, session: null }));
+export const useSession = create<SessionState>(() => ({ ready: false, known: false, session: null, revoked: false }));
 
 /** An in-flight authenticated request must never publish data after an account or server switch. */
 export function sessionStillCurrent(atStart: ServerSession | null): boolean {
@@ -83,7 +86,22 @@ export async function saveSession(session: ServerSession | null): Promise<void> 
     await write(TOKEN_KEY, token);
     await write(URL_KEY, JSON.stringify(meta));
   }
-  useSession.setState({ known: true, session });
+  if (session) useLastAccount.setState({ server: session.url, username: null });
+  useSession.setState({ known: true, session, revoked: false });
+}
+
+/**
+ * The server no longer takes this session's token. Out of date: everything stays on the phone and waits
+ * for the same person to sign back in. Revoked from another phone: the connection wipes what is here.
+ */
+export async function endSession(token: string, revoked: boolean): Promise<void> {
+  const { session } = useSession.getState();
+  if (session?.token !== token) return;
+  useLastAccount.setState({ server: session.url, username: revoked ? null : session.username });
+  useSession.setState({ known: true, session: null, revoked });
+  // Left behind by a Keychain that refuses, the token is refused again at the next launch.
+  await write(TOKEN_KEY, null).catch(() => undefined);
+  await write(URL_KEY, null).catch(() => undefined);
 }
 
 /** A real private IPv4 literal: four numbers, not a name that merely starts like one ("10.evil.com"). */

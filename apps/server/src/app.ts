@@ -3,7 +3,9 @@ import websocket from "@fastify/websocket";
 import Fastify, { type FastifyInstance } from "fastify";
 import { randomUUID } from "node:crypto";
 import { ZodError } from "zod";
-import { bearer, HttpError, sendError, userFromToken, type Context } from "./context";
+import { bearer, HttpError, offersApple, refusalCode, sendError, userFromToken, type Context } from "./context";
+import { hashToken } from "./crypto";
+import { LIVE_SESSION_REVOKED, LIVE_UNAUTHENTICATED } from "./live";
 import { accountRoutes } from "./routes/accounts";
 import { crewRoutes } from "./routes/crews";
 import { moneyRoutes } from "./routes/money";
@@ -98,7 +100,7 @@ export async function buildApp(ctx: Context, options: { logger?: boolean; trustP
       // Invalid credentials never select an account quota or silently become a guest.
       if (request.headers.authorization) {
         invalidTokens.check(networkKey(request.ip));
-        throw new HttpError(401, "unauthenticated");
+        throw new HttpError(401, await refusalCode(ctx, bearer(request)));
       }
       // Image tags use signed capability URLs rather than Authorization. A gallery behind a
       // shared Wi-Fi needs its own larger budget; each media handler still validates its signature.
@@ -147,6 +149,7 @@ export async function buildApp(ctx: Context, options: { logger?: boolean; trustP
     description: ctx.serverInfo?.description ?? "",
     public: ctx.serverInfo?.public ?? false,
     api: { version: API_VERSION, compatibilityMessages: true },
+    appleSignIn: offersApple(ctx),
     openCrews: ((await ctx.db.query<{ n: number }>("select count(*)::int as n from crews where open"))[0]?.n ?? 0),
   }));
 
@@ -154,11 +157,12 @@ export async function buildApp(ctx: Context, options: { logger?: boolean; trustP
   app.get("/v1/live", { websocket: true }, async (socket, request) => {
     const token = (request.query as { token?: string }).token;
     const user = await userFromToken(ctx, token);
-    if (!user) {
-      socket.close(4401, "unauthenticated");
+    if (!user || !token) {
+      const reason = await refusalCode(ctx, token);
+      socket.close(reason === "session_revoked" ? LIVE_SESSION_REVOKED : LIVE_UNAUTHENTICATED, reason);
       return;
     }
-    const remove = ctx.live.add(user.id, socket);
+    const remove = ctx.live.add(user.id, socket, hashToken(token));
     socket.on("close", remove);
     socket.send(JSON.stringify({ type: "hello" }));
   });

@@ -14,13 +14,14 @@ export function draftFromProfile(profile: StoredProfile | null): ProfileDraft {
 
 /** `edited` is false when the person went on without changing a value. */
 export function saveProfile(draft: ProfileDraft, consentAt: number, edited = true): void {
-  const { profile: previous, syncCursor } = useAppStore.getState();
+  const { profile: previous, syncCursor, healthWithdrawnAt } = useAppStore.getState();
   const profile: StoredProfile = {
     weightKg: draft.weightKg,
     // "Other" uses the female body model: it gives the higher, safer estimate.
     bodyModel: draft.declaredBody === "male" ? "male" : "female",
     declaredBody: draft.declaredBody,
-    healthConsentAt: consentAt,
+    // Given again after a withdrawal: a phone whose clock is slow must not date it before.
+    healthConsentAt: Math.max(consentAt, (healthWithdrawnAt ?? 0) + 1),
   };
   if (draft.heightCm !== null) profile.heightCm = draft.heightCm;
   // Default values never go over the profile an account may already have: the first sync sends them

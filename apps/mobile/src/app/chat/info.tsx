@@ -2,9 +2,9 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { CIPHERSUITE } from "@crew/mls";
-import { setDisappearing, updateMeta } from "@/chat/engine";
+import { setDisappearing, setQuiet, updateMeta } from "@/chat/engine";
 import { timerLabel } from "@/chat/format";
-import { TIMER_CHOICES, useNames } from "@/chat/names";
+import { conversationTitle, TIMER_CHOICES, useNames } from "@/chat/names";
 import { useChat } from "@/chat/store";
 import { useT } from "@/i18n";
 import { api } from "@/server/api";
@@ -25,9 +25,9 @@ import { useCrewData } from "@/server/crewData";
 export default function ConversationInfoScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const i18n = useT();
-  const name = useNames();
   const me = useSession((s) => s.session?.userId ?? "");
   const conversation = useChat((s) => s.conversations.find((c) => c.id === id));
+  const name = useNames(conversation?.crewId);
   const meta = useChat((s) => s.meta);
   const [showKeyDetails, setShowKeyDetails] = useState(false);
   const [devices, setDevices] = useState<{ expected: number; inGroup: number } | null>(null);
@@ -46,7 +46,7 @@ export default function ConversationInfoScreen() {
   const setting = (key: "readReceipts" | "typing", value: boolean) => updateMeta((m) => ({ ...m, settings: { ...m.settings, [key]: value } }));
 
   return (
-    <Screen back title={conversation.title} withToasts>
+    <Screen back title={conversationTitle(conversation, name)} withToasts>
       {others.some((u) => meta.keyChanged[u]) ? (
         <Panel tint="amber">
           {others
@@ -98,7 +98,7 @@ export default function ConversationInfoScreen() {
             <Switch
               value={Boolean(meta.quiet?.includes(id))}
               accessibilityLabel={i18n.t("chat.quiet")}
-              onValueChange={(on) => updateMeta((m) => ({ ...m, quiet: on ? [...(m.quiet ?? []), id] : (m.quiet ?? []).filter((q) => q !== id) }))}
+              onValueChange={(on) => setQuiet(id, on)}
             />
           }
         />

@@ -133,7 +133,7 @@ describe("email and password (O-01)", () => {
 
   it("adds credentials later, and changing them needs the current password", async () => {
     const jade = await signUp("jade");
-    expect((await app.inject({ method: "GET", url: "/v1/me/credentials", headers: jade.auth })).json()).toEqual({ hasPassword: false, email: null });
+    expect((await app.inject({ method: "GET", url: "/v1/me/credentials", headers: jade.auth })).json()).toEqual({ hasPassword: false, email: null, apple: false });
     const put = (payload: object) => app.inject({ method: "PUT", url: "/v1/me/credentials", headers: jade.auth, payload });
     expect((await put({ email: "jade@example.com", password: "first password" })).statusCode).toBe(200);
     expect((await put({ email: null, password: "second password" })).statusCode).toBe(403);
@@ -191,6 +191,77 @@ describe("health consent withdrawal (SEC-08)", () => {
     expect(sync.profile).toBeNull();
     const exported = (await app.inject({ method: "GET", url: "/v1/me/export", headers: jade.auth })).json() as { drinks: unknown[] };
     expect(exported.drinks).toEqual([]);
+  });
+
+  /** The same account on a phone that was away when the consent was withdrawn. */
+  async function secondPhone(first: { auth: { authorization: string } }) {
+    const { code } = (await app.inject({ method: "POST", url: "/v1/sessions/transfer-code", headers: first.auth })).json() as { code: string };
+    const { token } = (await app.inject({ method: "POST", url: "/v1/sessions/claim", payload: { code, deviceLabel: "Pixel" } })).json() as { token: string };
+    return { authorization: `Bearer ${token}` };
+  }
+  const pull = async (auth: { authorization: string }, since = 0) =>
+    (await app.inject({ method: "GET", url: `/v1/sync?since=${since}`, headers: auth })).json() as {
+      healthWithdrawnAt?: number | null;
+      profile: { weightKg: number } | null;
+      preferences: { currency?: string } | null;
+      drinks: { id: string; deleted?: boolean }[];
+      water: { id: string; deleted?: boolean }[];
+    };
+  const push = async (auth: { authorization: string }, ...mutations: object[]) => {
+    const res = await app.inject({ method: "POST", url: "/v1/mutations", headers: auth, payload: { mutations: mutations.map((mutation) => ({ key: randomUUID(), mutation })) } });
+    expect(res.statusCode).toBe(200);
+    return (res.json() as { results: { status: string; reason?: string }[] }).results.map((r) => r.reason ?? r.status);
+  };
+  const addDrink = (id: string, consumedAt: number, loggedAt = consumedAt) => ({
+    kind: "drink.add",
+    drink: { id, presetId: "m-pint", kind: "pint", volumeMl: 500, abv: 0.05, consumedAt, loggedAt, withFood: false },
+  });
+  const setProfile = (healthConsentAt: number) => ({ kind: "profile.set", profile: { weightKg: 60, bodyModel: "female", declaredBody: "female", healthConsentAt } });
+
+  it("tells every phone of the account when it happened, at once and in every sync", async () => {
+    const jade = await signUp("jade");
+    const pixel = await secondPhone(jade);
+    expect((await pull(pixel)).healthWithdrawnAt).toBeNull();
+    const heard: string[] = [];
+    live.add(jade.id, { send: (data) => heard.push(data) });
+    expect((await app.inject({ method: "DELETE", url: "/v1/me/health", headers: jade.auth })).statusCode).toBe(204);
+    expect(heard).toEqual([JSON.stringify({ type: "sync", reason: "own_write" })]);
+    expect((await pull(pixel)).healthWithdrawnAt).toBe(clock);
+    // A phone whose cursor is already past it hears it too.
+    expect((await pull(pixel, clock + 3_600_000)).healthWithdrawnAt).toBe(clock);
+    const exported = (await app.inject({ method: "GET", url: "/v1/me/export", headers: jade.auth })).json() as { account: { health_withdrawn_at: number } };
+    expect(exported.account.health_withdrawn_at).toBe(clock);
+  });
+
+  it("takes nothing older back from a phone that was away, and everything again after a new consent", async () => {
+    const jade = await signUp("jade");
+    const pixel = await secondPhone(jade);
+    const [known, water] = [randomUUID(), randomUUID()];
+    await push(jade.auth, setProfile(clock - 5_000), addDrink(known, clock - 4_000), { kind: "water.add", water: { id: water, at: clock - 4_000 } });
+    await app.inject({ method: "DELETE", url: "/v1/me/health", headers: jade.auth });
+
+    const answers = await push(
+      pixel,
+      setProfile(clock - 5_000),
+      setProfile(clock),
+      addDrink(known, clock - 4_000),
+      { kind: "water.add", water: { id: water, at: clock - 4_000 } },
+      // Logged on the Pixel before the withdrawal and never sent until now.
+      addDrink(randomUUID(), clock - 3_000),
+      { kind: "water.add", water: { id: randomUUID(), at: clock - 3_000 } },
+      { kind: "preferences.set", patch: { currency: "CHF" } },
+    );
+    expect(answers).toEqual(["erased", "erased", "erased", "erased", "erased", "erased", "accepted"]);
+    const after = await pull(jade.auth);
+    expect(after).toMatchObject({ profile: null, preferences: { currency: "CHF" }, drinks: [{ id: known, deleted: true }], water: [{ id: water, deleted: true }] });
+    expect(await db.query("select 1 from drinks where sealed <> ''")).toHaveLength(0);
+
+    // Logged after it, one of them for an hour before.
+    expect(await push(pixel, setProfile(clock + 1), addDrink(randomUUID(), clock - 3_600_000, clock + 1), { kind: "water.add", water: { id: randomUUID(), at: clock + 1 } })).toEqual(["accepted", "accepted", "accepted"]);
+    const again = await pull(jade.auth);
+    expect(again.profile).toMatchObject({ weightKg: 60 });
+    expect(again.healthWithdrawnAt).toBe(clock);
+    expect(again.drinks.filter((d) => !d.deleted)).toHaveLength(1);
   });
 });
 

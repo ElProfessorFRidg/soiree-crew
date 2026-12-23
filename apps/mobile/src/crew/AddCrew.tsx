@@ -6,6 +6,7 @@ import { useT } from "@/i18n";
 import { haptic } from "@/motion/haptics";
 import { CREW_CATEGORIES, CREW_KINDS, type CrewCategory, type CrewKind } from "@/server/crewData";
 import { useDraft } from "@/state/drafts";
+import { useLevelHere } from "@/state/hooks";
 import { useTheme } from "@/theme";
 import { Button } from "@/ui/Button";
 import { Chip, Panel } from "@/ui/controls";
@@ -27,9 +28,12 @@ export function JoinByCode({
   initialCode = "",
   busy,
   disabled,
+  secondary,
   onSubmit,
 }: {
   initialCode?: string;
+  /** Beside another main button: this one steps back. */
+  secondary?: boolean;
   busy?: boolean;
   disabled?: boolean;
   onSubmit: (code: string, server: string | null) => void;
@@ -38,6 +42,7 @@ export function JoinByCode({
   const [text, setText] = useState(initialCode);
   const [problem, setProblem] = useState<string | null>(null);
   const found = readInvite(text);
+  const big = useLevelHere() >= 2;
   return (
     <Panel>
       <Field
@@ -55,12 +60,12 @@ export function JoinByCode({
         onSubmitEditing={() => (found ? onSubmit(found.code, found.server) : setProblem(i18n.t("arrival.codeInvalid")))}
         error={problem}
       />
-      <QrScanner label={i18n.t("crew.scanQr")} parse={parseInviteQr} onScan={(scanned) => onSubmit(scanned.code, scanned.server)} />
+      <QrScanner big={big} label={i18n.t("crew.scanQr")} parse={parseInviteQr} onScan={(scanned) => onSubmit(scanned.code, scanned.server)} />
       <Button
         label={i18n.t("crew.pasteInvite")}
         variant="outline"
         icon="link"
-        height={44}
+        height={big ? 64 : 44}
         onPress={() =>
           void Clipboard.getStringAsync().then((pasted) => {
             // QOL-29: a friend who installed from a link pastes it here; the code is taken from the link or as typed.
@@ -73,7 +78,8 @@ export function JoinByCode({
       />
       <Button
         label={i18n.t("arrival.codeCta")}
-        height={52}
+        variant={secondary ? "secondary" : "primary"}
+        height={big ? 64 : 52}
         disabled={!found || disabled}
         loading={busy}
         onPress={() => (found ? onSubmit(found.code, found.server) : undefined)}
@@ -132,9 +138,11 @@ export function CreateCrewForm({
   withKind,
   busy,
   disabled,
+  secondary,
   onSubmit,
 }: {
   withKind?: boolean;
+  secondary?: boolean;
   busy?: boolean;
   disabled?: boolean;
   /** Resolves true once the crew exists (or the account sheet took over), so the draft name clears. */
@@ -170,7 +178,7 @@ export function CreateCrewForm({
           </View>
         </View>
       ) : null}
-      <Button label={i18n.t("arrival.createCta")} height={52} disabled={!name.trim() || disabled} loading={busy} onPress={() => void submit()} />
+      <Button label={i18n.t("arrival.createCta")} variant={secondary ? "secondary" : "primary"} height={52} disabled={!name.trim() || disabled} loading={busy} onPress={() => void submit()} />
     </Panel>
   );
 }

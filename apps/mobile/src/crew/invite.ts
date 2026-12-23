@@ -1,7 +1,5 @@
 import type { Translator } from "@/i18n";
 import { ApiError } from "@/server/api";
-import type { Joined } from "@/server/crewData";
-import { showToast } from "@/ui/Toast";
 import { serverMessage } from "@/server/errors";
 
 export function crewErrorMessage(error: unknown, i18n: Translator): string {
@@ -12,13 +10,11 @@ export function crewErrorMessage(error: unknown, i18n: Translator): string {
   return i18n.t("crew.offline");
 }
 
-type Go = (to: "/(tabs)/crew" | { pathname: "/live"; params: { id: string } }) => void;
-
-/** A code opens a crew or tonight's party: the person lands on what they joined. */
-export function showJoined(joined: Joined, i18n: Translator, go: Go): void {
-  // The party opens: that says it.
-  if (!joined.partyId) showToast({ message: i18n.t("join.joined") });
-  go(joined.partyId ? { pathname: "/live", params: { id: joined.partyId } } : "/(tabs)/crew");
+/** The server refused this invite for good. No network, a slow server or a crash says nothing about it: it is worth another try. */
+export function inviteIsOver(error: unknown): boolean {
+  if (!(error instanceof ApiError) || error.failure.kind !== "http") return false;
+  const { status } = error.failure;
+  return status >= 400 && status < 500 && status !== 408 && status !== 429;
 }
 
 /**

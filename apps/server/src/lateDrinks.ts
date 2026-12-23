@@ -20,5 +20,5 @@ export async function bringInMyNight(db: Db, partyId: string, userId: string, no
     window,
   );
   if (!drinks.length && !water.length) return;
-  await db.query("update party_members set last_activity_at = greatest(coalesce(last_activity_at, 0), $3), arrived_at = coalesce(arrived_at, $3) where party_id = $1 and user_id = $2", [partyId, userId, now]);
+  await db.query("update party_members set last_activity_at = greatest(coalesce(last_activity_at, 0), $3), last_seen_at = greatest(coalesce(last_seen_at, 0), $3), arrived_at = coalesce(arrived_at, $3) where party_id = $1 and user_id = $2", [partyId, userId, now]);
 }

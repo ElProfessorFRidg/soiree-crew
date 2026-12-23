@@ -24,12 +24,15 @@ export async function joinPartyByInvite(ctx: Context, invite: { party_id: string
   if (!host.length) throw new HttpError(404, "not_found");
   const blocked = await ctx.db.query("select 1 from blocks where (blocker = any($1::uuid[]) and blocked = $2) or (blocker = $2 and blocked = any($1::uuid[]))", [[party.created_by, invite.created_by], userId]);
   if (blocked.length) throw new HttpError(404, "not_found");
-  await ctx.db.query(
+  const came = await ctx.db.query(
+    // The last person may be leaving right now: the party goes with them, or on without its crew (handOver.ts).
     `insert into party_members (party_id, user_id, response, guest, invited_by)
-     values ($1, $2, 'going', not exists (select 1 from crew_members where crew_id = $3 and user_id = $2), $4)
-     on conflict (party_id, user_id) do update set response = 'going'`,
+     select p.id, $2, 'going', not exists (select 1 from crew_members where crew_id = p.crew_id and user_id = $2), $4
+     from parties p where p.id = $1 and exists (select 1 from (select id from crews where id = $3 for key share) c)
+     on conflict (party_id, user_id) do update set response = 'going' returning user_id`,
     [party.id, userId, party.crew_id, invite.created_by],
   );
+  if (!came.length) throw new HttpError(404, "not_found");
   await ctx.db.query("delete from party_join_requests where party_id = $1 and user_id = $2", [party.id, userId]);
   await bringInMyNight(ctx.db, party.id, userId, now);
   ctx.live.notify(await partyAudience(ctx, party), { type: "party.changed", partyId: party.id });
@@ -56,11 +59,10 @@ export function partyInviteRoutes(app: FastifyInstance, ctx: Context): void {
     );
     if (!allowed.length) throw new HttpError(403, "forbidden");
     // The same code all night: the one on my screen keeps working after I open it again.
-    const mine = (await ctx.db.query<{ code: string; expires_at: number }>("select code, expires_at from crew_invites where party_id = $1 and created_by = $2 and expires_at >= $3 limit 1", [party.id, user.id, party.ends_at]))[0];
+    const mine = (await ctx.db.query<{ code: string }>("select code from crew_invites where party_id = $1 and created_by = $2 limit 1", [party.id, user.id]))[0];
     const code = mine?.code ?? newCode(8);
-    const expiresAt = mine?.expires_at ?? party.ends_at;
-    if (!mine) await ctx.db.query("insert into crew_invites (code, crew_id, party_id, created_by, expires_at) values ($1, $2, $3, $4, $5)", [code, party.crew_id, party.id, user.id, expiresAt]);
-    return reply.status(201).send({ code, expiresAt, url: `${ctx.publicUrl}/i/${code}` });
+    if (!mine) await ctx.db.query("insert into crew_invites (code, crew_id, party_id, created_by, expires_at) values ($1, $2, $3, $4, $5)", [code, party.crew_id, party.id, user.id, party.ends_at]);
+    return reply.status(201).send({ code, expiresAt: party.ends_at, url: `${ctx.publicUrl}/i/${code}` });
   });
 
   /**
@@ -99,6 +101,8 @@ export function partyInviteRoutes(app: FastifyInstance, ctx: Context): void {
     const crewId = uuid.parse(request.params.id);
     const { accept } = z.object({ accept: z.boolean() }).parse(request.body);
     const joined = await ctx.db.transaction(async (tx) => {
+      // Its last member may be leaving right now: the crew first, as they do, or the two wait for each other.
+      if (!(await tx.query("select 1 from crews where id = $1 for key share", [crewId])).length) throw new HttpError(404, "not_found");
       const offer = await tx.query("delete from crew_offers where crew_id = $1 and user_id = $2 returning crew_id", [crewId, user.id]);
       if (!offer.length) throw new HttpError(404, "not_found");
       if (!accept) return false;

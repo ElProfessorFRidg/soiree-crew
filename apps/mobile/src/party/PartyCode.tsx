@@ -7,7 +7,7 @@ import { useT } from "@/i18n";
 import { haptic } from "@/motion/haptics";
 import { createPartyInvite, type Party } from "@/server/crewData";
 import { showFailure } from "@/server/errors";
-import { useLevelNow } from "@/state/levelNow";
+import { useLevelHere } from "@/state/hooks";
 import { Button } from "@/ui/Button";
 import { Panel } from "@/ui/controls";
 import { useCopy } from "@/ui/Copyable";
@@ -20,7 +20,7 @@ import { Text } from "@/ui/Text";
 export function PartyCode({ party, startOpen }: { party: Party; startOpen: boolean }) {
   const i18n = useT();
   const copy = useCopy();
-  const height = useLevelNow((state) => state.level) >= 2 ? 64 : 48;
+  const height = useLevelHere() >= 2 ? 64 : 48;
   const [invite, setInvite] = useState<{ code: string; url: string } | null>(null);
   // Open before the code is there: its place is kept, so nothing slides under a thumb when it comes.
   const [open, setOpen] = useState(startOpen);
@@ -62,7 +62,7 @@ export function PartyCode({ party, startOpen }: { party: Party; startOpen: boole
         <Text variant="h3" align="center">
           {i18n.t("partyCode.title")}
         </Text>
-        <View style={styles.qr} accessible accessibilityRole="image" accessibilityLabel={invite ? `${i18n.t("partyCode.title")} : ${[...invite.code].join(" ")}` : i18n.t("partyCode.title")}>
+        <View style={styles.qr} accessible accessibilityRole="image" accessibilityLabel={invite ? `${i18n.t("partyCode.title")}, ${[...invite.code].join(" ")}` : i18n.t("partyCode.title")}>
           {invite ? (
             <Animated.View entering={FadeIn.duration(duration.enter)}>
               <QRCode value={invite.url} size={196} backgroundColor={palette.dark.text} color={palette.accent.onAccent} />

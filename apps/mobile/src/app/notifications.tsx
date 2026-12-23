@@ -1,10 +1,10 @@
-import { router } from "expo-router";
-import { useEffect } from "react";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, useEffect } from "react";
 import { StyleSheet, View } from "react-native";
 import { radius } from "@crew/design-tokens";
 import { useT } from "@/i18n";
 import { formatClock } from "@/i18n/format";
-import { CHANNEL_ICONS, channelOf } from "@/notify/channels";
+import { CHANNEL_ICONS, channelOf, seenOnceShown } from "@/notify/channels";
 import { markRead, refreshInbox, useInbox } from "@/notify/inbox";
 import { openItem } from "@/notify/push";
 import { itemText } from "@/notify/text";
@@ -30,6 +30,16 @@ export default function NotificationsScreen() {
     void refreshInbox().catch(offline);
     // Once on open; the live socket keeps it current afterwards.
   }, []);
+
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        const seen = seenOnceShown(useInbox.getState().items);
+        if (seen.length) void markRead(seen).catch(() => undefined);
+      },
+      [],
+    ),
+  );
 
   const today = new Date().toDateString();
   const when = (at: number) => {
@@ -59,7 +69,7 @@ export default function NotificationsScreen() {
             return (
               <Row
                 key={item.id}
-                title={itemText(i18n, item)}
+                title={itemText(i18n, item, hourCycle)}
                 subtitle={`${i18n.t(`notify.channels.${channel}`)}, ${when(item.at)}`}
                 leading={<Icon name={CHANNEL_ICONS[channel]} color={fresh ? (channel === "safety" ? theme.danger : theme.amber) : theme.textMuted} />}
                 trailing={fresh ? <View style={[styles.dot, { backgroundColor: theme.amber }]} /> : <Icon name="chev" color={theme.textMuted} />}

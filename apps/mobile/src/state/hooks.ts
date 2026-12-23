@@ -110,3 +110,10 @@ export function useUiLevel(bac: number, now: number): { level: UiLevel; estimate
 
   return { level: manual ?? next.level, estimated: next.level, manual };
 }
+
+/** The level for a screen that can be opened first, by a link: `useLevelNow` waits for the first screen to have been shown. */
+export function useLevelHere(): UiLevel {
+  const now = useNow();
+  const live = useLiveBac(now);
+  return useUiLevel(live?.estimate.bac ?? 0, now).level;
+}
