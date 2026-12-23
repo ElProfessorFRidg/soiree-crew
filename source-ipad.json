@@ -5839,6 +5839,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51300768432.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• Join names without Intl.ListFormat, which the phones do not have",
+      "date": "2026-12-23T09:50:26Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51292802132.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Keep the games redesign prototypes and their critiques",
@@ -6008,18 +6017,17 @@
       "appID": "app.soireecrew.mobile.preview",
       "tintColor": "F4B33D",
       "notify": false
-    },
-    {
-      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51252841636.1",
-      "title": "Soirée Crew Preview 0.2.89 · OTA",
-      "caption": "• Let an encrypted chat start again when none of its phones can answer",
-      "date": "2026-12-23T05:12:45Z",
-      "appID": "app.soireecrew.mobile.preview",
-      "tintColor": "F4B33D",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-ipad-51300768432.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T09:50:26Z",
+      "notes": "• Join names without Intl.ListFormat, which the phones do not have"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-ipad-51292802132.1",
       "channel": "preview",
