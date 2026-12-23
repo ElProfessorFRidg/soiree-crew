@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { moodIcon } from "@/crew/moods";
 import { useT } from "@/i18n";
-import { formatClock } from "@/i18n/format";
+import { formatClock, formatDate } from "@/i18n/format";
 import { haptic } from "@/motion/haptics";
 import { useCrewData } from "@/server/crewData";
 import { showFailure } from "@/server/errors";
@@ -33,6 +33,7 @@ export function OpenPartyPanel({ partyId }: { partyId: string }) {
   // The server checks it again: this only keeps the panel away from the others.
   if (!party?.host || party.guest || party.closedAt !== null || party.endsAt < Date.now()) return null;
   const bars = (venues ?? []).filter((v) => v.kind !== "home");
+  if (!bars.length) return null;
   const openAt = bars.find((v) => v.id === party.openVenueId);
   const set = (venueId: string | null) => {
     setBusy(true);
@@ -48,7 +49,6 @@ export function OpenPartyPanel({ partyId }: { partyId: string }) {
     <Panel>
       <Text variant="h3">{i18n.t("crew.openPartyTitle")}</Text>
       <Text variant="small">{openAt ? i18n.t("crew.openPartyAt", { venue: openAt.name }) : i18n.t("crew.openPartyHint")}</Text>
-      {bars.length === 0 ? <Text variant="small">{i18n.t("crew.openPartyNoVenue")}</Text> : null}
       <View style={styles.chips}>
         {bars.map((v) => (
           <Chip key={v.id} label={v.name} icon="pin" selected={v.id === party.openVenueId} onPress={() => (busy ? undefined : set(v.id === party.openVenueId ? null : v.id))} />
@@ -76,7 +76,7 @@ export function OpenPartiesSection({ venueId }: { venueId: string }) {
     void load();
   }, [load]);
   if (!parties.length) return null;
-  const when = (at: number) => `${new Intl.DateTimeFormat(i18n.locale, { weekday: "short", day: "numeric", month: "short" }).format(new Date(at))}, ${formatClock(at, i18n.language, hourCycle)}`;
+  const when = (at: number) => `${formatDate(at, i18n, { weekday: "short", day: "numeric", month: "short" })}, ${formatClock(at, i18n.language, hourCycle)}`;
   const act = (party: OpenParty) => {
     haptic.select();
     const call = party.mine === "pending" ? cancelJoinRequest(party.id) : requestToJoin(party.id);

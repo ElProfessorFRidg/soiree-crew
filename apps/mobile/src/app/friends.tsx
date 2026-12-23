@@ -8,6 +8,9 @@ import { onLiveHint } from "@/server/liveHints";
 import { useConsumePendingReferral } from "@/server/pendingReferral";
 import { befriend, fetchFriends, fetchReferral, searchPeople, unblock, unfriend, unmute, type FriendsList, type PersonFound } from "@/server/profileData";
 import { Field } from "@/crew/Field";
+import { useCrewNames } from "@/crew/names";
+import { useCrewData } from "@/server/crewData";
+import { useSession } from "@/server/session";
 import { useTheme } from "@/theme";
 import { Avatar } from "@/ui/Avatar";
 import { Button } from "@/ui/Button";
@@ -25,6 +28,9 @@ export default function FriendsScreen() {
   const theme = useTheme();
   const [list, setList] = useState<FriendsList | null>(null);
   const offline = showFailure(i18n);
+  const crews = useCrewData((state) => state.crews);
+  const crewName = useCrewNames();
+  const me = useSession((state) => state.session?.userId);
   const load = useCallback(() => {
     void fetchFriends().then(setList).catch(() => undefined);
   }, []);
@@ -58,7 +64,7 @@ export default function FriendsScreen() {
     }, 300);
     return () => clearTimeout(id);
   }, [query]);
-  const add = (person: PersonFound) => {
+  const add = (person: Pick<PersonFound, "userId" | "name">) => {
     haptic.confirmed();
     void befriend(person.userId)
       .then((res) => {
@@ -68,6 +74,10 @@ export default function FriendsScreen() {
       })
       .catch(offline);
   };
+
+  // Crew mates are the first people one looks for: no need to type their name.
+  const known = new Set(list ? [...list.friends, ...list.incoming, ...list.outgoing, ...list.blocked].map((p) => p.userId) : []);
+  const mates = list ? [...new Map(crews.flatMap((c) => c.members).map((m) => [m.id, m])).values()].filter((m) => m.id !== me && !known.has(m.id)).map((m) => ({ userId: m.id, name: crewName(m.id, m.displayName) })) : [];
 
   const open = (userId: string) => {
     flyHero(`avatar:${userId}`);
@@ -143,7 +153,7 @@ export default function FriendsScreen() {
           <Text variant="small">{i18n.t("people.searchEmpty")}</Text>
         )
       ) : null}
-      {list && !list.friends.length && !list.incoming.length ? <EmptyState icon="users" text={i18n.t("people.noFriends")} /> : null}
+      {list && !list.friends.length && !list.incoming.length && !mates.length ? <EmptyState icon="users" text={i18n.t("people.noFriends")} /> : null}
       {/* Profil board: accepting moves the request into the list, refusing just removes it. */}
       {section(i18n.t("people.incoming"), list?.incoming ?? [], (userId) => (
         <View style={styles.requestActions}>
@@ -161,6 +171,15 @@ export default function FriendsScreen() {
       ))}
       {section(i18n.t("people.friends"), list?.friends ?? [], () => <Icon name="chev" color={theme.textMuted} />)}
       {section(i18n.t("people.outgoing"), list?.outgoing ?? [], () => <Text variant="small">{i18n.t("people.requested")}</Text>)}
+      {section(i18n.t("people.crewMates"), mates, (userId) => (
+        <Button
+          label={i18n.t("people.addFriend")}
+          accessibilityLabel={`${i18n.t("people.addFriend")}, ${mates.find((m) => m.userId === userId)?.name ?? ""}`}
+          variant="secondary"
+          height={44}
+          onPress={() => add({ userId, name: mates.find((m) => m.userId === userId)?.name ?? "" })}
+        />
+      ))}
       {section(i18n.t("people.mutedList"), list?.muted ?? [], (userId) => (
         <Button label={i18n.t("people.unmute")} variant="outline" height={36} onPress={() => void unmute(userId).then(load).catch(offline)} />
       ))}

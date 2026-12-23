@@ -62,6 +62,7 @@ export const ru: GameMessages = {
     filterAll: "Все",
     filterOne: "Один телефон",
     filterSeveral: "Несколько телефонов",
+    filterSeveralShort: "Несколько",
     emptySeveral: "Пока все игры идут на одном телефоне.",
     previous: "Предыдущая игра",
     next: "Следующая игра",

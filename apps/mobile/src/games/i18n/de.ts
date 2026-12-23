@@ -61,6 +61,7 @@ export const de: GameMessages = {
     filterAll: "Alle",
     filterOne: "Ein Handy",
     filterSeveral: "Mehrere Handys",
+    filterSeveralShort: "Mehrere",
     emptySeveral: "Im Moment laufen alle Spiele auf einem einzigen Handy.",
     previous: "Vorheriges Spiel",
     next: "Nächstes Spiel",

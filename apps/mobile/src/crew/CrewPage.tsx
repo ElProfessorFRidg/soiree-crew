@@ -74,7 +74,7 @@ function NextParty({ crew, upcoming, declined }: { crew: Crew; upcoming: Party[]
   const title = (party: Party) => party.name || i18n.t(`newParty.moods.${party.mood}`);
   return (
     <View style={styles.block}>
-      <Text variant="label">{i18n.t("crewHub.nextParty")}</Text>
+      <Text variant="label">{i18n.t(next?.live ? "crewHub.partyNow" : "crewHub.nextParty")}</Text>
       {next ? (
         <Panel>
           <View style={styles.titleRow}>
@@ -87,7 +87,8 @@ function NextParty({ crew, upcoming, declined }: { crew: Crew; upcoming: Party[]
               <IconButton icon="cal" accessibilityLabel={i18n.t("crew.addToCalendar")} onPress={() => void addPartyToCalendar(next, crew.name, i18n)} />
             ) : null}
           </View>
-          <Segmented<"going" | "declined" | "invited">
+          {/* Already there: nothing left to answer. */}
+          {next.live && next.myArrivedAt ? null : (<Segmented<"going" | "declined" | "invited">
             accessibilityLabel={title(next)}
             value={next.myResponse}
             items={[
@@ -99,7 +100,7 @@ function NextParty({ crew, upcoming, declined }: { crew: Crew; upcoming: Party[]
               haptic.select();
               respondToParty(next.id, response).catch((error: unknown) => showToast({ tone: "danger", message: crewErrorMessage(error, i18n) }));
             }}
-          />
+          />)}
           <Button label={i18n.t("crewHub.openParty")} variant="outline" height={44} onPress={() => router.push({ pathname: "/live", params: { id: next.id } })} />
         </Panel>
       ) : declined.length ? null : (
@@ -187,8 +188,8 @@ function CrewDiscussions({ crewId }: { crewId: string }) {
         <Text muted>{i18n.t("crewHub.noDiscussion")}</Text>
       )}
       <View style={styles.pair}>
-        <Button label={i18n.t("crewHub.newDiscussion")} icon="plus" variant="secondary" height={44} style={styles.flex} onPress={() => router.push("/chat/new")} />
-        <Button label={i18n.t("crewHub.allDiscussions")} icon="chat" variant="outline" height={44} style={styles.flex} onPress={() => router.push("/messages")} />
+        <Button label={i18n.t("crewHub.newDiscussion")} icon="plus" variant="secondary" height={44} style={styles.grow} onPress={() => router.push("/chat/new")} />
+        <Button label={i18n.t("crewHub.allDiscussions")} variant="outline" height={44} style={styles.grow} onPress={() => router.push("/messages")} />
       </View>
     </View>
   );
@@ -198,8 +199,10 @@ function CrewDiscussions({ crewId }: { crewId: string }) {
 export function CrewPage({ crew, upcoming, declined }: { crew: Crew; upcoming: Party[]; declined: Party[] }) {
   return (
     <View style={styles.page}>
+      {/* A night under way comes before the plans of the week. */}
+      {upcoming[0]?.live ? <NextParty crew={crew} upcoming={upcoming} declined={declined} /> : null}
       <RadarSection crewId={crew.id} />
-      <NextParty crew={crew} upcoming={upcoming} declined={declined} />
+      {upcoming[0]?.live ? null : <NextParty crew={crew} upcoming={upcoming} declined={declined} />}
       <CrewDiscussions crewId={crew.id} />
       <CrewCard crew={crew} />
     </View>
@@ -211,6 +214,7 @@ const styles = StyleSheet.create({
   block: { gap: space.blockGap },
   flex: { flex: 1 },
   pair: { flexDirection: "row", gap: 10 },
+  grow: { flexGrow: 1 },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   declined: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56 },
   side: { flexDirection: "row", alignItems: "center", gap: 8 },

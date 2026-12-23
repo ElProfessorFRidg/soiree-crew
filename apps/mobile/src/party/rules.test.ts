@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { currentParty, endedParty, eveningStart, homeActionParty, homeCheckPlan, homeCheckView, homeStill, liveRoute, planActions, silenceMs, wasThere, type PartyTimes } from "./rules";
+import { currentParty, endedParty, eveningStart, homeActionParty, homeCheckPlan, homeCheckView, homeStill, liveRoute, paceTrend, planActions, silenceMs, wasThere, type PartyTimes } from "./rules";
 
 const HOUR = 3_600_000;
 const at = (hour: number, minute = 0, day = 19) => new Date(2026, 11, day, hour, minute).getTime();
@@ -138,6 +138,17 @@ describe("what whoever runs the party can do", () => {
   it("offers an older server only what it knows", () => {
     expect(actions({ myArrivedAt: undefined }, { me: "me", crewRole: "member" }, at(20))).toEqual(none);
     expect(actions({ myArrivedAt: undefined }, { me: "me", crewRole: "member" }, at(22))).toEqual({ ...none, close: true });
+  });
+});
+
+describe("a pace", () => {
+  it("needs two drinks in an hour before it says anything", () => {
+    expect(paceTrend(null)).toBeNull();
+    expect(paceTrend({ lastHour: 1, previousHour: 0 })).toBeNull();
+    expect(paceTrend({ lastHour: 0, previousHour: 1 })).toBeNull();
+    expect(paceTrend({ lastHour: 2, previousHour: 2 })).toBeNull();
+    expect(paceTrend({ lastHour: 3, previousHour: 1 })).toBe("up");
+    expect(paceTrend({ lastHour: 0, previousHour: 2 })).toBe("down");
   });
 });
 

@@ -184,7 +184,7 @@ export function CatalogueScreen() {
           height={ui.big ? 52 : undefined}
           items={FILTERS.map((value) => ({
             value,
-            label: value === "all" ? g.t("catalogue.filterAll") : value === "single_device" ? g.t("catalogue.filterOne") : g.t("catalogue.filterSeveral"),
+            label: value === "all" ? g.t("catalogue.filterAll") : value === "single_device" ? g.t("catalogue.filterOne") : g.t("catalogue.filterSeveralShort"),
           }))}
           onChange={(value) => {
             haptic.select();

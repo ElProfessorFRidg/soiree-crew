@@ -20,7 +20,7 @@ import {
 } from "@crew/units";
 import { useT, type Translator } from "@/i18n";
 import { useCrewNames } from "@/crew/names";
-import { formatClock } from "@/i18n/format";
+import { formatClock, formatDate } from "@/i18n/format";
 import { haptic } from "@/motion/haptics";
 import { moodColour } from "@/party/mood";
 import { RollingNumber } from "@/party/RollingNumber";
@@ -87,11 +87,7 @@ function CountUp({
 }
 
 function partyDate(at: number, i18n: Translator): string {
-  return new Intl.DateTimeFormat(i18n.locale, {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  }).format(new Date(at));
+  return formatDate(at, i18n, { weekday: "long", day: "numeric", month: "long" });
 }
 
 function Reactions({
@@ -435,9 +431,7 @@ export default function RecapScreen() {
               <Text variant="h3">
                 {p.userId === me ? i18n.t("common.you") : crewName(p.userId, p.name)}
               </Text>
-              <Text variant="small">
-                {i18n.plural("recap.drinksOf", p.drinks)}
-              </Text>
+              {p.drinks > 0 || p.designatedDriver ? <Text variant="small">{p.drinks > 0 ? i18n.plural("recap.drinksOf", p.drinks) : i18n.t("live.driver")}</Text> : null}
             </View>
             <Reactions
               recap={recap}
@@ -449,7 +443,6 @@ export default function RecapScreen() {
           </View>
         ))}
       </View>
-      <Text variant="small">{i18n.t("recap.onlyPresent")}</Text>
     </View>,
     <View key="curves" style={styles.slide}>
       <Text variant="h1">{i18n.t("recap.curves")}</Text>

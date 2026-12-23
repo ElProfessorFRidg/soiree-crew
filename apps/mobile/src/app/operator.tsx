@@ -2,7 +2,7 @@ import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { View } from "react-native";
 import { useT } from "@/i18n";
-import { formatClock } from "@/i18n/format";
+import { formatClock, formatDate } from "@/i18n/format";
 import { ReportItem, reasonKey } from "@/moderation/ReportItem";
 import { decideClaim, fetchOperatorClaims, type PendingClaim } from "@/server/placeData";
 import { decideAppeal, decideOperatorReport, fetchOperatorReports, type Appeal, type CrewReport } from "@/server/profileData";
@@ -42,7 +42,7 @@ export default function OperatorScreen() {
     void decideClaim(id, decision)
       .then(load)
       .catch(offline);
-  const when = (at: number) => `${new Intl.DateTimeFormat(i18n.locale, { day: "numeric", month: "short" }).format(new Date(at))}, ${formatClock(at, i18n.language, hourCycle)}`;
+  const when = (at: number) => `${formatDate(at, i18n, { day: "numeric", month: "short" })}, ${formatClock(at, i18n.language, hourCycle)}`;
   const nothing = claims !== null && !claims.length && !reports.length && !appeals.length;
 
   return (

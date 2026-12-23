@@ -2,6 +2,7 @@ import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { View } from "react-native";
 import { useT } from "@/i18n";
+import { formatDate } from "@/i18n/format";
 import { fetchRecaps, type RecapSummary } from "@/server/recapData";
 import { useTheme } from "@/theme";
 import { Row, Tag } from "@/ui/controls";
@@ -32,7 +33,7 @@ export default function RecapsScreen() {
     }, [load]),
   );
 
-  const date = (at: number) => new Intl.DateTimeFormat(i18n.locale, { weekday: "short", day: "numeric", month: "long", year: "numeric" }).format(new Date(at));
+  const date = (at: number) => formatDate(at, i18n, { weekday: "short", day: "numeric", month: "long", year: "numeric" });
 
   return (
     <Screen back title={i18n.t("recap.list")} withToasts onRefresh={load}>

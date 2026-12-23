@@ -7,7 +7,7 @@ import { OwnerSection, ReviewReply } from "@/place/OwnerSection";
 import { drinkLabel } from "@/drinks/display";
 import type { DrinkKind } from "@/drinks/presets";
 import { useT } from "@/i18n";
-import { formatClock } from "@/i18n/format";
+import { formatClock, formatDate } from "@/i18n/format";
 import { haptic } from "@/motion/haptics";
 import { befriend } from "@/server/profileData";
 import { useCrewData } from "@/server/crewData";
@@ -195,7 +195,7 @@ function PlaceContent() {
         <Row
           key={e.id}
           title={e.official ? i18n.t("place.officialEvent", { title: e.title }) : e.title}
-          subtitle={`${new Intl.DateTimeFormat(i18n.locale, { weekday: "short", day: "numeric", month: "short" }).format(new Date(e.startsAt))}, ${formatClock(e.startsAt, i18n.language, hourCycle)} · ${i18n.plural("place.going", e.going)}${e.friendsGoing ? `, ${i18n.plural("place.friendsGoing", e.friendsGoing)}` : ""}`}
+          subtitle={`${formatDate(e.startsAt, i18n, { weekday: "short", day: "numeric", month: "short" })}, ${formatClock(e.startsAt, i18n.language, hourCycle)} · ${i18n.plural("place.going", e.going)}${e.friendsGoing ? `, ${i18n.plural("place.friendsGoing", e.friendsGoing)}` : ""}`}
           trailing={me ? <Button label={e.mine ? i18n.t("place.imGoing") : i18n.t("place.join")} variant={e.mine ? "outline" : "secondary"} height={40} onPress={() => void rsvp(e.id, !e.mine).then(load).catch(offline)} /> : undefined}
         />
       ))}

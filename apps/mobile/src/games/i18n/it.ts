@@ -63,6 +63,7 @@ export const it: GameMessages = {
     filterAll: "Tutti",
     filterOne: "Un telefono",
     filterSeveral: "Più telefoni",
+    filterSeveralShort: "Più di uno",
     emptySeveral: "Per ora tutti i giochi si giocano su un solo telefono.",
     previous: "Gioco precedente",
     next: "Gioco successivo",

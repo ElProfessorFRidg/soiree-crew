@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Field } from "@/crew/Field";
 import { useT } from "@/i18n";
+import { formatDate } from "@/i18n/format";
 import { reasonKey } from "@/moderation/ReportItem";
 import { onLiveHint } from "@/server/liveHints";
 import { appealNotice, fetchNotices, markNoticesRead, type ModerationNotice, type NoticesView } from "@/server/profileData";
@@ -31,7 +32,7 @@ export default function NoticesScreen() {
   }, [i18n]);
   useFocusEffect(load);
   useEffect(() => onLiveHint((hint) => (hint === "moderation.notice" || hint === "open" ? load() : undefined)), [load]);
-  const date = (at: number) => new Intl.DateTimeFormat(i18n.locale, { day: "numeric", month: "long" }).format(new Date(at));
+  const date = (at: number) => formatDate(at, i18n, { day: "numeric", month: "long" });
 
   return (
     <Screen back title={i18n.t("people.notices")} withToasts onRefresh={async () => load()}>

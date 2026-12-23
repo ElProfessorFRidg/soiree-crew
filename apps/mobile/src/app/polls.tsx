@@ -4,7 +4,7 @@ import { StyleSheet, View } from "react-native";
 import { useT, type Translator } from "@/i18n";
 import { useCrewNames } from "@/crew/names";
 import { bestSlot, isOver } from "@/crew/polls";
-import { formatClock } from "@/i18n/format";
+import { formatClock, formatDate } from "@/i18n/format";
 import { haptic } from "@/motion/haptics";
 import { refreshParties, useCrewData } from "@/server/crewData";
 import { closePoll, deletePoll, fetchPolls, fetchUsualNights, saveUsualNights, votePoll, type Poll, type PollAnswer, type UsualNights } from "@/server/pollData";
@@ -65,7 +65,7 @@ export default function PollsScreen() {
   };
   const now = Date.now();
   const when = (slot: { startsAt: number }) =>
-    `${new Intl.DateTimeFormat(i18n.locale, { weekday: "long", day: "numeric", month: "long" }).format(new Date(slot.startsAt))}, ${formatClock(slot.startsAt, i18n.language, hourCycle)}`;
+    `${formatDate(slot.startsAt, i18n, { weekday: "long", day: "numeric", month: "long" })}, ${formatClock(slot.startsAt, i18n.language, hourCycle)}`;
 
   return (
     <Screen

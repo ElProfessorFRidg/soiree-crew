@@ -5,6 +5,7 @@ import { Image, Platform, StyleSheet, View } from "react-native";
 import { captureRef } from "react-native-view-shot";
 import { radius } from "@crew/design-tokens";
 import { useT } from "@/i18n";
+import { formatDate } from "@/i18n/format";
 import { haptic } from "@/motion/haptics";
 import { moodColour } from "@/party/mood";
 import { pickFrames } from "@/photos/strip";
@@ -49,7 +50,7 @@ export default function PhotoStripScreen() {
   // "Another mix" rotates which photos fill the strip, keeping them in the night's order.
   const pool = photos.length > FRAMES ? [...photos.slice(shift % photos.length), ...photos.slice(0, shift % photos.length)] : photos;
   const frames = pickFrames(pool).sort((a, b) => a.at - b.at);
-  const date = party ? new Intl.DateTimeFormat(i18n.locale, { day: "numeric", month: "long", year: "numeric" }).format(new Date(party.startsAt)) : "";
+  const date = party ? formatDate(party.startsAt, i18n, { day: "numeric", month: "long", year: "numeric" }) : "";
 
   const share = async () => {
     if (!strip.current) return;

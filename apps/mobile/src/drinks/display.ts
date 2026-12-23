@@ -68,6 +68,12 @@ export function drinkWithArticle(drink: Labelled, i18n: Translator): string {
   return drink.kind === "custom" ? drinkLabel(drink, i18n) : i18n.t(`drinks.article.${drink.kind}`);
 }
 
+/** "Une pinte": the first of the evening, when there is nothing yet to have "again". */
+export function firstLabel(drink: Labelled, i18n: Translator): string {
+  const text = drinkWithArticle(drink, i18n);
+  return text.charAt(0).toLocaleUpperCase(i18n.locale) + text.slice(1);
+}
+
 /** "6 verres, 2 verres d'eau". A zero is left out of the water: most people drink some and never log it. */
 export function glassesText(drinks: number, water: number, i18n: Translator): string {
   const glasses = i18n.plural("party.drinks", drinks);

@@ -8,7 +8,7 @@ export interface Radar {
   tonight: string;
   nights: string[];
   members: { userId: string; name: string }[];
-  statuses: { userId: string; night: string; status: NightStatus; fromMinute: number | null; toMinute: number | null; place: string }[];
+  statuses: { userId: string; night: string; status: NightStatus; fromMinute: number | null; toMinute: number | null; place: string; /** The party a yes comes from, when nothing was set by hand. */ partyId?: string }[];
   calls: { id: string; userId: string; note: string; partyId: string | null; at: number; replies: { userId: string; reply: "in" | "maybe" | "no" }[] }[];
 }
 

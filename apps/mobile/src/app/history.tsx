@@ -7,7 +7,7 @@ import { duration, radius, scaled, space } from "@crew/design-tokens";
 import { removeDrink, removeWater, restoreDrink } from "@/drinks/actions";
 import { drinkLabel } from "@/drinks/display";
 import { useT } from "@/i18n";
-import { formatClock } from "@/i18n/format";
+import { formatClock, formatDate } from "@/i18n/format";
 import { RelativeTime } from "@/ui/RelativeTime";
 import { easings } from "@/motion/easing";
 import { haptic } from "@/motion/haptics";
@@ -45,7 +45,8 @@ export default function HistoryScreen() {
   const unit = drinkVolumeUnit(preferences.unitSystem);
   const nightOf = useMemo(() => eveningOf(drinks, preferences.dayBoundaryHour), [drinks, preferences.dayBoundaryHour]);
   const tonight = nightOf(now);
-  const [night, setNight] = useState(tonight);
+  // Nothing yet this evening: what one comes to check is the last one.
+  const [picked, setNight] = useState<string | null>(null);
 
   // Every night with something logged, tonight first even when empty.
   const nights = useMemo(() => {
@@ -53,6 +54,8 @@ export default function HistoryScreen() {
     for (const drink of drinks) keys.add(nightOf(drink.consumedAt));
     return [...keys].sort((a, b) => (a < b ? 1 : -1)).slice(0, MAX_NIGHTS);
   }, [drinks, tonight, nightOf]);
+  const tonightEmpty = !drinks.some((d) => nightOf(d.consumedAt) === tonight) && !water.some((w) => nightOf(w.at) === tonight);
+  const night = picked ?? (tonightEmpty ? (nights[1] ?? tonight) : tonight);
 
   const { groups, tonightWater } = useMemo(() => {
     const byKey = new Map<string, DrinkEntry[]>();
@@ -72,7 +75,7 @@ export default function HistoryScreen() {
   const nightLabel = (key: string) => {
     if (key === tonight) return i18n.t("history.tonight");
     const [y, m, d] = key.split("-").map(Number) as [number, number, number];
-    return new Intl.DateTimeFormat(i18n.locale, { weekday: "short", day: "numeric", month: "short" }).format(new Date(y, m - 1, d, 12));
+    return formatDate(new Date(y, m - 1, d, 12), i18n, { weekday: "short", day: "numeric", month: "short" });
   };
   const onEdit = (drink: DrinkEntry) => {
     haptic.select();
@@ -89,9 +92,8 @@ export default function HistoryScreen() {
     });
   };
 
-  const boundary = formatClock(new Date(2026, 0, 1, preferences.dayBoundaryHour).getTime(), i18n.language, preferences.hourCycle);
   return (
-    <Screen back title={i18n.t("history.title")} trailing={<Tag label={i18n.t("history.nightUntil", { time: boundary })} />} withToasts>
+    <Screen back title={i18n.t("history.title")} withToasts>
       {nights.length > 1 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.nightScroller} contentContainerStyle={styles.nights}>
           {nights.map((key) => (
@@ -99,7 +101,6 @@ export default function HistoryScreen() {
           ))}
         </ScrollView>
       ) : null}
-      {groups.length > 0 ? <Text variant="small">{i18n.t("history.swipeEditHint")}</Text> : null}
       {groups.length === 0 && tonightWater.length === 0 ? <EmptyState icon="glass" text={i18n.t("history.empty")} /> : null}
       {groups.map((group) => {
         const first = group.drinks[0]!;

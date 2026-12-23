@@ -20,7 +20,8 @@ import { showToast } from "@/ui/Toast";
 import { showFailure } from "@/server/errors";
 import { BirthdayEditor } from "@/profile/BirthdayEditor";
 
-const AUDIENCES: Audience[] = ["me", "crews", "friends", "everyone"];
+/** Widest first, as in the illustrated choices above them. */
+const AUDIENCES: Audience[] = ["everyone", "friends", "crews", "me"];
 const REVIEW_AUDIENCES: ReviewAudience[] = ["public", "anonymous", "friends", "me"];
 
 /** PROF-01, PROF-03, PROF-04: presets, an audience per section, and venues, reviews and figures hidden one by one. */
@@ -59,7 +60,7 @@ export default function EditProfileScreen() {
       .catch(offline);
   };
   const audienceLabel = (a: Audience) =>
-    a === "me" ? i18n.t("people.audienceMe") : a === "crews" ? i18n.t("people.audienceCrews") : a === "friends" ? i18n.t("people.audienceFriends") : i18n.t("people.audienceEveryone");
+    a === "me" ? i18n.t("people.audienceMe") : a === "crews" ? i18n.t("people.audienceCrews") : a === "friends" ? i18n.t("people.audienceFriends") : i18n.t("people.audienceEveryoneShort");
 
   return (
     <Screen back title={i18n.t("people.edit")} withToasts onRefresh={refresh}>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { StyleProp, TextStyle } from "react-native";
 import { useT, type Translator } from "@/i18n";
-import { formatClock } from "@/i18n/format";
+import { formatClock, formatDate } from "@/i18n/format";
 import { haptic } from "@/motion/haptics";
 import { useAppStore } from "@/state/store";
 import { Text } from "./Text";
@@ -39,7 +39,7 @@ export function exactLabel(at: number, now: number, i18n: Translator, hourCycle:
   const date = new Date(at);
   if (date.toDateString() === new Date(now).toDateString()) return time;
   const sameYear = date.getFullYear() === new Date(now).getFullYear();
-  const day = new Intl.DateTimeFormat(i18n.locale, { weekday: "short", day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) }).format(date);
+  const day = formatDate(date, i18n, { weekday: "short", day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
   return `${day}, ${time}`;
 }
 

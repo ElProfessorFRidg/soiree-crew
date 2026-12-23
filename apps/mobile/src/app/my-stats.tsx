@@ -109,7 +109,7 @@ export default function MyStatsScreen() {
             </View>
             <Text variant="small">
               {i18n.t("myStats.grams", { grams: i18n.number(stats.grams) })}{" "}
-              {stats.waterRatio ? i18n.plural("myStats.water", stats.water, { water: i18n.number(stats.water), ratio: i18n.number(stats.waterRatio, 2) }) : ""}
+              {stats.water ? i18n.plural("myStats.water", stats.water, { water: i18n.number(stats.water) }) : ""}
             </Text>
           </Panel>
           <Text variant="label">{period === "365" ? i18n.t("myStats.byMonth") : i18n.t("myStats.byWeek")}</Text>

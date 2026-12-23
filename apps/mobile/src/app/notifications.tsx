@@ -3,7 +3,7 @@ import { useCallback, useEffect } from "react";
 import { StyleSheet, View } from "react-native";
 import { radius } from "@crew/design-tokens";
 import { useT } from "@/i18n";
-import { formatClock } from "@/i18n/format";
+import { formatClock, formatDate } from "@/i18n/format";
 import { CHANNEL_ICONS, channelOf, seenOnceShown } from "@/notify/channels";
 import { markRead, refreshInbox, useInbox } from "@/notify/inbox";
 import { openItem } from "@/notify/push";
@@ -45,7 +45,7 @@ export default function NotificationsScreen() {
   const when = (at: number) => {
     const clock = formatClock(at, i18n.language, hourCycle);
     if (new Date(at).toDateString() === today) return clock;
-    return `${new Intl.DateTimeFormat(i18n.locale, { weekday: "short", day: "numeric", month: "short" }).format(new Date(at))}, ${clock}`;
+    return `${formatDate(at, i18n, { weekday: "short", day: "numeric", month: "short" })}, ${clock}`;
   };
 
   return (

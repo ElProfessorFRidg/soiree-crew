@@ -72,14 +72,19 @@ export default function NotificationSettingsScreen() {
                   <Icon name={CHANNEL_ICONS[channel]} size={18} color={theme.textMuted} />
                   <Text variant="label">{i18n.t(`notify.channels.${channel}`)}</Text>
                 </View>
+                {/* Said once for the group: these ring whatever is chosen, so there is nothing to switch. */}
+                {kinds.every((k) => k.safety) ? <Text variant="small">{i18n.t("notify.safetyLocked")}</Text> : null}
                 <Panel>
                   {kinds.map((k) => (
                     <View key={k.kind} style={styles.switchRow}>
-                      <View style={styles.flex}>
-                        <Text variant="h3">{i18n.t(`notify.kinds.${k.kind}`)}</Text>
-                        {k.safety ? <Text variant="small">{i18n.t("notify.safetyLocked")}</Text> : null}
-                      </View>
-                      <Switch value={k.on} disabled={k.safety} onValueChange={(on) => toggle(k.kind, on)} accessibilityLabel={i18n.t(`notify.kinds.${k.kind}`)} />
+                      <Text variant="h3" style={styles.flex}>
+                        {i18n.t(`notify.kinds.${k.kind}`)}
+                      </Text>
+                      {k.safety ? (
+                        <Icon name="check" color={theme.ok} />
+                      ) : (
+                        <Switch value={k.on} onValueChange={(on) => toggle(k.kind, on)} accessibilityLabel={i18n.t(`notify.kinds.${k.kind}`)} />
+                      )}
                     </View>
                   ))}
                 </Panel>

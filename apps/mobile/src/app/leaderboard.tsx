@@ -29,7 +29,7 @@ import {
   type LeaderboardPeriod,
   type LeaderboardRow,
 } from "@/server/venueData";
-import { formatClock } from "@/i18n/format";
+import { formatClock, formatDate } from "@/i18n/format";
 import { isEmptyBoard, shownRank } from "@/stats/board";
 import { useAppStore } from "@/state/store";
 import { useTheme } from "@/theme";
@@ -64,7 +64,7 @@ function Honours({ crewId, metric }: { crewId: string; metric: LeaderboardMetric
   const weeks = history.weeks.filter((w) => w.champions.length);
   if (!months.length && !weeks.length) return null;
   const monthName = (season: string) => new Intl.DateTimeFormat(i18n.locale, { month: "long", year: "numeric" }).format(new Date(`${season}-15T12:00:00`));
-  const weekOf = (from: number) => new Intl.DateTimeFormat(i18n.locale, { day: "numeric", month: "short" }).format(new Date(from));
+  const weekOf = (from: number) => formatDate(from, i18n, { day: "numeric", month: "short" });
   return (
     <Panel>
       <Text variant="label">{i18n.t("ranking.honours")}</Text>
@@ -157,6 +157,7 @@ export default function LeaderboardScreen() {
   const waitingLines = reasons
     ? [
         reasons.not_confirmed ? i18n.plural("ranking.waitConfirm", reasons.not_confirmed) : null,
+        reasons.expired ? i18n.plural("ranking.waitExpired", reasons.expired) : null,
         reasons.outside_party ? i18n.plural("ranking.waitOutside", reasons.outside_party) : null,
         reasons.burst + reasons.late_entry ? i18n.plural("ranking.waitSet", reasons.burst + reasons.late_entry) : null,
       ].filter((line): line is string => line !== null)
@@ -331,12 +332,12 @@ function BarTitles({ crewId }: { crewId: string }) {
       <Text variant="label">{i18n.t("ranking.bars")}</Text>
       <View>
         {rows.map((row, index) => (
-          <View key={row.userId} style={[styles.row, { borderBottomColor: theme.line, borderBottomWidth: index === rows.length - 1 ? 0 : 1 }]}>
+          <View key={row.userId} style={[styles.row, styles.barRow, { borderBottomColor: theme.line, borderBottomWidth: index === rows.length - 1 ? 0 : 1 }]}>
             <Avatar personId={row.userId} name={crewName(row.userId, row.name)} />
             <View style={styles.flex}>
               <Text variant="h3">{crewName(row.userId, row.name)}</Text>
               <Text variant="small">
-                {i18n.plural("ranking.ruled", row.ruled)}, {i18n.plural("ranking.visited", row.visited)}
+                {[row.ruled ? i18n.plural("ranking.ruled", row.ruled) : null, i18n.plural("ranking.visited", row.visited)].filter(Boolean).join(", ")}
               </Text>
               {row.titles.length ? (
                 <View style={styles.chips}>
@@ -357,6 +358,8 @@ const styles = StyleSheet.create({
   podium: { position: "relative" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   row: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 60, borderBottomWidth: 1 },
+  // Titles wrap onto lines of their own: they need air before the next person.
+  barRow: { paddingVertical: 10 },
   rank: { width: 30, alignItems: "center" },
   flex: { flex: 1 },
   waiting: { gap: 4, paddingVertical: 8 },

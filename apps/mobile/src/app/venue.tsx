@@ -5,7 +5,7 @@ import { radius } from "@crew/design-tokens";
 import { formatMoney } from "@crew/money";
 import { Field } from "@/crew/Field";
 import { useT } from "@/i18n";
-import { formatClock } from "@/i18n/format";
+import { formatClock, formatDate } from "@/i18n/format";
 import { haptic } from "@/motion/haptics";
 import { useCrewData } from "@/server/crewData";
 import { useSession } from "@/server/session";
@@ -15,6 +15,7 @@ import {
   fetchVenuePhotos,
   overturnCheckIn,
   refreshVenues,
+  useVenueData,
   saveVenueHours,
   setCrewParticipation,
   updateVenue,
@@ -50,7 +51,7 @@ function VenueNumbers({ venueId }: { venueId: string }) {
     void fetchVenueStats(venueId).then(setStats).catch(() => undefined);
   }, [venueId]);
   if (!stats || stats.visits === 0) return null;
-  const date = (night: string) => new Intl.DateTimeFormat(i18n.locale, { day: "numeric", month: "long" }).format(new Date(`${night}T12:00:00`));
+  const date = (night: string) => formatDate(new Date(`${night}T12:00:00`), i18n, { day: "numeric", month: "long" });
   return (
     <Panel>
       <Text variant="label">{i18n.t("crewStats.venueTitle")}</Text>
@@ -121,7 +122,7 @@ function VenuePhotos({ venueId }: { venueId: string }) {
           <ScalePressable
             key={p.id}
             accessibilityRole="imagebutton"
-            accessibilityLabel={i18n.t("venue.photoA11y", { date: new Intl.DateTimeFormat(i18n.locale, { day: "numeric", month: "long" }).format(new Date(p.at)) })}
+            accessibilityLabel={i18n.t("venue.photoA11y", { date: formatDate(p.at, i18n, { day: "numeric", month: "long" }) })}
             onPress={() => router.push({ pathname: "/album", params: { partyId: p.partyId } })}
           >
             <Image source={{ uri: p.url }} style={styles.photo} />
@@ -140,6 +141,7 @@ export default function VenueScreen() {
   const crews = useCrewData((state) => state.crews);
   const hourCycle = useAppStore((state) => state.preferences.hourCycle);
   const [page, setPage] = useState<VenuePage | null>(null);
+  const imHere = useVenueData((state) => state.openCheckIn?.venueId === id);
   const territoryOut = crews.find((c) => c.id === page?.venue.crewId)?.me.territoryOptOut ?? false;
 
   const load = useCallback(() => {
@@ -202,8 +204,8 @@ export default function VenueScreen() {
         <Button label={i18n.t("place.open")} icon="eye" variant="outline" height={48} onPress={() => router.push({ pathname: "/place", params: { venueId: page.venue.id } })} />
       ) : null}
       <Button
-        label={i18n.t("bars.checkIn")}
-        icon="pin"
+        label={i18n.t(imHere ? "bars.imHere" : "bars.checkIn")}
+        icon={imHere ? "check" : "pin"}
         height={56}
         onPress={() => router.push({ pathname: "/checkin", params: { venueId: page.venue.id, crewId: page.venue.crewId } })}
       />
@@ -281,7 +283,7 @@ export default function VenueScreen() {
             <Row
               key={night.partyId}
               title={night.name}
-              subtitle={`${new Intl.DateTimeFormat(i18n.locale, { day: "numeric", month: "long" }).format(new Date(night.startsAt))}, ${formatClock(night.startsAt, i18n.language, hourCycle)}`}
+              subtitle={`${formatDate(night.startsAt, i18n, { day: "numeric", month: "long" })}, ${formatClock(night.startsAt, i18n.language, hourCycle)}`}
               trailing={<Text variant="small">{i18n.plural("crew.members", night.members)}</Text>}
               last={index === page.latestNights.length - 1}
             />

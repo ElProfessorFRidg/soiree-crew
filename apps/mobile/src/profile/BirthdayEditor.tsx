@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { space } from "@crew/design-tokens";
 import { Field } from "@/crew/Field";
 import { useT } from "@/i18n";
+import { formatDate } from "@/i18n/format";
 import { haptic } from "@/motion/haptics";
 import { showFailure } from "@/server/errors";
 import { saveProfile } from "@/server/profileData";
@@ -58,7 +59,7 @@ export function BirthdayEditor({ initial, onSaved }: { initial: Birthday | undef
         min={1}
         max={maxDay}
         onChange={setDay}
-        format={(d) => new Intl.DateTimeFormat(i18n.locale, { day: "numeric", month: "long" }).format(new Date(2000, month - 1, d))}
+        format={(d) => formatDate(new Date(2000, month - 1, d), i18n, { day: "numeric", month: "long" }).replace(/ /g, "\u00A0\u00A0")}
         decreaseLabel={i18n.t("people.birthdayEarlier")}
         increaseLabel={i18n.t("people.birthdayLater")}
       />

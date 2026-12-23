@@ -174,7 +174,7 @@ export default function CheckInScreen() {
                 if (fix.ok && (await stillHere(fix.fix).catch(() => false))) {
                   haptic.confirmed();
                   showToast({ message: i18n.t("checkin.stillHereDone") });
-                }
+                } else showToast({ tone: "danger", message: fix.ok ? i18n.t("checkin.notHere", { venue: venueName }) : i18n.t("addVenue.locationUnavailable") });
               })
             }
           />

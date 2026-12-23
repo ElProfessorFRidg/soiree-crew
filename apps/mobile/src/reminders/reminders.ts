@@ -3,7 +3,7 @@ import { Platform } from "react-native";
 import { estimateBac, type BacEstimate, type DrinkIntake } from "@crew/bac";
 import { afterQuietHours, breathRatio, countryRules, formatBacValue, runStart, type UserPreferences } from "@crew/units";
 import { createTranslator, type Translator } from "@/i18n";
-import { formatClock, formatDuration } from "@/i18n/format";
+import { formatClock, formatDate, formatDuration } from "@/i18n/format";
 import { variantKey } from "@/i18n/variants";
 import { logsWater, tonightOf } from "@/drinks/evening";
 import { useAppStore } from "@/state/store";
@@ -505,7 +505,7 @@ export async function scheduleBirthdayReminders(birthdays: readonly { userId: st
     // Already inside the window: the next decent moment, unless the day itself is over.
     const at = lead > now ? lead : afterQuietHours(now + MINUTE_MS, preferences.quietFromHour, preferences.quietToHour);
     if (at >= new Date(y, m - 1, d + 1).getTime()) continue;
-    const when = new Intl.DateTimeFormat(i18n.locale, { weekday: "long", day: "numeric", month: "long" }).format(day);
+    const when = formatDate(day, i18n, { weekday: "long", day: "numeric", month: "long" });
     const partyName = i18n.t("radar.birthdayPartyName", { name: b.name });
     const url = `/new-party?crewId=${encodeURIComponent(b.crewId)}&mood=birthday&date=${b.date}&name=${encodeURIComponent(partyName)}`;
     await Notifications.scheduleNotificationAsync({
