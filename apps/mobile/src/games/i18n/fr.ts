@@ -145,6 +145,8 @@ export const fr = {
     waterOrForfeit: "Un verre d'eau ou un gage",
     drawForfeit: "Gage",
     drawForfeitFor: "Tirer un gage pour {name}",
+    another: "Un autre gage",
+    anotherFor: "Un autre gage pour {name}",
     forfeitFor: "Gage pour {name}",
     nobody: "Personne ne prend rien.",
   },

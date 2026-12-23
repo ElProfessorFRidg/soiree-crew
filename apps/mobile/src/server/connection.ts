@@ -6,6 +6,7 @@ import { createTranslator } from "@/i18n";
 import { clearAccountHistory, followPhoneHourCycle, useAppStore } from "@/state/store";
 import { endPushActivity } from "../../modules/crew-activity-tokens";
 import { useCrewCards } from "@/games/crewCards";
+import { useSeenCards } from "@/games/seenCards";
 import { useGamesStore } from "@/games/store";
 import { stopOuting } from "@/location/outing";
 import { sendPendingAudiences } from "@/onboarding/pendingAudiences";
@@ -163,6 +164,7 @@ export function wipePreviousAccount(userId: string | null): void {
   usePendingReferral.setState({ referral: null });
   usePendingGames.setState({ queue: [], wins: [] });
   useGamesStore.setState(useGamesStore.getInitialState());
+  useSeenCards.setState(useSeenCards.getInitialState());
   dropForeignUploads(userId ?? "");
   // Signed out: what is logged from here on belongs to no account and stays on the phone.
   routeWrites(useSession.getState().session);

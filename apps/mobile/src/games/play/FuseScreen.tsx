@@ -10,6 +10,7 @@ import { Switch } from "@/ui/controls";
 import { ScalePressable } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { useEngine, useGameUi, useOnBackground, useTicker, useWastedIds } from "../hooks";
+import { lastSeen, useSeenCard } from "../seenCards";
 import { useGameT } from "../i18n";
 import { toEnginePlayer } from "../store";
 import { Burst } from "../ui/Burst";
@@ -30,9 +31,10 @@ export function FuseScreen({ session, content, onAgain }: GameScreenProps) {
   const theme = useTheme();
   const table = useTable(session);
   const [state, dispatch] = useEngine(
-    () => createFuse({ players: session.players.map(toEnginePlayer), level: session.level, content: content.fusePrompts, rng: mathRandom }),
+    () => createFuse({ players: session.players.map(toEnginePlayer), level: session.level, content: content.fusePrompts, rng: mathRandom, seen: lastSeen }),
     fuseReducer,
   );
+  useSeenCard(state.prompt, session.startedAt);
   const wasted = useWastedIds(table.all);
   // Phone left on the table: suggested when the phone's owner is at adaptive level 2 or 3 (dropped phones).
   const [tableStyle, setTableStyle] = useState(ui.big);

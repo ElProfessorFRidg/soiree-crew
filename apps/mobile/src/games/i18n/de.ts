@@ -145,6 +145,8 @@ export const de: GameMessages = {
     waterOrForfeit: "Ein Glas Wasser oder eine Aufgabe",
     drawForfeit: "Aufgabe",
     drawForfeitFor: "Aufgabe für {name} ziehen",
+    another: "Andere Aufgabe",
+    anotherFor: "Andere Aufgabe für {name}",
     forfeitFor: "Aufgabe für {name}",
     nobody: "Diesmal trifft es niemanden.",
   },

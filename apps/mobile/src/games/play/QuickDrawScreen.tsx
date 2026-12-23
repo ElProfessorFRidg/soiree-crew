@@ -9,6 +9,7 @@ import { Button, IconButton } from "@/ui/Button";
 import { ScalePressable } from "@/ui/Pressable";
 import { Numeral, Text } from "@/ui/Text";
 import { useEngine, useGameUi, useTicker, useWastedIds } from "../hooks";
+import { lastSeen, useSeenCard } from "../seenCards";
 import { useGameT, type GameMessageKey } from "../i18n";
 import { toEnginePlayer } from "../store";
 import { DrawingCanvas } from "../ui/DrawingCanvas";
@@ -33,9 +34,10 @@ export function QuickDrawScreen({ session, content, onAgain }: GameScreenProps) 
   const theme = useTheme();
   const table = useTable(session);
   const [state, dispatch] = useEngine(
-    () => createQuickDraw({ players: session.players.map(toEnginePlayer), level: session.level, content: content.drawWords, rng: mathRandom }),
+    () => createQuickDraw({ players: session.players.map(toEnginePlayer), level: session.level, content: content.drawWords, rng: mathRandom, seen: lastSeen }),
     quickDrawReducer,
   );
+  useSeenCard(state.word, session.startedAt);
   const wasted = useWastedIds(table.all);
   // One phone today: the local transport. An online transport replaces it for several phones (O-63).
   const transport = useMemo(() => createLocalTransport(), []);

@@ -16,7 +16,7 @@ import {
   type TurnOrder,
 } from "../core";
 import type { TruthDareContent } from "../content/types";
-import { leveledDeck, usesOther, type LeveledItem } from "../deck";
+import { leveledDeck, usesOther, type LastSeen, type LeveledItem } from "../deck";
 import { pickOne, type Random } from "../random";
 
 export type TruthDareKind = "truth" | "dare";
@@ -52,15 +52,15 @@ export type TruthDareAction =
   | { type: "addPlayer"; player: Player }
   | { type: "stop" };
 
-export function createTruthDare(options: { players: Player[]; level: GameLevel; content: TruthDareContent; rng: Random }): TruthDareState {
+export function createTruthDare(options: { players: Player[]; level: GameLevel; content: TruthDareContent; rng: Random; seen?: LastSeen<string> }): TruthDareState {
   const enough = options.players.length >= 2;
   return {
     level: options.level,
     order: { players: [...options.players], turn: 0 },
     roster: [...options.players],
     piles: {
-      truth: leveledDeck(options.content.truth, options.level, null, options.rng, "truth:"),
-      dare: leveledDeck(options.content.dare, options.level, null, options.rng, "dare:"),
+      truth: leveledDeck(options.content.truth, options.level, null, options.rng, "truth:", options.seen),
+      dare: leveledDeck(options.content.dare, options.level, null, options.rng, "dare:", options.seen),
     },
     content: options.content,
     current: null,

@@ -3,6 +3,7 @@ import { Share, StyleSheet, View } from "react-native";
 import { contentFor } from "@crew/games";
 import { deckLanguage } from "@/games/i18n";
 import { cardText } from "@/games/cardText";
+import { lastSeen, useSeenCard } from "@/games/seenCards";
 import { useT } from "@/i18n";
 import { haptic } from "@/motion/haptics";
 import { Button } from "@/ui/Button";
@@ -16,10 +17,19 @@ export function Alibi({ names, titled = false }: { names: string[]; /** The page
     const all = contentFor(deckLanguage(i18n.language)).alibis;
     return names.length ? all : all.filter((line) => !line.includes("{other}"));
   }, [i18n.language, names.length]);
-  const [index, setIndex] = useState(() => Math.floor(Math.random() * lines.length));
+  // Yesterday's excuse does not work twice: the ones already read come back last.
+  const pick = (all: readonly string[]) => {
+    const oldest = Math.min(...all.map(lastSeen));
+    const fresh = all.filter((line) => lastSeen(line) === oldest);
+    return fresh[Math.floor(Math.random() * fresh.length)] ?? "";
+  };
+  const [chosen, setChosen] = useState(() => pick(lines));
+  const template = lines.includes(chosen) ? chosen : (lines[0] ?? "");
+  const [now] = useState(() => Date.now());
+  useSeenCard(template, now);
   // Changes with the line, and only once the names from last night have arrived.
-  const who = names.length ? (names[index % names.length] ?? "") : "";
-  const line = cardText(lines[index % lines.length] ?? "", { other: who });
+  const who = names.length ? (names[lines.indexOf(template) % names.length] ?? "") : "";
+  const line = cardText(template, { other: who });
   if (!lines.length) return null;
   return (
     <Panel>
@@ -34,7 +44,7 @@ export function Alibi({ names, titled = false }: { names: string[]; /** The page
           style={styles.flex}
           onPress={() => {
             haptic.select();
-            setIndex((i) => i + 1 + Math.floor(Math.random() * Math.max(1, lines.length - 1)));
+            setChosen(pick(lines));
           }}
         />
         <Button label={i18n.t("morning.alibiSend")} icon="share" height={48} style={styles.flex} onPress={() => void Share.share({ message: line }).catch(() => undefined)} />

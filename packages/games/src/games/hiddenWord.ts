@@ -3,7 +3,7 @@
 
 import { addPenalties, withPlayer, type EndReason, type GameLevel, type PenaltyLedger, type PenaltyLine, type Player } from "../core";
 import type { WordPair, WordPairContent } from "../content/types";
-import { leveledDeck, type LeveledItem } from "../deck";
+import { leveledDeck, type LastSeen, type LeveledItem } from "../deck";
 import { distinctIndices, shuffle, type Random } from "../random";
 
 export type HiddenWordMode = "impostor" | "doubleAgent";
@@ -110,8 +110,9 @@ export function createHiddenWord(options: {
   level: GameLevel;
   content: WordPairContent;
   rng: Random;
+  seen?: LastSeen<WordPair>;
 }): HiddenWordState {
-  const pairs = leveledDeck(options.content, options.level, null, options.rng);
+  const pairs = leveledDeck(options.content, options.level, null, options.rng, "", options.seen);
   const drawn = drawPair({ pairs, level: options.level }, options.content, options.rng);
   // A different seat looks first each round, so the first to look is no clue.
   const players = shuffle(options.rng, options.players);

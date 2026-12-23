@@ -9,6 +9,7 @@ import { Icon } from "@/ui/Icon";
 import { ScalePressable } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { useEngine, useGameUi, useWastedIds } from "../hooks";
+import { lastSeen, useSeenCard } from "../seenCards";
 import { useGameT } from "../i18n";
 import { toEnginePlayer } from "../store";
 import { EndScreen } from "../ui/EndScreen";
@@ -30,9 +31,10 @@ export function BigDeckScreen({ session, content, onAgain }: GameScreenProps) {
   const theme = useTheme();
   const table = useTable(session);
   const [state, dispatch] = useEngine(
-    () => createBigDeck({ players: session.players.map(toEnginePlayer), level: session.level, content: content.bigDeck, rng: mathRandom }),
+    () => createBigDeck({ players: session.players.map(toEnginePlayer), level: session.level, content: content.bigDeck, rng: mathRandom, seen: lastSeen }),
     bigDeckReducer,
   );
+  useSeenCard(state.current?.card.text, session.startedAt);
   const wasted = useWastedIds(table.all);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   // Names picked for a card go with it, also when the card is dropped because its drawer left.
@@ -111,6 +113,9 @@ export function BigDeckScreen({ session, content, onAgain }: GameScreenProps) {
         </Panel>
       ) : null}
 
+      {/* Before the card: under it, a small phone hid what the last one costs. */}
+      <PenaltyList lines={state.lastPenalties} players={table.all} wasted={wasted} forfeits={content.forfeits} />
+
       {current ? (
         // MOT-06: a dare goes right when done, left when refused; a rule either way once noted.
         // Votes and mini-games need someone picked first, so their card stays put.
@@ -150,7 +155,6 @@ export function BigDeckScreen({ session, content, onAgain }: GameScreenProps) {
         </>
       ) : null}
 
-      <PenaltyList lines={state.lastPenalties} players={table.all} wasted={wasted} forfeits={content.forfeits} />
     </GameShell>
   );
 }

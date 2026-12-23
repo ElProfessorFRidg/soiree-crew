@@ -15,7 +15,7 @@ import {
   type TurnOrder,
 } from "../core";
 import type { DrawWordContent } from "../content/types";
-import { leveledDeck, type LeveledItem } from "../deck";
+import { leveledDeck, type LastSeen, type LeveledItem } from "../deck";
 import type { Random } from "../random";
 
 export const QUICK_DRAW_TIME_MS: Readonly<Record<GameLevel, number>> = { normal: 75_000, hard: 60_000, extreme: 45_000 };
@@ -70,8 +70,8 @@ function drawWord(state: Pick<QuickDrawState, "words" | "content" | "level">, rn
   return { word: first?.value ?? "", words: rest };
 }
 
-export function createQuickDraw(options: { players: Player[]; level: GameLevel; content: DrawWordContent; turnsEach?: number; rng: Random }): QuickDrawState {
-  const base = { words: leveledDeck(options.content, options.level, null, options.rng), content: options.content, level: options.level };
+export function createQuickDraw(options: { players: Player[]; level: GameLevel; content: DrawWordContent; turnsEach?: number; rng: Random; seen?: LastSeen<string> }): QuickDrawState {
+  const base = { words: leveledDeck(options.content, options.level, null, options.rng, "", options.seen), content: options.content, level: options.level };
   const drawn = drawWord(base, options.rng);
   const enough = options.players.length >= QUICK_DRAW_MIN_PLAYERS;
   return {

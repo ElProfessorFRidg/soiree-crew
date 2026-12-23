@@ -10,6 +10,7 @@ import { Button } from "@/ui/Button";
 import { ScalePressable } from "@/ui/Pressable";
 import { Numeral, Text } from "@/ui/Text";
 import { useEngine, useGameUi, useOnBackground, useWastedIds } from "../hooks";
+import { lastSeen, useSeenCard } from "../seenCards";
 import { useGameT } from "../i18n";
 import { toEnginePlayer } from "../store";
 import { EndScreen, topOf } from "../ui/EndScreen";
@@ -29,9 +30,10 @@ export function PointBlankScreen({ session, content, onAgain }: GameScreenProps)
   const theme = useTheme();
   const table = useTable(session);
   const [state, dispatch] = useEngine(
-    () => createPointBlank({ players: session.players.map(toEnginePlayer), level: session.level, content: content.pointBlank, rng: mathRandom }),
+    () => createPointBlank({ players: session.players.map(toEnginePlayer), level: session.level, content: content.pointBlank, rng: mathRandom, seen: lastSeen }),
     pointBlankReducer,
   );
+  useSeenCard(state.card?.text, session.startedAt);
   const wasted = useWastedIds(table.all);
   const [beat, setBeat] = useState<number | null>(null);
   const [secretVisible, setSecretVisible] = useState(false);

@@ -17,7 +17,7 @@ import {
   type TurnOrder,
 } from "../core";
 import type { PointBlankContent } from "../content/types";
-import { leveledDeck } from "../deck";
+import { freshFirst, leveledDeck, type LastSeen } from "../deck";
 import { shuffle, type Random } from "../random";
 
 export interface PointBlankCard {
@@ -69,14 +69,14 @@ export const POINT_BLANK_DEFAULT_SIZE = 20;
 export const POINT_BLANK_SECRET_SHARE = 0.2;
 export const POINT_BLANK_MIN_PLAYERS = 3;
 
-export function buildPointBlankDeck(content: PointBlankContent, level: GameLevel, size: number | null, rng: Random): PointBlankCard[] {
-  const open = leveledDeck(content.open, level, size, rng).map((item) => ({ id: item.id, text: item.value, secret: false }));
+export function buildPointBlankDeck(content: PointBlankContent, level: GameLevel, size: number | null, rng: Random, seen?: LastSeen<string>): PointBlankCard[] {
+  const open = leveledDeck(content.open, level, size, rng, "", seen).map((item) => ({ id: item.id, text: item.value, secret: false }));
   if (level !== "extreme" || content.secret.length === 0) return open;
   const secretCount = Math.min(content.secret.length, Math.round(open.length * POINT_BLANK_SECRET_SHARE));
-  const secrets = shuffle(rng, content.secret.map((text, i) => ({ id: `secret:${i}`, text, secret: true })));
+  const secrets = freshFirst(shuffle(rng, content.secret.map((text, i) => ({ id: `secret:${i}`, text, secret: true }))), (card) => card.text, seen);
   // Secret cards replace open ones, so the deck keeps the length the table chose.
   const mixed = [...open.slice(0, open.length - secretCount), ...secrets.slice(0, secretCount)];
-  return shuffle(rng, mixed);
+  return freshFirst(shuffle(rng, mixed), (card) => card.text, seen);
 }
 
 export function createPointBlank(options: {
@@ -85,9 +85,10 @@ export function createPointBlank(options: {
   content: PointBlankContent;
   size?: number | null;
   rng: Random;
+  seen?: LastSeen<string>;
 }): PointBlankState {
   const size = options.size === undefined ? POINT_BLANK_DEFAULT_SIZE : options.size;
-  const deck = buildPointBlankDeck(options.content, options.level, size, options.rng);
+  const deck = buildPointBlankDeck(options.content, options.level, size, options.rng, options.seen);
   const enough = options.players.length >= POINT_BLANK_MIN_PLAYERS;
   return {
     level: options.level,

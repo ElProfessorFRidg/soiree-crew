@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import Animated, { LinearTransition } from "react-native-reanimated";
 import { duration } from "@crew/design-tokens";
 import { createTruthDare, mathRandom, truthDareReducer, type TruthDareCard } from "@crew/games";
+import { easings } from "@/motion/easing";
 import { haptic } from "@/motion/haptics";
 import { useTheme } from "@/theme";
 import { Button } from "@/ui/Button";
 import { Numeral, Text } from "@/ui/Text";
 import { useEngine, useGameUi, useWastedIds } from "../hooks";
+import { lastSeen, useSeenCard } from "../seenCards";
 import { useGameT } from "../i18n";
 import { toEnginePlayer } from "../store";
 import { EndScreen, topOf } from "../ui/EndScreen";
@@ -24,9 +27,10 @@ export function TruthDareScreen({ session, content, onAgain }: GameScreenProps) 
   const theme = useTheme();
   const table = useTable(session);
   const [state, dispatch] = useEngine(
-    () => createTruthDare({ players: session.players.map(toEnginePlayer), level: session.level, content: content.truthDare, rng: mathRandom }),
+    () => createTruthDare({ players: session.players.map(toEnginePlayer), level: session.level, content: content.truthDare, rng: mathRandom, seen: lastSeen }),
     truthDareReducer,
   );
+  useSeenCard(state.current?.item.value, session.startedAt);
   const wasted = useWastedIds(table.all);
   // The card keeps its last face while it turns back, and nobody can pick again until it is down.
   const shown = useRef<TruthDareCard | null>(null);
@@ -93,7 +97,10 @@ export function TruthDareScreen({ session, content, onAgain }: GameScreenProps) 
   return (
     <GameShell {...shellProps} currentPlayerId={player} turn={g.t("shell.turn")} footer={footer}>
       <RoundTimer seconds={session.timerSeconds} roundKey={state.turns} paused={state.phase !== "card"} />
+      {/* Before the card: under it, a small phone hid what the last refusal costs. */}
+      <PenaltyList lines={state.lastPenalties} players={table.all} wasted={wasted} forfeits={content.forfeits} />
       {/* MOT-06: a drawn card goes right when done, left when refused; the buttons do the same. */}
+      <Animated.View layout={ui.calmMotion ? undefined : LinearTransition.duration(duration.reorder).easing(easings.reorder)}>
       <SwipeCard
         cardKey={`${state.phase}-${state.turns}`}
         right={state.phase === "card" ? { label: g.t("games.truthDare.done"), onCommit: () => finish({ type: "done" }) } : undefined}
@@ -124,7 +131,7 @@ export function TruthDareScreen({ session, content, onAgain }: GameScreenProps) 
         }
       />
       </SwipeCard>
-      <PenaltyList lines={state.lastPenalties} players={table.all} wasted={wasted} forfeits={content.forfeits} />
+      </Animated.View>
     </GameShell>
   );
 }

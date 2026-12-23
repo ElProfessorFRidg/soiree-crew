@@ -2,6 +2,7 @@ import { createNeverEver, mathRandom, neverEverReducer, type NeverEverAction, ty
 import { Button } from "@/ui/Button";
 import { Text } from "@/ui/Text";
 import { useEngine, useGameUi, useWastedIds } from "../hooks";
+import { lastSeen, useSeenCard } from "../seenCards";
 import { useGameT } from "../i18n";
 import { toEnginePlayer } from "../store";
 import { EndScreen, topOf } from "../ui/EndScreen";
@@ -18,9 +19,10 @@ export function NeverEverScreen({ session, content, onAgain }: GameScreenProps) 
   const ui = useGameUi();
   const table = useTable(session);
   const [state, dispatch] = useEngine(
-    () => createNeverEver({ players: session.players.map(toEnginePlayer), level: session.level, content: content.neverEver, rng: mathRandom }),
+    () => createNeverEver({ players: session.players.map(toEnginePlayer), level: session.level, content: content.neverEver, rng: mathRandom, seen: lastSeen }),
     (s: NeverEverState, a: NeverEverAction) => neverEverReducer(s, a),
   );
+  useSeenCard(state.card?.value, session.startedAt);
   const wasted = useWastedIds(table.all);
 
   const shellProps = {

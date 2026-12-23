@@ -7,6 +7,7 @@ import { useTheme } from "@/theme";
 import { Button } from "@/ui/Button";
 import { Text } from "@/ui/Text";
 import { useEngine, useGameUi, useWastedIds } from "../hooks";
+import { lastSeen, useSeenCard } from "../seenCards";
 import { useGameT } from "../i18n";
 import { toEnginePlayer } from "../store";
 import { EndScreen, topOf } from "../ui/EndScreen";
@@ -24,9 +25,10 @@ export function VerdictScreen({ session, content, onAgain }: GameScreenProps) {
   const theme = useTheme();
   const table = useTable(session);
   const [state, dispatch] = useEngine(
-    () => createVerdict({ players: session.players.map(toEnginePlayer), level: session.level, content: content.verdict, rng: mathRandom }),
+    () => createVerdict({ players: session.players.map(toEnginePlayer), level: session.level, content: content.verdict, rng: mathRandom, seen: lastSeen }),
     verdictReducer,
   );
+  useSeenCard(state.card?.value, session.startedAt);
   const wasted = useWastedIds(table.all);
   const total = state.votes[0] + state.votes[1];
   const share = total === 0 ? 0.5 : state.votes[0] / total;

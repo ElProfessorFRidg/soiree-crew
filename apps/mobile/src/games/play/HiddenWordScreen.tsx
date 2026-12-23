@@ -8,6 +8,7 @@ import { Button } from "@/ui/Button";
 import { ScalePressable } from "@/ui/Pressable";
 import { Numeral, Text } from "@/ui/Text";
 import { useEngine, useGameUi, useWastedIds } from "../hooks";
+import { lastSeen, useSeenCard } from "../seenCards";
 import { useGameT } from "../i18n";
 import { toEnginePlayer } from "../store";
 import { EndScreen } from "../ui/EndScreen";
@@ -26,9 +27,10 @@ export function HiddenWordScreen({ session, content, onAgain }: GameScreenProps)
   const table = useTable(session);
   const mode = session.gameId === "doubleAgent" ? "doubleAgent" : "impostor";
   const [state, dispatch] = useEngine(
-    () => createHiddenWord({ mode, players: session.players.map(toEnginePlayer), level: session.level, content: content.wordPairs, rng: mathRandom }),
+    () => createHiddenWord({ mode, players: session.players.map(toEnginePlayer), level: session.level, content: content.wordPairs, rng: mathRandom, seen: lastSeen }),
     (s: HiddenWordState, a: HiddenWordAction, rng: Random) => hiddenWordReducer(s, a, rng, content.wordPairs),
   );
+  useSeenCard(state.pair, session.startedAt);
   const wasted = useWastedIds(table.all);
   const alive = alivePlayers(state);
 

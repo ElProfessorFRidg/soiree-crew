@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { duration, radius } from "@crew/design-tokens";
-import { drawForfeit, forfeitSize, mathRandom, penaltyOffer, type ForfeitContent, type PenaltyLine } from "@crew/games";
+import { drawForfeit, forfeitSize, mathRandom, penaltyOffer, type ForfeitContent, type ForfeitSize, type PenaltyLine } from "@crew/games";
 import { haptic } from "@/motion/haptics";
 import { useTheme } from "@/theme";
 import { Avatar } from "@/ui/Avatar";
@@ -10,6 +10,7 @@ import { Button } from "@/ui/Button";
 import { Text } from "@/ui/Text";
 import { useGameUi } from "../hooks";
 import { useGameT } from "../i18n";
+import { lastSeen, markSeen } from "../seenCards";
 import type { TablePlayer } from "../store";
 import { Tremble } from "./motion";
 
@@ -31,15 +32,23 @@ export function PenaltyList({ lines, players, wasted, forfeits, showNobody }: Pr
   const g = useGameT();
   const ui = useGameUi();
   const [drawn, setDrawn] = useState<Record<string, string>>({});
+  // A forfeit nobody can do here ("call someone" at 4 am) is swapped once, not until an easy one comes.
+  const [swapped, setSwapped] = useState<ReadonlySet<string>>(new Set());
+  const draw = (size: ForfeitSize) => {
+    const text = drawForfeit(forfeits, size, mathRandom, lastSeen);
+    markSeen(text, Date.now());
+    return text;
+  };
 
   useEffect(() => {
     // No-alcohol players get their forfeit at once: it is their default, not a second choice.
     const initial: Record<string, string> = {};
     for (const line of lines) {
       const player = players.find((p) => p.id === line.playerId);
-      if (player?.noAlcohol && !wasted.has(player.id)) initial[player.id] = drawForfeit(forfeits, forfeitSize(line.sips), mathRandom);
+      if (player?.noAlcohol && !wasted.has(player.id)) initial[player.id] = draw(forfeitSize(line.sips));
     }
     setDrawn(initial);
+    setSwapped(new Set());
     if (lines.length > 0) haptic.error();
     // Only a new set of penalties redraws the forfeits. The same people paying the same twice is a new set.
   }, [lines]);
@@ -85,17 +94,32 @@ export function PenaltyList({ lines, players, wasted, forfeits, showNobody }: Pr
                   accessibilityLabel={g.t("penalty.drawForfeitFor", { name: player.name })}
                   onPress={() => {
                     haptic.select();
-                    setDrawn((d) => ({ ...d, [player.id]: drawForfeit(forfeits, offer.forfeit, mathRandom) }));
+                    const text = draw(offer.forfeit);
+                    setDrawn((d) => ({ ...d, [player.id]: text }));
                   }}
                 />
               ) : null}
             </View>
             {forfeitText ? (
-              <Animated.View entering={FadeIn.duration(duration.enter)} style={[styles.forfeit, { backgroundColor: theme.tint.amberBg }]} accessibilityLabel={`${g.t("penalty.forfeitFor", { name: player.name })}. ${forfeitText}`}>
+              <Animated.View key={forfeitText} entering={FadeIn.duration(duration.enter)} style={[styles.forfeit, { backgroundColor: theme.tint.amberBg }]} accessibilityLabel={`${g.t("penalty.forfeitFor", { name: player.name })}. ${forfeitText}`}>
                 <Text color={theme.tint.amberTextStrong} style={ui.big ? styles.bigOffer : null}>
                   {forfeitText}
                 </Text>
               </Animated.View>
+            ) : null}
+            {forfeitText && !swapped.has(player.id) ? (
+              <Button
+                label={g.t("penalty.another")}
+                variant="outline"
+                height={ui.big ? 64 : 40}
+                accessibilityLabel={g.t("penalty.anotherFor", { name: player.name })}
+                onPress={() => {
+                  haptic.select();
+                  const text = draw(forfeitSize(line.sips));
+                  setDrawn((d) => ({ ...d, [player.id]: text }));
+                  setSwapped((s) => new Set(s).add(player.id));
+                }}
+              />
             ) : null}
           </Animated.View>
         );

@@ -635,7 +635,8 @@ async function flushConversation(conversationId: string, group: ChatGroup): Prom
       group = encrypted.group;
       // The ratchet moved: save it before the ciphertext leaves, so no key is ever used twice.
       const current = await loadGroup(conversationId);
-      await saveGroup(conversationId, { state: group.save(), cursor: current?.cursor ?? 0 });
+      // The rest of the record stays: without the date of the last key change, every message sent made the phone change it again.
+      await saveGroup(conversationId, { ...current, state: group.save(), cursor: current?.cursor ?? 0 });
       item.ciphertext = encrypted.message;
       item.epoch = group.epoch;
       await saveOutbox();

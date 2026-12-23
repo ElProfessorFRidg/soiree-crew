@@ -14,7 +14,7 @@ import {
   type TurnOrder,
 } from "../core";
 import type { NeverEverContent } from "../content/types";
-import { leveledDeck, type LeveledItem } from "../deck";
+import { leveledDeck, type LastSeen, type LeveledItem } from "../deck";
 import type { Random } from "../random";
 
 export const NEVER_EVER_SIPS: Readonly<Record<GameLevel, number>> = { normal: 1, hard: 1, extreme: 2 };
@@ -50,8 +50,9 @@ export function createNeverEver(options: {
   content: NeverEverContent;
   size?: number | null;
   rng: Random;
+  seen?: LastSeen<string>;
 }): NeverEverState {
-  const [card, ...deck] = leveledDeck(options.content, options.level, options.size ?? null, options.rng);
+  const [card, ...deck] = leveledDeck(options.content, options.level, options.size ?? null, options.rng, "", options.seen);
   const enough = options.players.length >= NEVER_EVER_MIN_PLAYERS && card !== undefined;
   return {
     level: options.level,

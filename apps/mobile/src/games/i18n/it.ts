@@ -147,6 +147,8 @@ export const it: GameMessages = {
     waterOrForfeit: "Un bicchiere d'acqua o una penitenza",
     drawForfeit: "Penitenza",
     drawForfeitFor: "Pesca una penitenza per {name}",
+    another: "Un'altra penitenza",
+    anotherFor: "Un'altra penitenza per {name}",
     forfeitFor: "Penitenza per {name}",
     nobody: "Stavolta non paga nessuno.",
   },

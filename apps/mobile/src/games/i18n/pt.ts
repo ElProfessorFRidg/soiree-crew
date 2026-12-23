@@ -146,6 +146,8 @@ export const pt: GameMessages = {
     waterOrForfeit: "Um copo de água ou uma prenda",
     drawForfeit: "Prenda",
     drawForfeitFor: "Tirar uma prenda para {name}",
+    another: "Outra prenda",
+    anotherFor: "Outra prenda para {name}",
     forfeitFor: "Prenda para {name}",
     nobody: "Ninguém paga nada.",
   },

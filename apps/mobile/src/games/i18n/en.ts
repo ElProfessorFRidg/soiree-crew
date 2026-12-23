@@ -147,6 +147,8 @@ export const en: GameMessages = {
     waterOrForfeit: "A glass of water or a forfeit",
     drawForfeit: "Forfeit",
     drawForfeitFor: "Draw a forfeit for {name}",
+    another: "Another one",
+    anotherFor: "Another forfeit for {name}",
     forfeitFor: "Forfeit for {name}",
     nobody: "Nobody takes anything.",
   },

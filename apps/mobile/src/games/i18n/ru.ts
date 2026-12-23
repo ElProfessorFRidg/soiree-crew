@@ -156,6 +156,8 @@ export const ru: GameMessages = {
     waterOrForfeit: "Стакан воды или фант",
     drawForfeit: "Фант",
     drawForfeitFor: "Вытянуть фант: {name}",
+    another: "Другой фант",
+    anotherFor: "Другой фант: {name}",
     forfeitFor: "{name}: фант",
     nobody: "Никому ничего.",
   },
