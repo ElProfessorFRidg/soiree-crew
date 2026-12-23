@@ -23,3 +23,10 @@
 - To check in the bomb when it goes to the app: the same payer block (extreme level has two payers), and the water version.
 - Cold critique of bomb v2 (`04-critique/CRITIQUE-4-bomb-v2.md`): 79, no P0, five local P1 (double tap in drunk mode, payer block with two payers, water per person, exit of the boom in one frame). Version 3 asked; then the same critic checks its own list, and a fresh pair of eyes gives the gate score.
 - Decision, boom just after a pass: the engine's rule stays (the receiver pays), the screen lets the bomb arrive first.
+
+## 2026-12-23, the bomb goes into the app
+- Gate G3 for bomb v3 (`04-critique/CRITIQUE-8-bomb-v3.md`): 89, no P0, one new P1 (a second tap on the cup lands on the toast's undo), fixed in the port: in a scene the toast takes the place of the title, clear of the cup.
+- Port: `apps/mobile/src/games/scene/` (shared by the scenes to come: header, dock, slip, lock, colours, measured type) and `scene/bomb/` (geometry, layout and movements are pure and tested; the drawings are static, only views move). `GameShell` has a `scene` mode: a game that paints its whole screen keeps the shell's sheets, leave question, Android back, keep-awake and toasts.
+- Shared with the games not redrawn yet: `ui/gameEnd.tsx` (results, record, picture to share) and `ui/penalties.ts` (who pays what). Same rules, two looks.
+- Checked in Chromium with a stopped clock: 390 x 844, 375 x 667, 844 x 390, 820 x 1180; normal and extreme; 2 to 16 players; drunk mode, Reduce Motion, light theme; French, German, Russian. Not on a real phone.
+- Next: wheel, mines, deck, the same way.

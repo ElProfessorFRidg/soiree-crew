@@ -14,6 +14,6 @@ describe("calendar days in the user's words", () => {
     expect(formatDate(at(1), fr, { weekday: "short", day: "numeric", month: "short", year: "numeric" })).toBe("mar. 1er déc. 2026");
     expect(formatDate(at(11), fr, { day: "numeric", month: "long" })).toBe("11 décembre");
     expect(formatDate(at(1), { locale: "it-IT" }, { day: "numeric", month: "long" })).toBe("1 dicembre");
-    expect(formatDayTime(at(1), fr)).toBe("mardi 1er décembre, 21 h 00");
+    expect(formatDayTime(at(1), fr)).toBe("mardi 1er décembre, 21\u00a0h\u00a000");
   });
 });

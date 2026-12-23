@@ -11,7 +11,8 @@ function pad(n: number): string {
 export function formatClock(at: number, language: UiLanguage, hourCycle: UserPreferences["hourCycle"]): string {
   const date = new Date(at);
   if (language === "fr" && hourCycle === "h23") {
-    return `${date.getHours()} h ${pad(date.getMinutes())}`;
+    // Non-breaking: an hour cut in two at the end of a line reads as two numbers.
+    return `${date.getHours()}\u00a0h\u00a0${pad(date.getMinutes())}`;
   }
   return new Intl.DateTimeFormat(CLOCK_LOCALES[language], {
     hour: "numeric",

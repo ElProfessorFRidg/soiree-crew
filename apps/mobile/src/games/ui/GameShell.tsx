@@ -1,6 +1,7 @@
 import { useKeepAwake } from "expo-keep-awake";
 import { router, Stack, useFocusEffect } from "expo-router";
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { StatusBar } from "expo-status-bar";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { BackHandler, Platform, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -23,6 +24,15 @@ import { DrinkFab } from "./DrinkFab";
 import { RulesList } from "./Rules";
 import { Sheet } from "./Sheet";
 import { inputText } from "@/ui/inputText";
+
+/** What a game that paints its own header needs from the shell. */
+export interface ShellActions {
+  back: () => void;
+  showPlayers: () => void;
+  showRules: () => void;
+  /** Late in the night the way home matters more than the name of the game (level 3). */
+  goHome: (() => void) | null;
+}
 
 interface Props {
   gameId: GameId;
@@ -64,11 +74,15 @@ interface Props {
   rules?: readonly GameMessageKey[];
   /** Online games: the line under a player in the players sheet (a score), in place of the penalty count. */
   playerNote?: (id: string) => string;
-  children: ReactNode;
+  /** The game is one full-screen drawing, header and buttons included. Replaces the children. */
+  scene?: (shell: ShellActions) => ReactNode;
+  /** A sheet or a question covers the game, then leaves: whatever runs against the clock stops meanwhile. */
+  onHold?: (held: boolean) => void;
+  children?: ReactNode;
 }
 
 /** Frame of every game: header with back and "?", players sheet, add-drink button, toasts, and the level-3 way home. */
-export function GameShell({ gameId, status, turn, currentPlayerId, secondPlayerId, helpHidden, drink = true, players, activeIds, ledger, onRemovePlayer, onAddPlayer, onStop, over = false, onBack, online = false, footer, step, scroll = true, bleed = false, rules, playerNote, children }: Props) {
+export function GameShell({ gameId, status, turn, currentPlayerId, secondPlayerId, helpHidden, drink = true, players, activeIds, ledger, onRemovePlayer, onAddPlayer, onStop, over = false, onBack, online = false, footer, step, scroll = true, bleed = false, rules, playerNote, scene, onHold, children }: Props) {
   useKeepAwake();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -76,17 +90,24 @@ export function GameShell({ gameId, status, turn, currentPlayerId, secondPlayerI
   const g = useGameT();
   const ui = useGameUi();
   const [sheet, setSheet] = useState<"rules" | "players" | null>(null);
+  const [asking, setAsking] = useState(false);
+  const held = sheet !== null || asking;
+  const hold = useRef(onHold);
+  hold.current = onHold;
+  useEffect(() => hold.current?.(held), [held]);
   const currentPlayer = currentPlayerId && activeIds.has(currentPlayerId) ? players.find((p) => p.id === currentPlayerId) : null;
   const secondPlayer = secondPlayerId && secondPlayerId !== currentPlayerId && activeIds.has(secondPlayerId) ? players.find((p) => p.id === secondPlayerId) : null;
 
   const stopLabel = g.t(online ? "games.quickDraw.online.leave" : "shell.stop");
   const stop = () => {
+    setAsking(true);
     setSheet(null);
     void confirmAction({
       title: g.t(online ? "games.quickDraw.online.leaveConfirm" : "shell.stopConfirm"),
       confirmLabel: stopLabel,
       cancelLabel: g.t("shell.resume"),
     }).then((yes) => {
+      setAsking(false);
       if (yes) onStop();
     });
   };
@@ -154,13 +175,25 @@ export function GameShell({ gameId, status, turn, currentPlayerId, secondPlayerI
     <View style={[styles.screen, { backgroundColor: theme.bg }]}>
       {/* A swipe from the edge is a card, a stroke or a finger on the play area before it is a way out. */}
       <Stack.Screen options={{ gestureEnabled: over && !bleed && !onBack }} />
-      {header}
-      {ui.level === 3 && status ? (
+      {scene ? (
+        <>
+          <StatusBar style="light" />
+          {scene({
+            back,
+            showPlayers: () => setSheet("players"),
+            showRules: () => setSheet("rules"),
+            goHome: ui.level === 3 ? () => router.replace("/(tabs)") : null,
+          })}
+        </>
+      ) : (
+        header
+      )}
+      {!scene && ui.level === 3 && status ? (
         <Text variant="small" align="center" style={styles.lateStatus}>
           {status}
         </Text>
       ) : null}
-      {currentPlayer ? (
+      {!scene && currentPlayer ? (
         <View style={styles.turnRow}>
         <Animated.View
           key={`${currentPlayer.id}-${secondPlayer?.id ?? ""}`}
@@ -192,9 +225,10 @@ export function GameShell({ gameId, status, turn, currentPlayerId, secondPlayerI
         </Animated.View>
         </View>
       ) : null}
-      {body}
+      {scene ? null : body}
       {footer ? <Footer step={step}>{footer}</Footer> : null}
-      <ToastHost bottomOffset={insets.bottom + 16} large={ui.big} />
+      {/* In a scene the message takes the place of the title: clear of the way back, of the cup that sent it, and of the object. */}
+      <ToastHost bottomOffset={insets.bottom + 16} over={scene ? { top: Math.max(insets.top, 8), left: 48, right: 94 } : undefined} large={ui.big} />
       <Sheet
         visible={sheet === "rules"}
         title={g.t("shell.rules")}

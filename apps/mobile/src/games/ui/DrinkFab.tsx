@@ -11,22 +11,26 @@ import { ScalePressable } from "@/ui/Pressable";
 import { useGameUi } from "../hooks";
 import { useGameT } from "../i18n";
 
+/** O-32: what the add-drink button does, for the scenes that draw their own. */
+export function useQuickDrink(): () => void {
+  const i18n = useT();
+  const hourCycle = useAppStore((s) => s.preferences.hourCycle);
+  return () => {
+    const drink = logDrink(pourNow(), Date.now());
+    if (drink) offerUndo(drink, i18n, hourCycle);
+  };
+}
+
 /**
  * O-32: logs "same again" for the phone's owner without leaving the game, with the usual undo toast.
  * One tap, no long-press, never pauses a game timer. Game penalties never come through here.
  */
 export function DrinkFab({ style, inHeader = false }: { style?: StyleProp<ViewStyle>; /** One of the header's buttons instead of a floating one. */ inHeader?: boolean }) {
   const theme = useTheme();
-  const i18n = useT();
   const g = useGameT();
   const ui = useGameUi();
-  const hourCycle = useAppStore((s) => s.preferences.hourCycle);
+  const onPress = useQuickDrink();
   const box = inHeader ? size.iconButton : ui.big ? 72 : size.fab;
-
-  const onPress = () => {
-    const drink = logDrink(pourNow(), Date.now());
-    if (drink) offerUndo(drink, i18n, hourCycle);
-  };
 
   return (
     <ScalePressable
