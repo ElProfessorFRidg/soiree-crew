@@ -1,6 +1,7 @@
+import { avatarColor } from "@crew/design-tokens";
 import { describe, expect, it } from "vitest";
 import type { TablePlayer } from "./store";
-import { freshPlayer, pickSeat, seatsFor, seatTable, waitingAfter, type Seat, type TableNight } from "./table";
+import { freshPlayer, guestId, pickSeat, seatsFor, seatTable, waitingAfter, type Seat, type TableNight } from "./table";
 
 const crew = ["ana", "bob", "chloe", "driss"].map((id) => ({ id, name: id }));
 const seat = (id: string, over: Partial<Seat> = {}): Seat => ({ id, name: id, driver: false, home: false, ...over });
@@ -85,5 +86,23 @@ describe("more people than seats", () => {
     // Ana beat Bob: Chloe is next, then Driss, then Bob again.
     expect(play("ana", "chloe")).toEqual(["driss", "bob"]);
     expect(play("chloe", "driss")).toEqual(["bob", "ana"]);
+  });
+});
+
+describe("a guest's colour", () => {
+  let n = 0;
+  const make = () => `guest-${n++}`;
+
+  it("is one nobody at the table wears, while there are any left", () => {
+    const table: { id: string }[] = [{ id: "ana" }];
+    for (let i = 0; i < 6; i++) table.push({ id: guestId(table, make, avatarColor) });
+    expect(new Set(table.map((p) => avatarColor(p.id))).size).toBe(7);
+  });
+
+  it("spreads the colours evenly at a bigger table", () => {
+    const table: { id: string }[] = [];
+    for (let i = 0; i < 14; i++) table.push({ id: guestId(table, make, avatarColor) });
+    const worn = table.map((p) => table.filter((q) => avatarColor(q.id) === avatarColor(p.id)).length);
+    expect(Math.max(...worn)).toBe(2);
   });
 });

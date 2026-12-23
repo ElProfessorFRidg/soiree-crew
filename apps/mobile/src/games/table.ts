@@ -66,6 +66,17 @@ export function seatTable<T extends Table>(state: T, tonight: { key: string; the
   return { ...state, table, guests, night: { key: tonight.key, touched: arranged } };
 }
 
+/** An id for a guest whose colour nobody at the table wears yet, or the least worn once every colour is out. */
+export function guestId(table: readonly { id: string }[], make: () => string, colourOf: (id: string) => string): string {
+  const worn = (id: string) => table.filter((p) => colourOf(p.id) === colourOf(id)).length;
+  let best = make();
+  for (let i = 0; i < 40 && worn(best) > 0; i++) {
+    const other = make();
+    if (worn(other) < worn(best)) best = other;
+  }
+  return best;
+}
+
 /** Who plays when the table has more people than the game has seats: those picked, then the others in order. */
 export function seatsFor(table: readonly TablePlayer[], max: number, picked: readonly string[] = []): TablePlayer[] {
   if (table.length <= max) return [...table];

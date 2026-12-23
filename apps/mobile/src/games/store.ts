@@ -2,9 +2,10 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { gameById, type GameId, type GameLevel, type Player } from "@crew/games";
+import { avatarColor } from "@crew/design-tokens";
 import { newId } from "@/state/store";
 import { distinctName } from "@/crew/names";
-import { seatsFor, waitingAfter, type TableNight } from "./table";
+import { guestId, seatsFor, waitingAfter, type TableNight } from "./table";
 
 /** A player at the table. Guests have no account; crew members keep their crew id for the live BAC check. */
 export interface TablePlayer {
@@ -89,7 +90,7 @@ export function addTablePlayer(name: string, crewMemberId: string | null = null)
   if (crewMemberId && table.some((p) => p.crewMemberId === crewMemberId)) return null;
   const player: TablePlayer = {
     // A crew member keeps their own id: their face and their colour follow them into the game.
-    id: crewMemberId ?? newId(),
+    id: crewMemberId ?? guestId(table, newId, avatarColor),
     name: distinctName(trimmed, table.map((p) => p.name)),
     noAlcohol: false,
     guest: crewMemberId === null,
