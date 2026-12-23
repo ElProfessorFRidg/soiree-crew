@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { joinNames } from "@crew/units";
 import { useT } from "@/i18n";
 import { haptic } from "@/motion/haptics";
 import { useCrewData } from "@/server/crewData";
@@ -40,7 +41,7 @@ export function PoolMembers({ detail, nameOf, onAdded }: { detail: PoolDetail; n
   return (
     <View style={styles.block}>
       <Text variant="small">
-        {new Intl.ListFormat(i18n.locale, { type: "conjunction" }).format(detail.members.map((m) => nameOf(m.userId, m.name)))}
+        {joinNames(detail.members.map((m) => nameOf(m.userId, m.name)), i18n.language)}
       </Text>
       {crew && outside.length && !open ? <Button label={i18n.t("money.addMembers")} icon="plus" variant="outline" height={40} onPress={() => setOpen(true)} /> : null}
       {open ? (

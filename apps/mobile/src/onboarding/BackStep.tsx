@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Image, StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { duration, radius } from "@crew/design-tokens";
+import { joinNames } from "@crew/units";
 import { eveningOf } from "@/drinks/evening";
 import { useT } from "@/i18n";
 import { easings } from "@/motion/easing";
@@ -63,7 +64,7 @@ export function BackStep({ name, personId, onOpen }: { name: string; personId: s
             {crews.length ? (
               <Row
                 title={i18n.plural("onboarding.back.crews", crews.length)}
-                subtitle={new Intl.ListFormat(i18n.locale, { type: "conjunction" }).format(crews.map((crew) => crew.name))}
+                subtitle={joinNames(crews.map((crew) => crew.name), i18n.language)}
                 leading={<Icon name="users" color={theme.textMuted} />}
               />
             ) : null}
