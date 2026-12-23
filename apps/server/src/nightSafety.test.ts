@@ -311,6 +311,18 @@ describe("watching over the night", () => {
   });
 });
 
+describe("who is coming", () => {
+  it("lists those who said yes and marks the ones already there", async () => {
+    const { users: [jade, malik, zoe], crewId, partyId } = (await crewWithParty("jade", "malik", "zoe")) as { users: User[]; crewId: string; partyId: string } & { users: [User, User, User] };
+    await post(zoe, `/v1/parties/${partyId}/response`, { response: "declined" });
+    await checkIn(malik, await newVenue(jade, crewId));
+    const { parties } = (await app.inject({ method: "GET", url: "/v1/parties", headers: zoe.auth })).json() as { parties: { id: string; going: { id: string; name: string; there: boolean }[] }[] };
+    const going = parties.find((p) => p.id === partyId)!.going;
+    expect(going.map((g) => g.name).sort()).toEqual(["jade", "malik"]);
+    expect(going.find((g) => g.id === malik.id)!.there).toBe(true);
+  });
+});
+
 describe("where I am checked in", () => {
   it("comes back to a phone that restarted, until I leave, go home or hours have passed", async () => {
     const { users, crewId, partyId } = await crewWithParty("jade", "malik");

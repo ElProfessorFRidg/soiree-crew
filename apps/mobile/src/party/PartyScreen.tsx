@@ -33,6 +33,7 @@ import { LiveDot } from "@/ui/LiveDot";
 import { Numeral, Text } from "@/ui/Text";
 import { AddDrinkButton } from "./AddDrinkButton";
 import { CrewStrip } from "./CrewStrip";
+import { InviteTonight } from "./InviteTonight";
 import { MoreChips, QuickTiles } from "./QuickTiles";
 import { ReconnectCard } from "@/crew/ReconnectCard";
 import { SosBanner } from "@/crew/SosBanner";
@@ -330,6 +331,7 @@ function NoEstimateParty() {
         </View>
         <ReconnectCard />
         <DetectedSettingsCard />
+        <InviteTonight now={Date.now()} />
         <Animated.View entering={FadeIn.duration(duration.enter).easing(easings.out)} style={styles.level}>
           <NoEstimateCard />
           <EstimatePreview accent={false} sample />
@@ -635,6 +637,7 @@ function LevelZero(props: LevelProps) {
       <View style={[styles.dashboard, { flexDirection: layout.split ? "row" : "column" }]}>
       <View style={[styles.dashboardColumn, layout.split ? styles.flex : undefined]}>
       <DetectedSettingsCard />
+      <InviteTonight now={now} />
       <BacHero {...props} size={124} />
       <Text>{trendLine(props, hourCycle)}</Text>
       <DrivingPanels {...props} />

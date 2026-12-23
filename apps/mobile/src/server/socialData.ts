@@ -130,15 +130,15 @@ export interface FeedSocial {
 }
 
 export type FeedLine =
-  | { kind: "checkins"; at: number; venueName: string; userIds: string[] }
+  | { kind: "checkins"; at: number; venueId?: string; venueName: string; userIds: string[] }
   | { kind: "photos"; at: number; partyName: string; partyId: string; userIds: string[]; count: number }
   | { kind: "party"; at: number; partyId: string; name: string; by: string }
   | { kind: "poll"; at: number; title: string; by: string }
-  | { kind: "takeover"; at: number; venueName: string; userId: string }
+  | { kind: "takeover"; at: number; venueId?: string; venueName: string; userId: string }
   /** AC-09: a refused check-in nobody overturned. */
-  | { kind: "cheat"; at: number; venueName: string; userId: string }
+  | { kind: "cheat"; at: number; venueId?: string; venueName: string; userId: string }
   | { kind: "joined"; at: number; userIds: string[] }
-  | { kind: "quote"; at: number; partyName: string; text: string; saidBy: string | null }
+  | { kind: "quote"; at: number; partyId?: string; partyName: string; text: string; saidBy: string | null }
   | { kind: "reactions"; at: number; partyName: string; partyId: string; count: number };
 
 export type FeedEntry = (FeedLine & FeedSocial) | ({ kind: "digest"; at: number; of: FeedLine["kind"]; count: number; userIds: string[]; items: (FeedLine & FeedSocial)[] } & FeedSocial);

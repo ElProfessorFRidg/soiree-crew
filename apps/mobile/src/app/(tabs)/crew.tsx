@@ -17,7 +17,7 @@ import { bringCrew, decideJoinRequest, refreshInvitations, useInvitations, type 
 import { NightAlerts } from "@/party/NightAlerts";
 import { useT } from "@/i18n";
 import { haptic } from "@/motion/haptics";
-import { acceptInvite, createCrew, joinOpenCrew, refreshCrews, refreshParties, respondToParty, useCrewData, type OpenCrew, type Party } from "@/server/crewData";
+import { acceptInvite, createCrew, joinOpenCrew, refreshCrews, refreshParties, useCrewData, type OpenCrew, type Party } from "@/server/crewData";
 import { rememberCrew, useDefaultCrew } from "@/server/defaultCrew";
 import { normaliseServerUrl, useSession } from "@/server/session";
 import { useAppStore } from "@/state/store";
@@ -30,6 +30,8 @@ import { LiveDot } from "@/ui/LiveDot";
 import { Screen } from "@/ui/Screen";
 import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
+import { PartyAnswer } from "@/party/PartyAnswer";
+import { WhoIsGoing } from "@/party/WhoIsGoing";
 import { usePendingInvite } from "@/server/pendingInvite";
 import { refreshRadar } from "@/server/radarData";
 import { showFailure } from "@/server/errors";
@@ -53,19 +55,8 @@ function InvitationCard({ party, crewName }: { party: Party; crewName: string })
       <Text variant="small">
         {party.guest ? i18n.t("crew.guestInvite", { name: party.guest.invitedBy ?? "?" }) : crewName}, {partyWhen(party, i18n, hourCycle)}
       </Text>
-      <Segmented<"going" | "declined" | "invited">
-        accessibilityLabel={party.name}
-        value={party.myResponse}
-        items={[
-          { value: "going", label: i18n.t("crew.going") },
-          { value: "declined", label: i18n.t("crew.declined") },
-        ]}
-        onChange={(response) => {
-          if (response === "invited") return;
-          haptic.select();
-          respondToParty(party.id, response).catch((error: unknown) => showToast({ tone: "danger", message: crewErrorMessage(error, i18n) }));
-        }}
-      />
+      <WhoIsGoing party={party} />
+      <PartyAnswer party={party} title={party.name} />
       {mayBring ? (
         <>
           <Text variant="small">{i18n.t("crew.bringCrewHint")}</Text>
@@ -398,7 +389,7 @@ export default function CrewScreen() {
       ) : null}
       {view === "mine" && showAdd && crews.length !== 1 ? addPanel : null}
 
-      {view === "mine" && selected && !(adding && crews.length > 1) ? <CrewPage key={`page-${selected.id}`} crew={selected} upcoming={going.filter(ofSelected)} declined={declined.filter(ofSelected)} /> : null}
+      {view === "mine" && selected && !(adding && crews.length > 1) ? <CrewPage key={`page-${selected.id}`} crew={selected} upcoming={going.filter(ofSelected)} declined={declined.filter(ofSelected)} invited={invitations.some(ofSelected)} /> : null}
 
       {/* One crew: no switcher, the way to a second one sits under the crew, and opens right there. */}
       {view === "mine" && crews.length === 1 ? (

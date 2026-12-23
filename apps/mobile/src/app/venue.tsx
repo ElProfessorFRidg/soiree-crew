@@ -5,7 +5,7 @@ import { radius } from "@crew/design-tokens";
 import { formatMoney } from "@crew/money";
 import { Field } from "@/crew/Field";
 import { useT } from "@/i18n";
-import { formatClock, formatDate } from "@/i18n/format";
+import { formatClock, formatDate, seasonName } from "@/i18n/format";
 import { haptic } from "@/motion/haptics";
 import { useCrewData } from "@/server/crewData";
 import { useSession } from "@/server/session";
@@ -159,7 +159,7 @@ export default function VenueScreen() {
 
   return (
     <Screen back title={page.venue.name} withToasts>
-      <Text variant="small">{i18n.t("venue.season", { season: page.season })}</Text>
+      <Text variant="small">{i18n.t("venue.season", { season: seasonName(page.season, i18n) })}</Text>
       {page.venue.isHq || page.facts ? (
         <View style={styles.tags}>
           {page.venue.isHq ? <Tag tone="amber" icon="home" label={i18n.t("venue.hq")} /> : null}
@@ -271,7 +271,7 @@ export default function VenueScreen() {
         <View>
           <Text variant="label">{i18n.t("venue.pastMayors")}</Text>
           {page.pastMayors.map((mayor, index) => (
-            <Row key={mayor.season} title={mayor.name} subtitle={mayor.season} leading={<Icon name="crown" color={theme.textMuted} />} last={index === page.pastMayors.length - 1} />
+            <Row key={mayor.season} title={mayor.name} subtitle={seasonName(mayor.season, i18n)} leading={<Icon name="crown" color={theme.textMuted} />} last={index === page.pastMayors.length - 1} />
           ))}
         </View>
       ) : null}

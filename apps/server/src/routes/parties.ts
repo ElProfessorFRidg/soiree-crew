@@ -133,6 +133,14 @@ export function partyRoutes(app: FastifyInstance, ctx: Context): void {
        where user_id = $1 and ended_at is null and verdict in ('accepted', 'unverified') and greatest(at, last_proof_at) > $2 order by at desc limit 1`,
       [user.id, now - OPEN_CHECK_IN_MS],
     );
+    // Who said yes decides most people: the ids and names every member of the party can already read in /live.
+    const going = rows.length
+      ? await ctx.db.query<{ party_id: string; user_id: string; display_name: string; there: boolean }>(
+          `select m.party_id, m.user_id, u.display_name, (coalesce(m.arrived_at, m.last_activity_at) is not null and m.home_safe_at is null) as there
+           from party_members m join users u on u.id = m.user_id where m.party_id = any($1) and m.response = 'going' order by m.arrived_at nulls last, u.display_name`,
+          [rows.map((row) => row.id)],
+        )
+      : [];
     return {
       checkIn: open[0] ? { id: open[0].id, venueId: open[0].venue_id, at: open[0].at } : null,
       parties: rows.map((row) => ({
@@ -140,6 +148,7 @@ export function partyRoutes(app: FastifyInstance, ctx: Context): void {
         myResponse: row.response,
         // O-37: a yes is not being there; the phone asks nobody whether they got home from their own sofa.
         myArrivedAt: row.seen_at,
+        going: going.filter((g) => g.party_id === row.id).map((g) => ({ id: g.user_id, name: g.display_name, there: g.there })),
         // COM-05: the creator and the crew's admins decide on join requests and opening the party.
         host: row.created_by === user.id || row.crew_role === "admin",
         // COM-05: a party of another crew I was invited to, who asked me, and whether I may bring my crew.

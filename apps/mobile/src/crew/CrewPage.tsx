@@ -19,6 +19,7 @@ import { showToast } from "@/ui/Toast";
 import { addPartyToCalendar } from "./calendar";
 import { ShowPhotoCard } from "@/profile/PhotoEditor";
 import { PartyAnswer } from "@/party/PartyAnswer";
+import { WhoIsGoing } from "@/party/WhoIsGoing";
 import { CrewCard } from "./CrewCard";
 import { crewErrorMessage } from "./invite";
 import { moodIcon } from "./moods";
@@ -68,7 +69,7 @@ export function DeclinedParty({ party, from }: { party: Party; from?: string }) 
 }
 
 /** The next night of this crew I am going to: going or not in one tap, the calendar, the party. */
-function NextParty({ crew, upcoming, declined }: { crew: Crew; upcoming: Party[]; declined: Party[] }) {
+function NextParty({ crew, upcoming, declined, invited }: { crew: Crew; upcoming: Party[]; declined: Party[]; invited: boolean }) {
   const i18n = useT();
   const theme = useTheme();
   const hourCycle = useAppStore((state) => state.preferences.hourCycle);
@@ -76,7 +77,7 @@ function NextParty({ crew, upcoming, declined }: { crew: Crew; upcoming: Party[]
   const title = (party: Party) => party.name || i18n.t(`newParty.moods.${party.mood}`);
   return (
     <View style={styles.block}>
-      <Text variant="label">{i18n.t(next?.live ? "crewHub.partyNow" : "crewHub.nextParty")}</Text>
+      {next || !invited ? <Text variant="label">{i18n.t(next?.live ? "crewHub.partyNow" : "crewHub.nextParty")}</Text> : null}
       {next ? (
         <Panel>
           <View style={styles.titleRow}>
@@ -89,10 +90,11 @@ function NextParty({ crew, upcoming, declined }: { crew: Crew; upcoming: Party[]
               <IconButton icon="cal" accessibilityLabel={i18n.t("crew.addToCalendar")} onPress={() => void addPartyToCalendar(next, crew.name, i18n)} />
             ) : null}
           </View>
+          <WhoIsGoing party={next} />
           <PartyAnswer party={next} title={title(next)} />
           <Button label={i18n.t("crewHub.openParty")} variant="outline" height={44} onPress={() => router.push({ pathname: "/live", params: { id: next.id } })} />
         </Panel>
-      ) : declined.length ? null : (
+      ) : declined.length || invited ? null : (
         <Text muted>{i18n.t("crewHub.noParty")}</Text>
       )}
       {later.length ? (
@@ -185,13 +187,13 @@ function CrewDiscussions({ crewId }: { crewId: string }) {
 }
 
 /** The selected crew's page: its radar, next night, chats, then the crew card itself. */
-export function CrewPage({ crew, upcoming, declined }: { crew: Crew; upcoming: Party[]; declined: Party[] }) {
+export function CrewPage({ crew, upcoming, declined, invited }: { crew: Crew; upcoming: Party[]; declined: Party[]; /** An invitation waits above. */ invited: boolean }) {
   return (
     <View style={styles.page}>
       {/* A night under way comes before the plans of the week. */}
-      {upcoming[0]?.live ? <NextParty crew={crew} upcoming={upcoming} declined={declined} /> : null}
+      {upcoming[0]?.live ? <NextParty crew={crew} upcoming={upcoming} declined={declined} invited={invited} /> : null}
       <RadarSection crewId={crew.id} />
-      {upcoming[0]?.live ? null : <NextParty crew={crew} upcoming={upcoming} declined={declined} />}
+      {upcoming[0]?.live ? null : <NextParty crew={crew} upcoming={upcoming} declined={declined} invited={invited} />}
       <CrewDiscussions crewId={crew.id} />
       <ShowPhotoCard />
       <CrewCard crew={crew} />

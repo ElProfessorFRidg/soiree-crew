@@ -285,11 +285,11 @@ export async function refreshConversations(): Promise<void> {
   void serial("quiet", settleQuiet).catch(() => undefined);
 }
 
-/** Newest message first. The server cannot tell a message from a receipt, so what this phone can read wins. */
+/** Newest message first, the chats of nights long over last. The server cannot tell a message from a receipt, so what this phone can read wins. */
 function orderConversations(list = useChat.getState().conversations): void {
   const { messages } = useChat.getState();
   const order = (c: Conversation) => c.lastAt ?? c.startsAt ?? 0;
-  useChat.setState({ conversations: list.map((c) => ({ ...c, lastAt: lastMessage(messages[c.id])?.at ?? c.lastAt })).sort((a, b) => order(b) - order(a)) });
+  useChat.setState({ conversations: list.map((c) => ({ ...c, lastAt: lastMessage(messages[c.id])?.at ?? c.lastAt })).sort((a, b) => Number(a.readOnly) - Number(b.readOnly) || order(b) - order(a)) });
 }
 
 /**
