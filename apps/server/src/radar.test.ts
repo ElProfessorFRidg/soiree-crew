@@ -47,6 +47,23 @@ describe("radar (N-01 to N-03)", () => {
     expect((await app.inject({ method: "GET", url: `/v1/crews/${crewId}/radar`, headers: stranger.auth })).statusCode).toBe(404);
   });
 
+  it("counts a yes to a party as a plan for its night, unless something else was said by hand", async () => {
+    const [jade, malik, ines] = [await account("jade"), await account("malik"), await account("ines")];
+    const crewId = await crewOf(jade, malik, ines);
+    const partyId = randomUUID();
+    await app.inject({ method: "POST", url: "/v1/parties", headers: jade.auth, payload: { id: partyId, crewId, name: "Au Zinc", mood: "party", kind: "party", startsAt: START + 2 * 3_600_000, endsAt: START + 8 * 3_600_000 } });
+    for (const u of [malik, ines]) await app.inject({ method: "POST", url: `/v1/parties/${partyId}/response`, headers: u.auth, payload: { response: "going" } });
+    await app.inject({ method: "PUT", url: "/v1/status", headers: ines.auth, payload: { night: "2026-11-07", status: "home" } });
+    const seen = async () => ((await app.inject({ method: "GET", url: `/v1/crews/${crewId}/radar`, headers: jade.auth })).json() as { statuses: { userId: string; status: string }[] }).statuses;
+    // 22:00 in Paris.
+    const yes = { night: "2026-11-07", status: "going_out", fromMinute: 22 * 60, toMinute: null, place: "Au Zinc", partyId };
+    expect((await seen()).find((x) => x.userId === malik.id)).toEqual({ userId: malik.id, ...yes });
+    expect((await seen()).find((x) => x.userId === jade.id)).toMatchObject(yes);
+    expect((await seen()).find((x) => x.userId === ines.id)?.status).toBe("home");
+    await app.inject({ method: "POST", url: `/v1/parties/${partyId}/response`, headers: malik.auth, payload: { response: "declined" } });
+    expect((await seen()).some((x) => x.userId === malik.id)).toBe(false);
+  });
+
   it("turns replies to 'who's in?' into statuses", async () => {
     const [jade, malik] = [await account("jade"), await account("malik")];
     const crewId = await crewOf(jade, malik);

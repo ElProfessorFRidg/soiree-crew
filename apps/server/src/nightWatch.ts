@@ -15,6 +15,8 @@ const HOUR_MS = 3_600_000;
 export const PRE_PARTY_MS = 12 * HOUR_MS;
 /** N-29: default for a new party, in minutes. */
 export const QUIET_AFTER_DEFAULT_MIN = 45;
+/** N-29: at the same bar as somebody awake, a silence is a phone in a pocket for this many times longer. */
+const COMPANY_FACTOR = 2;
 /** N-29: the others hear about the same person this many times a night, no more. */
 const QUIET_ALERTS_PER_NIGHT = 2;
 /** N-29: on a trip, silence means something in the evening only; asleep or on the beach, nobody taps. */
@@ -92,8 +94,23 @@ interface Watched {
 const wasThere = (m: Pick<Watched, "arrived_at" | "last_activity_at">) => m.arrived_at !== null || m.last_activity_at !== null;
 
 /** N-29: at the party, not home, and nothing from them for longer than the party allows. */
-export function isQuiet(party: Pick<LivePartyRow, "quiet_after_minutes">, watch: Watch, m: Watched, now: number): boolean {
-  return watch.on && m.home_safe_at === null && wasThere(m) && m.last_seen_at !== null && m.last_seen_at >= watch.from && now - m.last_seen_at > party.quiet_after_minutes * 60_000;
+export function isQuiet(party: Pick<LivePartyRow, "quiet_after_minutes">, watch: Watch, m: Watched, now: number, inCompany = false): boolean {
+  const allowed = party.quiet_after_minutes * 60_000 * (inCompany ? COMPANY_FACTOR : 1);
+  return watch.on && m.home_safe_at === null && wasThere(m) && m.last_seen_at !== null && m.last_seen_at >= watch.from && now - m.last_seen_at > allowed;
+}
+
+/** N-29: who is checked in at the same bar as someone of the party who did give a sign lately. */
+export async function inCompany(ctx: Context, party: Pick<LivePartyRow, "id" | "starts_at" | "quiet_after_minutes">, now: number): Promise<Set<string>> {
+  const rows = await ctx.db.query<{ user_id: string }>(
+    `with here as (
+       select distinct on (c.user_id) c.user_id, c.venue_id, m.last_seen_at
+       from check_ins c join party_members m on m.user_id = c.user_id and m.party_id = $1 and m.response = 'going' and m.home_safe_at is null
+       where c.ended_at is null and c.verdict in ('accepted', 'unverified') and c.at >= $2 order by c.user_id, c.at desc
+     )
+     select a.user_id from here a where exists (select 1 from here b where b.venue_id = a.venue_id and b.user_id <> a.user_id and b.last_seen_at >= $3)`,
+    [party.id, party.starts_at - PRE_PARTY_MS, now - party.quiet_after_minutes * 60_000],
+  );
+  return new Set(rows.map((r) => r.user_id));
 }
 
 /**
@@ -184,9 +201,10 @@ export async function sweepParty(ctx: Context, party: LivePartyRow): Promise<voi
     [party.id],
   );
   const ids = members.map((m) => m.user_id);
+  const together = await inCompany(ctx, party, now);
   for (const m of members) {
     const others = ids.filter((id) => id !== m.user_id);
-    if (isQuiet(party, watch, m, now) && (m.quiet_alerted_at === null || m.quiet_alerted_at < m.last_seen_at!)) {
+    if (isQuiet(party, watch, m, now, together.has(m.user_id)) && (m.quiet_alerted_at === null || m.quiet_alerted_at < m.last_seen_at!)) {
       // Someone home and asleep cannot go and look. When nobody else gave a sign of being there, whoever said yes hears it.
       const out = members.filter((o) => o.user_id !== m.user_id && o.home_safe_at === null);
       const there = out.filter(wasThere);

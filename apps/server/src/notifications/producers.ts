@@ -1,4 +1,5 @@
-import { AC_CONFIG } from "../anticheat";
+import { holdsAlcohol } from "../alcohol";
+import { AC_CONFIG, CONFIRMABLE_MS } from "../anticheat";
 import { purgeRevokedSessions, type Context } from "../context";
 import { computeBoard, drinkingLeaderboardEnabled } from "../routes/leaderboards";
 import { crewTimeZone, type Takeover } from "../territory";
@@ -237,8 +238,6 @@ export async function checkOvertakes(ctx: Context, partyId: string): Promise<voi
 
 /** At most one "confirm a drink" per drinker per recipient every 20 minutes. */
 const CONFIRM_ASK_GAP_MS = 20 * MINUTE_MS;
-/** The confirm route refuses older drinks. */
-const CONFIRMABLE_MS = 2 * HOUR_MS;
 
 /**
  * AC-07: keeps the one "drinks to confirm" row of each person true: as many drinks as nobody has
@@ -249,7 +248,7 @@ export async function settleDrinkConfirmations(ctx: Context, partyId: string | n
   const rows = await ctx.db.query<{ id: string; user_id: string; count: number; read_at: number | null; waiting: number }>(
     `select n.id, n.user_id, n.count, n.read_at,
             (select count(*)::int from drinks d
-             where d.party_id = n.party_id and d.user_id <> n.user_id and d.deleted_at is null and d.consumed_at > $2
+             where d.party_id = n.party_id and d.user_id <> n.user_id and d.deleted_at is null and d.consumed_at > $2 and ${holdsAlcohol("d")}
                and p.closed_at is null and p.ends_at >= $1 and c.leaderboard_enabled
                and not exists (select 1 from drink_confirmations x where x.drink_id = d.id)) as waiting
      from notifications n join parties p on p.id = n.party_id join crews c on c.id = p.crew_id
@@ -280,7 +279,7 @@ export async function askDrinkConfirmations(ctx: Context, partyId: string, drink
     const now = ctx.now();
     if (!party || !party.leaderboard_enabled || !drinkingLeaderboardEnabled() || party.closed_at !== null || party.starts_at > now || party.ends_at < now) return;
     // A drink added hours later has nothing left to confirm.
-    const fresh = await ctx.db.query("select 1 from drinks where party_id = $1 and user_id = $2 and deleted_at is null and consumed_at > $3 limit 1", [partyId, drinkerId, now - CONFIRMABLE_MS]);
+    const fresh = await ctx.db.query(`select 1 from drinks where party_id = $1 and user_id = $2 and deleted_at is null and consumed_at > $3 and ${holdsAlcohol()} limit 1`, [partyId, drinkerId, now - CONFIRMABLE_MS]);
     if (!fresh.length) return;
     const recipients: string[] = [];
     for (const userId of await stillThere(ctx, partyId)) {

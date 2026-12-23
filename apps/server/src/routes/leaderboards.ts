@@ -2,16 +2,17 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { DANGER_CAP, estimateBac, ethanolGrams, type BodyProfile } from "@crew/bac";
 import { seasonBounds } from "@crew/territory";
-import { AC_CONFIG, verifyDrinks } from "../anticheat";
+import { AC_CONFIG, CONFIRMABLE_MS, verifyDrinks } from "../anticheat";
 import { assertCrewMember, HttpError, requireUser, type Context } from "../context";
 import { intakeOf } from "../nightWatch";
+import { holdsAlcohol } from "../alcohol";
 import { crewTimeZone, currentSeason } from "../territory";
 import { nightsPerPerson, nightsTogether, partiesTogether } from "../nights";
 import { gameWins } from "./games";
 import { dayBoundaries, dayBoundaryOf, nightOf, offsetMinutes } from "../time";
 import { CITY_MAX, CREW_CATEGORIES, CREW_DESCRIPTION_MAX, CREW_KINDS, oneLine } from "../schemas";
 import { assertCleanText } from "../textFilter";
-import { checkOvertakes } from "../notifications/producers";
+import { checkOvertakes, settleDrinkConfirmations } from "../notifications/producers";
 
 const DAY_MS = 86_400_000;
 
@@ -117,7 +118,7 @@ export async function computeBoard(ctx: Context, crewId: string, from: number, t
     let count = 0;
     let grams = 0;
     let unverified = 0;
-    const byReason = { not_confirmed: 0, outside_party: 0, burst: 0, late_entry: 0 };
+    const byReason = { not_confirmed: 0, expired: 0, outside_party: 0, burst: 0, late_entry: 0 };
     const byParty = new Map<string | null, typeof decoded>();
     for (const item of decoded) byParty.set(item.row.party_id, [...(byParty.get(item.row.party_id) ?? []), item]);
     for (const [partyId, list] of byParty) {
@@ -138,7 +139,9 @@ export async function computeBoard(ctx: Context, crewId: string, from: number, t
           grams += ethanolGrams(d.body.volumeMl, d.body.abv);
         } else {
           unverified += 1;
-          const reason = verdicts.get(d.row.id)?.reason;
+          const verdict = verdicts.get(d.row.id)?.reason;
+          // Nobody can confirm it any more: it is no longer waiting for anyone.
+          const reason = verdict === "not_confirmed" && d.row.consumed_at < ctx.now() - CONFIRMABLE_MS ? "expired" : verdict;
           if (reason && reason in byReason) byReason[reason as keyof typeof byReason] += 1;
         }
       }
@@ -282,7 +285,7 @@ export function leaderboardRoutes(app: FastifyInstance, ctx: Context): void {
     const going = await ctx.db.query("select 1 from party_members where party_id = $1 and user_id = $2 and response = 'going'", [drink.party_id, user.id]);
     if (!going.length) throw new HttpError(404, "not_found");
     const now = ctx.now();
-    if (now - drink.consumed_at > 2 * 3_600_000) throw new HttpError(400, "too_late");
+    if (now - drink.consumed_at > CONFIRMABLE_MS) throw new HttpError(400, "too_late");
 
     const window = AC_CONFIG.drinks.confirmWindowMinutes * 60_000;
     const drinkerVenue = await ctx.db.query<{ venue_id: string }>(
@@ -309,12 +312,13 @@ export function leaderboardRoutes(app: FastifyInstance, ctx: Context): void {
     ]);
     const members = await ctx.db.query<{ user_id: string }>("select user_id from party_members where party_id = $1 and response = 'going'", [drink.party_id]);
     ctx.live.notify(members.map((m) => m.user_id), { type: "party.changed", partyId: drink.party_id });
-    // A confirmation can make a drink count (AC-07), and so move the board.
+    // A confirmation can make a drink count (AC-07), and so move the board. The others have one less to confirm.
     await checkOvertakes(ctx, drink.party_id);
+    await settleDrinkConfirmations(ctx, drink.party_id);
     return { ok: true };
   });
 
-  /** Drinks of a live party that a member can confirm (the confirmer's own drinks excluded). */
+  /** Drinks of a live party that still need someone and that this member can confirm: never their own, never a soda. */
   app.get<{ Params: { id: string } }>("/v1/parties/:id/confirmable", async (request) => {
     const user = requireUser(request);
     const going = await ctx.db.query("select 1 from party_members where party_id = $1 and user_id = $2 and response = 'going'", [request.params.id, user.id]);
@@ -323,8 +327,9 @@ export function leaderboardRoutes(app: FastifyInstance, ctx: Context): void {
       `select d.id, d.user_id, u.display_name, d.kind, d.consumed_at,
               (select count(*)::int from drink_confirmations c where c.drink_id = d.id and c.confirmer_id = $2) as mine
        from drinks d join users u on u.id = d.user_id
-       where d.party_id = $1 and d.user_id <> $2 and d.deleted_at is null and d.consumed_at > $3 order by d.consumed_at desc limit 30`,
-      [request.params.id, user.id, ctx.now() - 2 * 3_600_000],
+       where d.party_id = $1 and d.user_id <> $2 and d.deleted_at is null and d.consumed_at > $3 and ${holdsAlcohol("d")}
+         and not exists (select 1 from drink_confirmations o where o.drink_id = d.id and o.confirmer_id <> $2) order by d.consumed_at desc limit 30`,
+      [request.params.id, user.id, ctx.now() - CONFIRMABLE_MS],
     );
     return { drinks: rows.map((r) => ({ id: r.id, userId: r.user_id, name: r.display_name, kind: r.kind, consumedAt: r.consumed_at, confirmedByMe: r.mine > 0 })) };
   });

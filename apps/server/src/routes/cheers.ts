@@ -5,11 +5,11 @@ import { AC_CONFIG } from "../anticheat";
 import { assertCrewMember, requireUser, type Context } from "../context";
 import { RateLimiter } from "../ratelimit";
 import { updateBoss } from "../territory";
+import { OPEN_CHECK_IN_MS } from "../partyLife";
 
 /** Two knocks closer than this, by the server's clock, are one cheers. */
 const MATCH_MS = 1_500;
 /** A check-in this recent and still open is "where you are" for the proximity proof. */
-const OPEN_CHECK_IN_MS = 6 * 3_600_000;
 
 /**
  * JOY-01: phones knocked together. The server pairs two knocks from the same crew; both phones then

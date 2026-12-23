@@ -60,6 +60,9 @@ export const KINDS = {
   chatMessage: { channel: "messages", safety: false, canWait: true, category: null },
 } as const satisfies Record<string, KindSpec>;
 
+/** About one moment of one night: a day later there is nothing left to do or to check. */
+export const PASSING_KINDS = ["crewNearby", "gathering", "partyStarted", "closingSoon", "confirmDrink", "overtaken", "quietMember", "danger", "unwell", "homeCheck", "notHome"] as const satisfies readonly (keyof typeof KINDS)[];
+
 export type NotificationKind = keyof typeof KINDS;
 export const KIND_NAMES = Object.keys(KINDS) as NotificationKind[];
 

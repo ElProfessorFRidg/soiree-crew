@@ -4,6 +4,7 @@ import { closesAt, samePlaceIds, venueFacts } from "./hours";
 import { claimMark, notifyUsers } from "./notifications/notify";
 import { WHEREABOUTS_TTL_MS } from "./outing";
 import { crewTimeZone } from "./territory";
+import { OPEN_CHECK_IN_MS } from "./partyLife";
 
 // QOL-17: suggestions that save taps. Three of the crew at one venue with no party running get
 // "start one together?"; a party launched now tells the rest of the crew; a venue about to close
@@ -16,7 +17,6 @@ const HOUR_MS = 60 * MINUTE_MS;
 /** This many members at one venue make a gathering. */
 export const GATHERING = 3;
 /** An open check-in older than this no longer says someone is there (as hereNow on the map). */
-const CHECK_IN_FRESH_MS = 6 * HOUR_MS;
 /** A coarse position (about 100 m) this far past a venue's radius still counts as there. */
 const POSITION_SLACK_M = 100;
 /** One "start one together?" per person and crew in this time. */
@@ -103,7 +103,7 @@ async function crewGatherings(ctx: Context, crewId: string, now: number): Promis
     `select c.user_id, c.venue_id from check_ins c join venues v on v.id = c.venue_id and v.crew_id = $1
      join crew_members m on m.crew_id = $1 and m.user_id = c.user_id
      where c.verdict = 'accepted' and c.private = false and c.ended_at is null and c.at > $2 order by c.at desc`,
-    [crewId, now - CHECK_IN_FRESH_MS],
+    [crewId, now - OPEN_CHECK_IN_MS],
   );
   const positions = await ctx.db.query<{ user_id: string; lat: number; lng: number }>(
     "select w.user_id, w.lat, w.lng from whereabouts w join crew_members m on m.user_id = w.user_id and m.crew_id = $1 where w.at > $2",
@@ -198,7 +198,7 @@ export async function sweepClosingSoon(ctx: Context): Promise<void> {
   const open = await ctx.db.query<{ id: string; user_id: string; venue_id: string; crew_id: string; name: string; kind: string; lat: number; lng: number }>(
     `select c.id, c.user_id, c.venue_id, v.crew_id, v.name, v.kind, v.lat, v.lng from check_ins c join venues v on v.id = c.venue_id
      where c.ended_at is null and c.verdict in ('accepted', 'unverified') and c.at > $1 and v.kind <> 'home'`,
-    [now - CHECK_IN_FRESH_MS],
+    [now - OPEN_CHECK_IN_MS],
   );
   const closing = new Map<string, number | null>();
   for (const c of open) {

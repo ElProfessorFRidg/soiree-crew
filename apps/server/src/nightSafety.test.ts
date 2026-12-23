@@ -311,6 +311,28 @@ describe("watching over the night", () => {
   });
 });
 
+describe("where I am checked in", () => {
+  it("comes back to a phone that restarted, until I leave, go home or hours have passed", async () => {
+    const { users, crewId, partyId } = await crewWithParty("jade", "malik");
+    const [jade] = users as [User, User];
+    const venueId = await newVenue(jade, crewId);
+    const mine = async () => ((await app.inject({ method: "GET", url: "/v1/parties", headers: jade.auth })).json() as { checkIn: { id: string; venueId: string; at: number } | null }).checkIn;
+    expect(await mine()).toBeNull();
+    await checkIn(jade, venueId);
+    const open = (await mine())!;
+    expect(open).toMatchObject({ venueId, at: clock });
+    clock += 5 * H;
+    expect((await post(jade, `/v1/checkins/${open.id}/proof`, { lat: 48.8501, lng: 2.35007, accuracy: 15, mocked: false, deviceNow: clock })).json()).toEqual({ ok: true });
+    clock += 5 * H;
+    expect((await mine())?.venueId).toBe(venueId);
+    clock += 2 * H;
+    expect(await mine()).toBeNull();
+    await checkIn(jade, venueId);
+    await status(jade, partyId, { homeSafe: true });
+    expect(await mine()).toBeNull();
+  });
+});
+
 describe("a sign of life is something the person did (N-29)", () => {
   it("counts a check-in, a message or a photo, and never somebody else's round", async () => {
     const { users, crewId, partyId } = await crewWithParty("jade", "malik", "ines");
@@ -376,6 +398,46 @@ describe("a sign of life is something the person did (N-29)", () => {
     ]);
     expect(await inboxOf(ines, "quietMember")).toEqual([]);
     expect(await inboxOf(theo, "quietMember")).toEqual([]);
+  });
+
+  it("waits twice as long for someone checked in at the same bar as a friend who is awake", async () => {
+    const { users, crewId, partyId } = await crewWithParty("jade", "malik", "ines");
+    const [jade, malik, ines] = users as [User, User, User];
+    const venueId = await newVenue(jade, crewId);
+    for (const u of [jade, malik]) expect(await checkIn(u, venueId)).toBe("accepted");
+    // Ines is out too, but not at that bar.
+    await water(ines);
+    clock += 50 * MIN;
+    await water(jade);
+    expect((await memberOf(jade, partyId, malik)).quiet).toBe(false);
+    expect((await memberOf(jade, partyId, ines)).quiet).toBe(true);
+    // Company counts only while the friend is awake too.
+    clock += 41 * MIN;
+    await water(jade);
+    expect((await memberOf(jade, partyId, malik)).quiet).toBe(true);
+  });
+
+  it("starts the silence over when a friend says they are together, or when the app is opened", async () => {
+    const { users, partyId } = await crewWithParty("jade", "malik", "ines", "theo");
+    const [jade, malik, ines, theo] = users as [User, User, User, User];
+    for (const u of [jade, malik, ines]) await water(u);
+    clock += 50 * MIN;
+    expect((await memberOf(jade, partyId, malik)).quiet).toBe(true);
+    expect(await inboxOf(jade, "quietMember")).toHaveLength(2);
+    expect((await post(jade, `/v1/parties/${partyId}/members/${malik.id}/with-me`)).statusCode).toBe(200);
+    expect(await memberOf(jade, partyId, malik)).toMatchObject({ quiet: false, lastSeenAt: clock });
+    // Nobody vouches for themself, nor for someone who is not out.
+    expect((await post(malik, `/v1/parties/${partyId}/members/${malik.id}/with-me`)).statusCode).toBe(403);
+    await status(ines, partyId, { homeSafe: true });
+    expect((await post(jade, `/v1/parties/${partyId}/members/${ines.id}/with-me`)).statusCode).toBe(404);
+
+    clock += 50 * MIN;
+    expect((await memberOf(jade, partyId, malik)).quiet).toBe(true);
+    await status(malik, partyId, { awake: true });
+    expect((await memberOf(jade, partyId, malik)).quiet).toBe(false);
+    // Awake at home is not being at the party.
+    await status(theo, partyId, { awake: true });
+    expect(await memberOf(jade, partyId, theo)).toMatchObject({ arrivedAt: null, quiet: false });
   });
 
   it("still tells someone when nobody else has used the app", async () => {

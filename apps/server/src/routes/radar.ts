@@ -6,9 +6,11 @@ import { assertPublishable } from "../posting";
 import { notifyOutCall, notifySos } from "../notifications/producers";
 import { crewTimeZone } from "../territory";
 import { audiencesOf, canSee } from "../profileRules";
-import { dayBoundaryOf, nightOf, userClock } from "../time";
+import { dayBoundaryOf, nightOf, offsetMinutes, userClock } from "../time";
 
 const night = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const DAY_MS = 24 * 3_600_000;
+
 /** N-01: the window counts minutes from midnight of the night's date, past 24 h for after midnight. */
 const statusSchema = z
   .object({
@@ -120,8 +122,25 @@ export function radarRoutes(app: FastifyInstance, ctx: Context): void {
        join crew_members m on m.user_id = s.user_id and m.crew_id = $1 where s.night between $2 and $3`,
       [request.params.id, tonight, last],
     );
+    // N-01: a yes to one of the crew's parties is a plan for that night; what someone set by hand wins.
+    const yeses = await ctx.db.query<{ user_id: string; party_id: string; name: string; starts_at: number }>(
+      `select pm.user_id, p.id as party_id, p.name, p.starts_at from parties p join party_members pm on pm.party_id = p.id and pm.response = 'going' and pm.home_safe_at is null
+       join crew_members m on m.user_id = pm.user_id and m.crew_id = p.crew_id
+       where p.crew_id = $1 and p.kind = 'party' and p.starts_at between $2 and $3 order by p.starts_at`,
+      [request.params.id, ctx.now() - DAY_MS, ctx.now() + (STATUS_DAYS_AHEAD + 1) * DAY_MS],
+    );
+    const boundary = await dayBoundaryOf(ctx.db, user.id);
+    const planned = new Map(statuses.map((s) => [`${s.user_id} ${s.night}`, { ...s, party_id: null as string | null }]));
+    for (const yes of yeses) {
+      const night = nightOf(yes.starts_at, timeZone, boundary);
+      const key = `${yes.user_id} ${night}`;
+      if (night < tonight || night > last || planned.has(key)) continue;
+      const [y, m, d] = night.split("-").map(Number) as [number, number, number];
+      const minutes = Math.round((yes.starts_at + offsetMinutes(yes.starts_at, timeZone) * 60_000 - Date.UTC(y, m - 1, d)) / 60_000);
+      planned.set(key, { user_id: yes.user_id, night, status: "going_out", from_minute: minutes, to_minute: null, place: yes.name, party_id: yes.party_id });
+    }
     // Presence: each member decides who sees their "out tonight" (crew mates, friends only, or nobody).
-    const shownStatuses = await filterByPresence(ctx, user.id, statuses);
+    const shownStatuses = await filterByPresence(ctx, user.id, [...planned.values()]);
     const calls = await ctx.db.query<{ id: string; user_id: string; night: string; note: string; party_id: string | null; created_at: number }>(
       `select c.id, c.user_id, c.night, c.note, c.party_id, c.created_at from out_calls c
        join crew_members m on m.crew_id = c.crew_id and m.user_id = c.user_id
@@ -139,7 +158,7 @@ export function radarRoutes(app: FastifyInstance, ctx: Context): void {
       tonight,
       nights: Array.from({ length: STATUS_DAYS_AHEAD + 1 }, (_, i) => addDays(tonight, i)),
       members: members.map((m) => ({ userId: m.user_id, name: m.display_name })),
-      statuses: shownStatuses.map((s) => ({ userId: s.user_id, night: s.night, status: s.status, fromMinute: s.from_minute, toMinute: s.to_minute, place: s.place })),
+      statuses: shownStatuses.map((s) => ({ userId: s.user_id, night: s.night, status: s.status, fromMinute: s.from_minute, toMinute: s.to_minute, place: s.place, ...(s.party_id ? { partyId: s.party_id } : {}) })),
       calls: calls.map((c) => ({
         id: c.id,
         userId: c.user_id,

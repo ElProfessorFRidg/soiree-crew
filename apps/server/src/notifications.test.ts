@@ -136,6 +136,22 @@ describe("inbox (N-35)", () => {
     expect((await inbox(malik)).items[0]!.readAt).not.toBeNull();
   });
 
+  it("clears a worry once it is answered, and what was about one night a day later", async () => {
+    const [jade, malik] = [await account("jade"), await account("malik")];
+    const partyId = await partyOf(await crewOf(jade, malik), [jade, malik]);
+    await showUp(partyId, jade, malik);
+    clock += 50 * 60_000;
+    await sweepLiveParties(testCtx());
+    await push.idle();
+    const quiet = async () => (await inbox(jade)).items.filter((i) => i.kind === "quietMember");
+    expect((await quiet()).map((i) => i.readAt)).toEqual([null]);
+    clock += 60_000;
+    await showUp(partyId, malik);
+    expect((await quiet())[0]!.readAt).toBe(clock);
+    clock += 25 * 3_600_000;
+    expect(await quiet()).toEqual([]);
+  });
+
   it("merges a burst of chat notifications into one unread row", async () => {
     const [jade, malik] = [await account("jade"), await account("malik")];
     const { notifyChatMessage } = await import("./notifications/producers");
@@ -353,6 +369,21 @@ describe("producers", () => {
     expect(await asks(malik)).toMatchObject([{ count: 4 }]);
   });
 
+  it("asks about drinks only: a soda has nothing to confirm (AC-07)", async () => {
+    const [jade, malik] = [await account("jade"), await account("malik")];
+    const partyId = await partyOf(await crewOf(jade, malik), [jade, malik]);
+    await showUp(partyId, jade, malik);
+    await app.inject({
+      method: "POST",
+      url: "/v1/mutations",
+      headers: malik.auth,
+      payload: { mutations: [{ key: randomUUID(), mutation: { kind: "drink.add", drink: { id: randomUUID(), presetId: "m-soft", kind: "soft", volumeMl: 330, abv: 0, consumedAt: clock, loggedAt: clock, withFood: false } } }] },
+    });
+    await push.idle();
+    expect((await inbox(jade)).items.filter((i) => i.kind === "confirmDrink")).toEqual([]);
+    expect((await app.inject({ method: "GET", url: `/v1/parties/${partyId}/confirmable`, headers: jade.auth })).json()).toEqual({ drinks: [] });
+  });
+
   it("never asks someone who said yes and is not there, or is home (AC-07)", async () => {
     const [jade, malik, lea] = [await account("jade"), await account("malik"), await account("lea")];
     const partyId = await partyOf(await crewOf(jade, malik, lea), [jade, malik, lea]);
@@ -429,6 +460,9 @@ describe("producers", () => {
     const seen = await board(malik);
     expect(seen.pending).toBe(2);
     expect(seen.byReason).toBeUndefined();
+    // Two hours later nobody can confirm them any more: they are not waiting for anyone.
+    clock += 2 * 60 * MIN + MIN;
+    expect(await board(jade)).toMatchObject({ pending: 0, byReason: { not_confirmed: 0, expired: 2 } });
   });
 
   it("flags a quiet member, asks who is home and tells the crew who is not (N-29, N-25)", async () => {

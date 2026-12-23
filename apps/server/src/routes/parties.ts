@@ -3,9 +3,9 @@ import { z } from "zod";
 import { estimateBac, type BodyProfile, type DrinkIntake } from "@crew/bac";
 import { assertCrewMember, HttpError, requireUser, type Context } from "../context";
 import { assertPublishable } from "../posting";
-import { intakeOf, isQuiet, PRE_PARTY_MS, sweepParty, tellUnwell, watchOf } from "../nightWatch";
+import { inCompany, intakeOf, isQuiet, PRE_PARTY_MS, sweepParty, tellUnwell, watchOf } from "../nightWatch";
 import { notifyPlanChanged, notifyRecapReady } from "../notifications/producers";
-import { closeEnded, HOME_WINDOW_MS, keepGoing, MAX_PARTY_MS, MAX_TRIP_MS, reopenParty, signOfLife, tellNewEnds, WAS_THERE } from "../partyLife";
+import { closeEnded, HOME_WINDOW_MS, keepGoing, MAX_PARTY_MS, MAX_TRIP_MS, OPEN_CHECK_IN_MS, reopenParty, signOfLife, tellNewEnds, WAS_THERE } from "../partyLife";
 import { partySchema, responseSchema } from "../schemas";
 import { notifyPartyStarted } from "../suggestions";
 
@@ -127,7 +127,14 @@ export function partyRoutes(app: FastifyInstance, ctx: Context): void {
        where p.closed_at is null or p.closed_at > $2 order by p.starts_at`,
       [user.id, now - 24 * HOUR_MS],
     );
+    // The bar I am checked in at: a phone that restarted, or a new one, must know it to say "I'm leaving".
+    const open = await ctx.db.query<{ id: string; venue_id: string; at: number }>(
+      `select id, venue_id, greatest(at, last_proof_at) as at from check_ins
+       where user_id = $1 and ended_at is null and verdict in ('accepted', 'unverified') and greatest(at, last_proof_at) > $2 order by at desc limit 1`,
+      [user.id, now - OPEN_CHECK_IN_MS],
+    );
     return {
+      checkIn: open[0] ? { id: open[0].id, venueId: open[0].venue_id, at: open[0].at } : null,
       parties: rows.map((row) => ({
         ...partyView(row, now),
         myResponse: row.response,
@@ -171,7 +178,7 @@ export function partyRoutes(app: FastifyInstance, ctx: Context): void {
   app.post<{ Params: { id: string } }>("/v1/parties/:id/status", async (request) => {
     const user = requireUser(request);
     const input = z
-      .object({ homeSafe: z.boolean().optional(), stillOut: z.literal(true).optional(), designatedDriver: z.boolean().optional(), batteryLow: z.boolean().optional(), unwell: z.boolean().optional() })
+      .object({ homeSafe: z.boolean().optional(), stillOut: z.literal(true).optional(), designatedDriver: z.boolean().optional(), batteryLow: z.boolean().optional(), unwell: z.boolean().optional(), awake: z.literal(true).optional() })
       .parse(request.body);
     const party = await loadPartyForMember(ctx, request.params.id, user.id);
     const now = ctx.now();
@@ -181,9 +188,10 @@ export function partyRoutes(app: FastifyInstance, ctx: Context): void {
     // O-40: whoever is out keeps the night open, even one that was called over a moment ago.
     const goesOn = input.stillOut === true && (await keepGoing(ctx.db, party, user.id, now));
     // N-29: a battery level is the phone's, not the person's: it says nothing about how they are.
-    const { batteryLow, ...said } = input;
+    // Opening the app shows someone is awake, not that they are at the party.
+    const { batteryLow, awake, ...said } = input;
     const spoke = Object.values(said).some((value) => value !== undefined);
-    const moved = spoke ? await signOfLife(ctx.db, user.id, now) : [];
+    const moved = spoke || awake ? await signOfLife(ctx.db, user.id, now) : [];
     const live = (
       await ctx.db.query<{ id: string }>(
         `select p.id from parties p join party_members m on m.party_id = p.id and m.user_id = $1 and m.response = 'going'
@@ -243,6 +251,25 @@ export function partyRoutes(app: FastifyInstance, ctx: Context): void {
       // N-36: told quietly, the nearest first when positions are shared; nobody outside the party.
       if (input.unwell) await tellUnwell(ctx, partyId, user.id);
     }
+    return { ok: true };
+  });
+
+  /** N-29: "with me": someone at the party vouches for a person whose phone is in a pocket. The silence starts over. */
+  app.post<{ Params: { id: string; userId: string } }>("/v1/parties/:id/members/:userId/with-me", async (request) => {
+    const user = requireUser(request);
+    const party = await loadPartyForMember(ctx, request.params.id, user.id);
+    const now = ctx.now();
+    if (party.closed_at !== null || party.starts_at > now || party.ends_at < now) throw new HttpError(409, "party_not_live");
+    const there = await ctx.db.query("select 1 from party_members where party_id = $1 and user_id = $2 and response = 'going' and home_safe_at is null", [party.id, user.id]);
+    if (!there.length || request.params.userId === user.id) throw new HttpError(403, "not_going");
+    const moved = await signOfLife(ctx.db, user.id, now);
+    const rows = await ctx.db.query(
+      "update party_members set last_seen_at = greatest(coalesce(last_seen_at, 0), $3) where party_id = $1 and user_id = $2 and response = 'going' and home_safe_at is null returning user_id",
+      [party.id, z.string().uuid().parse(request.params.userId), now],
+    );
+    if (!rows.length) throw new HttpError(404, "not_found");
+    await tellNewEnds(ctx, moved);
+    ctx.live.notify(await goingTo(ctx, party.id), { type: "party.changed", partyId: party.id });
     return { ok: true };
   });
 
@@ -543,6 +570,7 @@ export function partyRoutes(app: FastifyInstance, ctx: Context): void {
       ? await ctx.db.query<{ user_id: string }>("select user_id from water where party_id = $1 and deleted_at is null and at >= $2", [party.id, countFrom])
       : [];
 
+    const together = party.closed_at === null ? await inCompany(ctx, party, now) : new Set<string>();
     const view = members.map((m) => {
       const base = {
         userId: m.user_id,
@@ -578,7 +606,7 @@ export function partyRoutes(app: FastifyInstance, ctx: Context): void {
       };
       const profile = m.sealed ? ctx.sealer.open<BodyProfile>(m.sealed) : null;
       const estimate = profile && seesLevels ? estimateBac(intakes, profile, at) : null;
-      const quiet = party.closed_at === null && isQuiet(party, watch, m, now);
+      const quiet = party.closed_at === null && isQuiet(party, watch, m, now, together.has(m.user_id));
       return {
         ...base,
         bac: estimate ? Math.round(estimate.bac * 1000) / 1000 : null,
