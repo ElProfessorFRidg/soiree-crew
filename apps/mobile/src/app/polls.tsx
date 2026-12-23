@@ -15,7 +15,7 @@ import { Button } from "@/ui/Button";
 import { confirmAction } from "@/ui/confirm";
 import { Chip, Panel, Segmented } from "@/ui/controls";
 import { Screen } from "@/ui/Screen";
-import { SkeletonRows } from "@/ui/Skeleton";
+import { Loading } from "@/ui/Loading";
 import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
 import { EmptyState } from "@/ui/EmptyState";
@@ -39,7 +39,7 @@ export default function PollsScreen() {
   const crewName = useCrewNames(crewId);
   const parties = useCrewData((state) => state.parties);
   const [polls, setPolls] = useState<Poll[] | null>(null);
-  const [loadError, setLoadError] = useState(false);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [usual, setUsual] = useState<UsualNights | null>(null);
   const offline = showFailure(i18n);
 
@@ -47,9 +47,9 @@ export default function PollsScreen() {
     void fetchPolls(crewId)
       .then((data) => {
         setPolls(data.polls);
-        setLoadError(false);
+        setLoadError(null);
       })
-      .catch(() => setLoadError(true));
+      .catch(setLoadError);
     void fetchUsualNights(crewId)
       .then(setUsual)
       .catch(() => undefined);
@@ -84,13 +84,7 @@ export default function PollsScreen() {
       </View>
       <Text variant="small">{i18n.t("polls.usualHint")}</Text>
 
-      {loadError ? (
-        <Panel>
-          <Text color={theme.dangerText}>{i18n.t("crew.offline")}</Text>
-          <Button label={i18n.t("common.retry")} variant="secondary" height={44} onPress={load} />
-        </Panel>
-      ) : null}
-      {polls === null && !loadError ? <SkeletonRows /> : null}
+      {loadError || polls === null ? <Loading problem={loadError} onRetry={load} /> : null}
       {polls?.length === 0 ? <EmptyState icon="check" text={i18n.t("polls.empty")} /> : null}
       {polls?.map((poll) => {
         const canClose = poll.createdBy === me || crew?.role === "admin";

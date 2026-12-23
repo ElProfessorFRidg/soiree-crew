@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { greetingKey, type GreetingSituation } from "./greeting";
+import { feastOf, greetingKey, type GreetingSituation } from "./greeting";
 
-const base: GreetingSituation = { weekday: 3, newYearsEve: false, waterTonight: 0, outLastNight: false, partyLater: false, hour: 22, bac: 0, trend: "steady", drinksTonight: 2, partyStartedMs: 3_600_000, designatedDriver: false, homeSafe: false };
+const base: GreetingSituation = { weekday: 3, feast: null, waterTonight: 0, outLastNight: false, partyLater: false, hour: 22, bac: 0, trend: "steady", drinksTonight: 2, partyStartedMs: 3_600_000, designatedDriver: false, homeSafe: false };
 
 describe("greeting line (JOY-02)", () => {
   it("follows the situation before the hour", () => {
@@ -33,7 +33,19 @@ describe("greeting line (JOY-02)", () => {
     expect(greetingKey({ ...day, weekday: 5, hour: 12 })).toBe("greeting.afternoon");
     expect(greetingKey({ ...day, weekday: 0 })).toBe("greeting.sunday");
     expect(greetingKey({ ...day, weekday: 5, partyLater: true })).toBe("greeting.partyTonight");
-    expect(greetingKey({ ...day, partyLater: true, newYearsEve: true })).toBe("greeting.newYear");
+    expect(greetingKey({ ...day, partyLater: true, feast: "newYear" })).toBe("greeting.newYear");
+  });
+
+  it("has its own lines for the evenings everyone is out, and for feasts", () => {
+    const day = { ...base, hour: 18, drinksTonight: 0, partyStartedMs: null };
+    expect(greetingKey({ ...day, weekday: 4 })).toBe("greeting.thursday");
+    expect(greetingKey({ ...day, weekday: 4, hour: 15 })).toBe("greeting.afternoon");
+    expect(greetingKey({ ...day, weekday: 6, hour: 12 })).toBe("greeting.saturday");
+    expect(greetingKey({ ...day, weekday: 6, hour: 22 })).toBe("greeting.evening");
+    expect(greetingKey({ ...day, weekday: 6, feast: "halloween" })).toBe("greeting.halloween");
+    expect(greetingKey({ ...day, feast: "christmas", partyLater: true })).toBe("greeting.partyTonight");
+    expect([feastOf(new Date(2026, 11, 24), "fr"), feastOf(new Date(2026, 11, 26), "fr"), feastOf(new Date(2026, 11, 25), "ru"), feastOf(new Date(2027, 0, 7), "ru")]).toEqual(["christmas", null, null, "christmas"]);
+    expect([feastOf(new Date(2026, 9, 31), "de"), feastOf(new Date(2026, 11, 31), "ru")]).toEqual(["halloween", "newYear"]);
   });
 
   it("notices someone who keeps up with water", () => {

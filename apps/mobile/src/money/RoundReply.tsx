@@ -14,7 +14,7 @@ import { useSession } from "@/server/session";
 import { Button } from "@/ui/Button";
 import { Panel } from "@/ui/controls";
 import { Screen } from "@/ui/Screen";
-import { SkeletonRows } from "@/ui/Skeleton";
+import { Loading } from "@/ui/Loading";
 import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
 
@@ -24,14 +24,14 @@ export function RoundReply({ partyId, roundId }: { partyId: string; roundId: str
   const me = useSession((state) => state.session?.userId);
   const crewName = useCrewNames(useCrewData((state) => state.parties.find((p) => p.id === partyId)?.crewId));
   const [state, setState] = useState<RoundsState | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<unknown>(null);
   const [sending, setSending] = useState<"ok" | "notMe" | null>(null);
 
   const load = useCallback(() => {
-    setFailed(false);
+    setFailed(null);
     void fetchRounds(partyId)
       .then(setState)
-      .catch(() => setFailed(true));
+      .catch(setFailed);
   }, [partyId]);
   useEffect(load, [load]);
 
@@ -80,13 +80,8 @@ export function RoundReply({ partyId, roundId }: { partyId: string; roundId: str
         ) : undefined
       }
     >
-      {failed && !state ? (
-        <Panel>
-          <Text>{i18n.t("crew.offline")}</Text>
-          <Button label={i18n.t("common.retry")} variant="secondary" height={44} onPress={load} />
-        </Panel>
-      ) : !state ? (
-        <SkeletonRows />
+      {!state ? (
+        <Loading problem={failed} onRetry={load} />
       ) : !round || (!mine && !paid) ? (
         <Text>{i18n.t("money.roundReply.gone")}</Text>
       ) : (

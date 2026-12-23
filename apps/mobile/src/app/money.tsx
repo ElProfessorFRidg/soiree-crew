@@ -16,6 +16,7 @@ import { useSession } from "@/server/session";
 import { setPreferences } from "@/state/preferences";
 import { useAppStore } from "@/state/store";
 import { useTheme } from "@/theme";
+import { Loading } from "@/ui/Loading";
 import { Button } from "@/ui/Button";
 import { Panel, Row } from "@/ui/controls";
 import { Icon } from "@/ui/Icon";
@@ -67,7 +68,7 @@ export default function MoneyScreen() {
   // O-70: who the new pool is for. Everyone by default; unticking leaves someone out.
   const [leftOut, setLeftOut] = useState<Set<string>>(new Set());
   const [refresh, setRefresh] = useState(0);
-  const [loadError, setLoadError] = useState(false);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const requestGeneration = useRef(0);
   const previousContext = useRef("");
 
@@ -94,7 +95,7 @@ export default function MoneyScreen() {
       setFormer(poolResult.value.former ?? []);
     }
     if (roundResult.status === "fulfilled") setRounds(roundResult.value);
-    setLoadError(poolResult.status === "rejected" || roundResult.status === "rejected");
+    setLoadError(poolResult.status === "rejected" ? poolResult.reason : roundResult.status === "rejected" ? roundResult.reason : null);
     setRefresh((n) => n + 1);
   }, [crewKey, partyKey, me]);
   useFocusEffect(useCallback(() => {
@@ -134,12 +135,7 @@ export default function MoneyScreen() {
 
   return (
     <Screen back title={i18n.t("money.title")} withToasts onRefresh={load}>
-      {loadError ? (
-        <Panel>
-          <Text color={theme.dangerText}>{i18n.t("crew.offline")}</Text>
-          <Button label={i18n.t("common.retry")} variant="secondary" height={44} onPress={() => void load()} />
-        </Panel>
-      ) : null}
+      {loadError ? <Loading problem={loadError} onRetry={load} /> : null}
       <Panel>
         <Text variant="h3">{i18n.t("money.round")}</Text>
         {live && rounds ? (

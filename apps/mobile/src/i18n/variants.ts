@@ -13,6 +13,10 @@ const COUNTS: Partial<Record<Base, number>> = {
   "greeting.partyTonight": 6,
   "greeting.hydrated": 6,
   "greeting.newYear": 5,
+  "greeting.christmas": 5,
+  "greeting.halloween": 5,
+  "greeting.thursday": 6,
+  "greeting.saturday": 6,
   "reminders.waterSince": 20,
   "reminders.waterNone": 20,
   "reminders.waterAsk": 12,
@@ -46,6 +50,10 @@ type Base =
   | "greeting.partyTonight"
   | "greeting.hydrated"
   | "greeting.newYear"
+  | "greeting.christmas"
+  | "greeting.halloween"
+  | "greeting.thursday"
+  | "greeting.saturday"
   | "reminders.waterSince"
   | "reminders.waterNone"
   | "reminders.waterAsk"

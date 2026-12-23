@@ -31,11 +31,11 @@ import { RelativeTime } from "@/ui/RelativeTime";
 import { useTheme } from "@/theme";
 import { Avatar } from "@/ui/Avatar";
 import { Button, IconButton } from "@/ui/Button";
-import { Chip, Panel, Tag } from "@/ui/controls";
+import { Chip, Tag } from "@/ui/controls";
 import { Icon, type AnyIconName } from "@/ui/Icon";
 import { ScalePressable } from "@/ui/Pressable";
 import { Screen } from "@/ui/Screen";
-import { SkeletonRows } from "@/ui/Skeleton";
+import { Loading } from "@/ui/Loading";
 import { Text } from "@/ui/Text";
 import { EmptyState } from "@/ui/EmptyState";
 import { inputText } from "@/ui/inputText";
@@ -257,7 +257,7 @@ export default function FeedScreen() {
   const labels = useCrewLabels(crewId);
   const pulse = useFeedPulse((state) => (crewId ? (state[crewId] ?? 0) : 0));
   const [items, setItems] = useState<FeedEntry[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<unknown>(null);
   const [names, setNames] = useState<Record<string, string>>({});
   const [open, setOpen] = useState<Set<string>>(new Set());
   const load = useCallback(
@@ -265,13 +265,13 @@ export default function FeedScreen() {
       fetchFeed(crewId)
         .then((data) => {
           setItems(data.items);
-          setFailed(false);
+          setFailed(null);
           setNames(data.names ?? {});
           // The markers were seen with this load: they clear now, the highlight stays until the next one.
           if (data.unseenMentions > 0) void markFeedSeen(crewId).catch(() => undefined);
         })
         // No network is not an empty crew: what was loaded stays, else the screen says so.
-        .catch(() => setFailed(true)),
+        .catch(setFailed),
     [crewId],
   );
   useFocusEffect(
@@ -296,6 +296,7 @@ export default function FeedScreen() {
   const toVenue = (id: string | undefined) => (id ? () => router.push({ pathname: "/venue", params: { id, crewId } }) : undefined);
   const toParty = (id: string | undefined) =>
     id ? () => router.push(nightRoute(id, useCrewData.getState().parties)) : undefined;
+  const wasThere = (id: string) => (useCrewData.getState().parties.find((p) => p.id === id)?.myResponse ?? "going") === "going";
   const line = (item: Line): { title: string; onPress?: () => void } => {
     switch (item.kind) {
       case "checkins":
@@ -303,7 +304,8 @@ export default function FeedScreen() {
       case "photos":
         return {
           title: i18n.plural("feed.photos", item.count, { who: people(item.userIds, nameOf, i18n), party: item.partyName }),
-          onPress: () => router.push({ pathname: "/album", params: { partyId: item.partyId } }),
+          // The album is for those who were there; the others still have the night itself.
+          onPress: wasThere(item.partyId) ? () => router.push({ pathname: "/album", params: { partyId: item.partyId } }) : toParty(item.partyId),
         };
       case "party":
         return { title: i18n.t("feed.party", { who: nameOf(item.by), name: item.name }), onPress: toParty(item.partyId) };
@@ -352,13 +354,7 @@ export default function FeedScreen() {
 
   return (
     <Screen back title={i18n.t("feed.title")} onRefresh={load} withToasts>
-      {items === null && !failed ? <SkeletonRows /> : null}
-      {items === null && failed ? (
-        <Panel>
-          <Text color={theme.dangerText}>{i18n.t("crew.offline")}</Text>
-          <Button label={i18n.t("common.retry")} variant="secondary" height={48} onPress={() => { setFailed(false); void load(); }} />
-        </Panel>
-      ) : null}
+      {items === null ? <Loading problem={failed} onRetry={() => { setFailed(null); void load(); }} /> : null}
       {items?.length === 0 ? <EmptyState icon="flame" text={i18n.t("feed.empty")} /> : null}
       {items?.map((item) => {
         if (item.kind !== "digest") return renderLine(item);

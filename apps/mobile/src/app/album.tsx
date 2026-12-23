@@ -7,6 +7,7 @@ import { haptic } from "@/motion/haptics";
 import { addPhotos, deletePhoto, dropUpload, fetchAlbum, retryUpload, useUploads, type AlbumPhoto } from "@/photos/uploads";
 import { useSession } from "@/server/session";
 import { useTheme } from "@/theme";
+import { isFinal, Loading } from "@/ui/Loading";
 import { Button, IconButton } from "@/ui/Button";
 import { Tag } from "@/ui/controls";
 import { Screen } from "@/ui/Screen";
@@ -32,7 +33,7 @@ export default function AlbumScreen() {
   const pending = queue.filter((p) => p.partyId === partyId);
   const [photos, setPhotos] = useState<AlbumPhoto[]>([]);
   const [open, setOpen] = useState<AlbumPhoto | null>(null);
-  const [loadError, setLoadError] = useState(false);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const generation = useRef(0);
   const previousPending = useRef(pending.length);
   const available = Math.min(layout.width, 760) - layout.gutter * 2;
@@ -46,16 +47,16 @@ export default function AlbumScreen() {
       const fresh = await fetchAlbum(partyId);
       if (generation.current === request) {
         setPhotos(fresh);
-        setLoadError(false);
+        setLoadError(null);
       }
-    } catch {
-      if (generation.current === request) setLoadError(true);
+    } catch (error) {
+      if (generation.current === request) setLoadError(error);
     }
   }, [partyId, me]);
   useEffect(() => {
     setPhotos([]);
     setOpen(null);
-    setLoadError(false);
+    setLoadError(null);
     void load();
     return () => { generation.current += 1; };
   }, [load]);
@@ -78,19 +79,15 @@ export default function AlbumScreen() {
   return (
     <Screen back title={i18n.t("album.title")} withToasts>
       <Text variant="small">{i18n.t("album.private")}</Text>
-      <View style={styles.actions}>
+      {/* An album I am not in takes no photo of mine either. */}
+      {isFinal(loadError) ? null : <View style={styles.actions}>
         <Button label={i18n.t("album.take")} icon="camera" height={56} style={styles.flex} onPress={() => add("camera")} />
         <Button label={i18n.t("album.pick")} icon="image" variant="secondary" height={56} style={styles.flex} onPress={() => add("library")} />
-      </View>
+      </View>}
       {photos.length >= 2 ? (
         <Button label={i18n.t("strip.open")} icon="x:film" variant="outline" height={48} onPress={() => router.push({ pathname: "/photo-strip", params: { partyId } })} />
       ) : null}
-      {loadError ? (
-        <View style={styles.recovery}>
-          <Text color={theme.dangerText}>{i18n.t("crew.offline")}</Text>
-          <Button label={i18n.t("common.retry")} variant="secondary" height={44} onPress={() => void load()} />
-        </View>
-      ) : null}
+      {loadError ? <Loading problem={loadError} onRetry={load} /> : null}
       {photos.length ? <Text variant="label">{i18n.plural("album.count", photos.length)}</Text> : null}
       {!loadError && !photos.length && !pending.length ? <EmptyState icon="camera" text={i18n.t("album.empty")} /> : null}
 
@@ -156,7 +153,6 @@ export default function AlbumScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  recovery: { gap: 8 },
   actions: { flexDirection: "row", gap: 10 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: GAP },
   image: { width: "100%", height: "100%", borderRadius: radius.tile },

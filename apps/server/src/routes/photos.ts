@@ -71,12 +71,14 @@ export async function storeJpeg(ctx: Context, id: string, data: string): Promise
 
 /** Members who may see a party's album: its crew members who said they were going. */
 async function assertGoing(ctx: Context, partyId: string, userId: string): Promise<void> {
-  const rows = await ctx.db.query(
-    `select 1 from parties p join crew_members c on c.crew_id = p.crew_id and c.user_id = $2
-     join party_members m on m.party_id = p.id and m.user_id = $2 and m.response = 'going' where p.id = $1`,
+  const rows = await ctx.db.query<{ response: string | null }>(
+    `select m.response from parties p join crew_members c on c.crew_id = p.crew_id and c.user_id = $2
+     left join party_members m on m.party_id = p.id and m.user_id = $2 where p.id = $1`,
     [partyId, userId],
   );
-  if (!rows.length) throw new HttpError(404, "not_found");
+  if (!rows[0]) throw new HttpError(404, "not_found");
+  // Their crew knows the night exists: the reason can be said.
+  if (rows[0].response !== "going") throw new HttpError(403, "not_going");
 }
 
 export function photoRoutes(app: FastifyInstance, ctx: Context): void {

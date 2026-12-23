@@ -40,7 +40,7 @@ export function useLoading(): { problem: unknown; follow: (request: Promise<unkn
 
 /** Gone, refused or a broken link: asking again gives the same answer. */
 const FINAL = new Set([400, 403, 404, 410]);
-const isFinal = (problem: unknown) => problem instanceof ApiError && problem.failure.kind === "http" && FINAL.has(problem.failure.status);
+export const isFinal = (problem: unknown) => problem instanceof ApiError && problem.failure.kind === "http" && FINAL.has(problem.failure.status);
 
 /** What stands in for a page: grey bars while it loads, what went wrong and a way to try again when it did not. */
 export function Loading({ problem, onRetry, rows }: { problem: unknown; onRetry: () => unknown; rows?: number }) {

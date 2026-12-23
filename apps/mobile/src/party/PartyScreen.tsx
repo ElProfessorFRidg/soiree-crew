@@ -55,7 +55,7 @@ import { variantKey } from "@/i18n/variants";
 import { showFailure } from "@/server/errors";
 import { FoodPicker } from "@/drinks/FoodPicker";
 import { setEveningFood, useEveningFood } from "@/drinks/food";
-import { greetingKey } from "./greeting";
+import { feastOf, greetingKey } from "./greeting";
 import { nudgeDue } from "./nudge";
 import { eveningStart } from "./rules";
 import { NightAlerts } from "./NightAlerts";
@@ -82,7 +82,7 @@ function Greeting({ i18n, live, now, tonight }: { i18n: Translator; live: LiveBa
   const key = greetingKey({
     hour: new Date(now).getHours(),
     weekday: evening.getDay(),
-    newYearsEve: evening.getMonth() === 11 && evening.getDate() === 31,
+    feast: feastOf(evening, i18n.language),
     waterTonight: tonight.water.length,
     outLastNight:
       drinks.some((d) => d.abv > 0 && d.consumedAt >= dayStarts - DAY_MS && d.consumedAt < now) ||
