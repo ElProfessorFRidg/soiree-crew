@@ -128,4 +128,17 @@ describe("a night spent offline", () => {
     await log(jade, late, (await offline(jade, 10 * MIN))(late));
     expect(await drinksAt(night, jade)).toBe(0);
   });
+
+  it("does not take a proof given out once the night was over", async () => {
+    const { jade, crewId } = await pair();
+    const night = await party(jade, crewId, clock);
+    clock += H;
+    const at = clock;
+    await post(jade, `/v1/parties/${night}/close`);
+    clock += 12 * H;
+    const seal = await offline(jade, 12 * H + 10 * MIN);
+    const drink = beer(at - 10 * MIN);
+    await log(jade, drink, seal(drink));
+    expect(await drinksAt(night, jade)).toBe(0);
+  });
 });

@@ -54,7 +54,8 @@ export type PartyMood = "party" | "home" | "apero" | "dinner" | "games" | "movie
 export type PartyResponse = "invited" | "going" | "declined";
 
 /** Where a party is, in words: a bar of the crew, someone's home, outside. Never a position. */
-export type PlaceChoice = { kind: "venue"; venueId: string } | { kind: "home"; hostId: string | null } | { kind: "outside" };
+/** A bar without an id is just "in a bar": nobody has to add it first. */
+export type PlaceChoice = { kind: "venue"; venueId: string | null } | { kind: "home"; hostId: string | null } | { kind: "outside" };
 export interface PartyPlace {
   kind: PlaceChoice["kind"];
   venueId: string | null;
@@ -85,6 +86,8 @@ export interface Party {
   createdBy?: string;
   /** Null until someone says it. Missing on a server from before places. */
   place?: PartyPlace | null;
+  /** Launched without a crew: the people there are the party, and nothing outlives the night unless it is kept. */
+  withoutCrew?: boolean;
 }
 
 /** The host of a party at home is home already: nobody asks, nobody worries. */
@@ -206,10 +209,16 @@ export async function createInvite(crewId: string): Promise<{ code: string; url:
   return invite;
 }
 
-export async function acceptInvite(code: string): Promise<string> {
-  const { crewId } = await api<{ crewId: string }>(`/v1/invites/${encodeURIComponent(code.trim().toUpperCase())}/accept`, { method: "POST" });
+/** What the code opened: a crew, or tonight's party. */
+export interface Joined {
+  crewId: string;
+  partyId?: string;
+}
+
+export async function acceptInvite(code: string): Promise<Joined> {
+  const joined = await api<Joined>(`/v1/invites/${encodeURIComponent(code.trim().toUpperCase())}/accept`, { method: "POST" });
   await Promise.allSettled([refreshCrews(), refreshParties()]);
-  return crewId;
+  return joined;
 }
 
 const dropCrew = (crewId: string) => useCrewData.setState((state) => ({ crews: state.crews.filter((c) => c.id !== crewId) }));
@@ -223,7 +232,8 @@ export async function leaveCrew(crewId: string): Promise<void> {
 export interface NewParty {
   /** One per form, the same on a retry: the party is created once. */
   id: string;
-  crewId: string;
+  /** Without one, people come in with the code of the party. */
+  crewId?: string;
   name: string;
   mood: PartyMood;
   kind: "party" | "trip";
@@ -238,6 +248,16 @@ export async function createParty(input: NewParty): Promise<void> {
     if (!(error instanceof ApiError && error.failure.kind === "http" && error.failure.code === "exists")) throw error;
   });
   await refreshParties().catch(() => undefined);
+}
+
+/** The code people scan to come into this party. The server gives the same one all night. */
+export const createPartyInvite = (partyId: string) => api<{ code: string; url: string; expiresAt: number }>(`/v1/parties/${partyId}/invites`, { method: "POST" });
+
+/** Turns the people of a party without a crew into one. Each of them is asked first. */
+export async function keepGroup(partyId: string, name: string): Promise<{ crewId: string; asked: number }> {
+  const kept = await api<{ crewId: string; asked: number }>(`/v1/parties/${partyId}/keep`, { method: "POST", body: { name } });
+  await Promise.allSettled([refreshCrews(), refreshParties()]);
+  return kept;
 }
 
 /** Tells the party where it is. The answer carries the names, so the row changes at once. */

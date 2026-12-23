@@ -13,7 +13,20 @@ import { Text } from "@/ui/Text";
  * pseudo is enough; "J'ai déjà un compte" signs in with a password or a code from another phone,
  * and the server line at the bottom changes the server for another public or a private one.
  */
-export function AccountStep({ mode, onModeChange, birthDate, onAuthenticated }: { mode: AccountMode; onModeChange: (mode: AccountMode) => void; birthDate: string | null; onAuthenticated?: () => void }) {
+export function AccountStep({
+  mode,
+  onModeChange,
+  birthDate,
+  onAuthenticated,
+  titled = true,
+}: {
+  mode: AccountMode;
+  onModeChange: (mode: AccountMode) => void;
+  birthDate: string | null;
+  onAuthenticated?: () => void;
+  /** Off where the screen already says why it asks. */
+  titled?: boolean;
+}) {
   const i18n = useT();
   // QOL-05: an invite link opened before the account exists names the server to use.
   const pending = usePendingInvite((state) => state.invite);
@@ -21,7 +34,7 @@ export function AccountStep({ mode, onModeChange, birthDate, onAuthenticated }: 
   const [choosing, setChoosing] = useState(false);
   return (
     <>
-      <Text variant="h1">{mode === "create" ? i18n.t("onboarding.accountTitle") : i18n.t("onboarding.signInTitle")}</Text>
+      {titled ? <Text variant="h1">{mode === "create" ? i18n.t("onboarding.accountTitle") : i18n.t("onboarding.signInTitle")}</Text> : null}
       {!server ? (
         <Panel>
           <Text muted>{i18n.t("arrival.noOfficialServer")}</Text>

@@ -122,7 +122,7 @@ export async function checkOvertakes(ctx: Context, partyId: string): Promise<voi
   try {
     const party = (
       await ctx.db.query<{ crew_id: string; starts_at: number; ends_at: number; closed_at: number | null; created_by: string; leaderboard_enabled: boolean }>(
-        "select p.crew_id, p.starts_at, p.ends_at, p.closed_at, p.created_by, c.leaderboard_enabled from parties p join crews c on c.id = p.crew_id where p.id = $1",
+        "select p.crew_id, p.starts_at, p.ends_at, p.closed_at, p.created_by, c.leaderboard_enabled and c.saved as leaderboard_enabled from parties p join crews c on c.id = p.crew_id where p.id = $1",
         [partyId],
       )
     )[0];
@@ -172,7 +172,7 @@ export async function askDrinkConfirmations(ctx: Context, partyId: string, drink
   try {
     const party = (
       await ctx.db.query<{ crew_id: string; starts_at: number; ends_at: number; closed_at: number | null; leaderboard_enabled: boolean }>(
-        "select p.crew_id, p.starts_at, p.ends_at, p.closed_at, c.leaderboard_enabled from parties p join crews c on c.id = p.crew_id where p.id = $1",
+        "select p.crew_id, p.starts_at, p.ends_at, p.closed_at, c.leaderboard_enabled and c.saved as leaderboard_enabled from parties p join crews c on c.id = p.crew_id where p.id = $1",
         [partyId],
       )
     )[0];

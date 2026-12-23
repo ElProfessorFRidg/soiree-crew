@@ -49,7 +49,7 @@ export function UnwellBanner() {
           <Text variant="h3" accessibilityLiveRegion="polite">
             {i18n.t("unwell.other", { name: m.displayName })}
           </Text>
-          <Button label={i18n.t("unwell.see")} icon="pin" height={52} onPress={() => router.push("/live")} />
+          <Button label={i18n.t("unwell.see")} icon="pin" height={52} onPress={() => router.push({ pathname: "/live", params: { id: live!.party.id } })} />
         </Panel>
       ))}
     </>

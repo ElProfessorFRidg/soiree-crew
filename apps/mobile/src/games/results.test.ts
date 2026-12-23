@@ -54,6 +54,13 @@ describe("game result sent to the crew (TER-02, N-24)", () => {
     expect(result.members.map((m) => m.userId)).toEqual(["u-jade", "u-malik"]);
   });
 
+  it("counts the people of a party without a crew, not whichever crew I have", () => {
+    const result = buildGameResult({ id: "r4", gameId: "fuse", playedAt: 1, players, penalties, record: null, crews, liveParty: { id: "p2", crewId: "nobody's" }, people: [{ id: "u-jade" }, { id: "u-ines" }] })!;
+    expect(result).toMatchObject({ crewId: "nobody's", partyId: "p2" });
+    expect(result.members.map((m) => m.userId)).toEqual(["u-jade", "u-ines"]);
+    expect(result.guests).toHaveLength(3);
+  });
+
   it("sends nothing when no crew member played", () => {
     expect(buildGameResult({ id: "r3", gameId: "fuse", playedAt: 1, players: [player("lou", null), player("sam", null)], penalties, record: null, crews, liveParty: null })).toBeNull();
   });

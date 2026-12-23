@@ -14,6 +14,8 @@ const FUTURE_TOLERANCE_MS = 60_000;
 /** AC-12: older than this when it reaches the server, an event counts for personal stats only. */
 const MAX_OFFLINE_AGE_MS = 24 * 3_600_000;
 const NONCE_TTL_MS = 24 * 3_600_000;
+/** Between writing something down and the first nonce arriving, on a phone that had none. */
+const NONCE_SLACK_MS = 5 * 60_000;
 const NONCE_BOOK = 50;
 
 const envelopeSchema = z.object({
@@ -28,7 +30,8 @@ const envelopeSchema = z.object({
 });
 type Envelope = z.infer<typeof envelopeSchema>;
 type Trust = "ok" | "stale" | "broken_chain" | "no_nonce" | "unknown_age";
-type Proof = { trust: Trust; eventTime: number };
+/** `dated`: the phone held its nonce before the event, so the time of the event is proven too. */
+type Proof = { trust: Trust; eventTime: number; dated: boolean };
 
 /** The chain link the phone computes too: SHA-256 over the previous link, the key and the mutation. */
 export const eventHash = (prevHash: string, key: string, mutation: unknown) => createHash("sha256").update(`${prevHash}|${key}|${JSON.stringify(mutation)}`).digest("hex");
@@ -47,23 +50,27 @@ async function checkEnvelope(db: Db, now: number, userId: string, key: string, m
   if (chain && chain.user_id !== userId) throw new Rejection("invalid");
   if (chain && envelope.seq <= chain.last_seq) throw new Rejection("replay");
   let trust: Trust = "ok";
+  let issuedAt: number | null = null;
   if (envelope.nonce) {
     const nonce = (await db.query<{ user_id: string; expires_at: number; used_at: number | null }>("select user_id, expires_at, used_at from event_nonces where nonce = $1", [envelope.nonce]))[0];
     if (!nonce || nonce.user_id !== userId) throw new Rejection("invalid");
     if (nonce.used_at !== null) throw new Rejection("replay");
     await db.query("update event_nonces set used_at = $2 where nonce = $1", [envelope.nonce, now]);
     if (nonce.expires_at < now) trust = "no_nonce";
+    // The phone takes its nonces ahead of time. One given out after the event cannot vouch for when it was.
+    issuedAt = nonce.expires_at - NONCE_TTL_MS;
   } else trust = "no_nonce";
   if (envelope.hash !== eventHash(envelope.prevHash, key, mutation) || (chain && chain.last_hash !== envelope.prevHash)) trust = "broken_chain";
   if (envelope.ageMs === null && trust === "ok") trust = "unknown_age";
   if (envelope.ageMs !== null && envelope.ageMs > MAX_OFFLINE_AGE_MS) trust = "stale";
+  // Received time minus the monotonic age: right whatever the phone's wall clock says.
+  const eventTime = envelope.ageMs === null ? now : now - Math.min(envelope.ageMs, MAX_OFFLINE_AGE_MS);
   await db.query(
     `insert into install_chains (install_id, user_id, last_seq, last_hash, updated_at) values ($1, $2, $3, $4, $5)
      on conflict (install_id) do update set last_seq = excluded.last_seq, last_hash = excluded.last_hash, updated_at = excluded.updated_at`,
     [envelope.installId, userId, envelope.seq, envelope.hash, now],
   );
-  // Received time minus the monotonic age: right whatever the phone's wall clock says.
-  return { trust, eventTime: envelope.ageMs === null ? now : now - Math.min(envelope.ageMs, MAX_OFFLINE_AGE_MS) };
+  return { trust, eventTime, dated: trust === "ok" && issuedAt !== null && issuedAt <= eventTime + NONCE_SLACK_MS };
 }
 
 export type MutationResult =
@@ -82,7 +89,7 @@ class Rejection extends Error {
  * adds a drink to a night that is over.
  */
 async function partyAt(db: Db, userId: string, at: number, proof: Proof | null = null): Promise<{ id: string; closed: boolean } | null> {
-  const loggedAt = proof?.trust === "ok" ? proof.eventTime : null;
+  const loggedAt = proof?.dated ? proof.eventTime : null;
   const rows = await db.query<{ id: string; closed_at: number | null }>(
     `select p.id, p.closed_at from parties p join party_members m on m.party_id = p.id
      where m.user_id = $1 and m.response = 'going' and p.starts_at <= $2 and coalesce(p.closed_at, p.ends_at) >= $2 and (p.closed_at is null or p.closed_at >= $3::bigint)

@@ -87,7 +87,7 @@ function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps) {
   const reduceMotion = useReducedMotion();
   const [width, setWidth] = useState(0);
   // O-36: the real number of invitations waiting, on the Crew tab (DESIGN.md: badge in danger colour).
-  const invitations = useInvitations((s) => s.total);
+  const invitations = useInvitations((s) => s.total + (s.crewOffers?.length ?? 0));
   // Without an account the Moi tab carries a dot: that is where one is made.
   const signedIn = useSession((s) => s.session !== null);
   const slot = width / Math.max(1, state.routes.length);
@@ -132,7 +132,7 @@ function Sidebar({ state, descriptors, navigateToTab, width }: BottomTabBarProps
   const theme = useTheme();
   const i18n = useT();
   const insets = useSafeAreaInsets();
-  const invitations = useInvitations((s) => s.total);
+  const invitations = useInvitations((s) => s.total + (s.crewOffers?.length ?? 0));
   const signedIn = useSession((s) => s.session !== null);
   const expanded = width > 100;
   return (
@@ -166,7 +166,7 @@ function IosTabs({ toastOffset, largeToasts }: { toastOffset: number; largeToast
   const i18n = useT();
   const games = useGameT();
   const theme = useTheme();
-  const invitations = useInvitations((s) => s.total);
+  const invitations = useInvitations((s) => s.total + (s.crewOffers?.length ?? 0));
   const signedIn = useSession((s) => s.session !== null);
   return (
     <View style={{ flex: 1 }}>

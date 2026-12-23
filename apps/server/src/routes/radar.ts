@@ -63,7 +63,7 @@ export function radarRoutes(app: FastifyInstance, ctx: Context): void {
     const input = statusSchema.parse(request.body);
     // N-01: tonight up to six nights ahead, one day of slack either side for a phone in another zone.
     const clock = await userClock(ctx.db, user.id);
-    const firstCrew = (await ctx.db.query<{ crew_id: string }>("select crew_id from crew_members where user_id = $1 order by joined_at limit 1", [user.id]))[0];
+    const firstCrew = (await ctx.db.query<{ crew_id: string }>("select m.crew_id from crew_members m join crews c on c.id = m.crew_id and c.saved where m.user_id = $1 order by m.joined_at limit 1", [user.id]))[0];
     const timeZone = clock.timeZone ?? (firstCrew ? await crewTimeZone(ctx.db, firstCrew.crew_id) : "Europe/Paris");
     const tonight = nightOf(ctx.now(), timeZone, clock.dayBoundaryHour);
     if (input.night < addDays(tonight, -1) || input.night > addDays(tonight, STATUS_DAYS_AHEAD + 1)) throw new HttpError(400, "invalid");

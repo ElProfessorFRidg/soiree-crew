@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { balances, convertAmount, inPoolCurrency, parseRate, settle, shares, SplitError, type Expense, type Split } from "@crew/money";
-import { assertCrewMember, HttpError, requireUser, type Context } from "../context";
+import { assertCrewMember, belongingTo, HttpError, PART_OF_PARTY, requireUser, type Context } from "../context";
 import { newId } from "../crypto";
 import { RateLimiter } from "../ratelimit";
 import { dropFromRound, presentAt, rotationFor } from "../rounds";
@@ -55,10 +55,11 @@ interface ExpenseRow {
  */
 async function poolForMember(ctx: Context, poolId: string, userId: string) {
   const rows = await ctx.db.query<{ id: string; crew_id: string; party_id: string | null; name: string; currency: string; created_by: string | null }>(
+    // A round puts everyone who drank in the pool, guests of the party too: they can see what they owe.
     `select p.id, p.crew_id, p.party_id, p.name, p.currency, p.created_by from pools p
-     join crew_members m on m.crew_id = p.crew_id and m.user_id = $2
      join pool_members pm on pm.pool_id = p.id and pm.user_id = $2
-     where p.id = $1`,
+     where p.id = $1 and (exists (select 1 from crew_members m where m.crew_id = p.crew_id and m.user_id = $2)
+       or exists (select 1 from party_members g where g.party_id = p.party_id and g.user_id = $2 and g.guest and g.response = 'going'))`,
     [poolId, userId],
   );
   if (!rows[0]) throw new HttpError(404, "not_found");
@@ -96,6 +97,21 @@ async function poolState(ctx: Context, poolId: string) {
   return { members, expenseRows, repaymentRows, perCurrency, expenses };
 }
 
+/**
+ * N-19: whose IBAN or payment link this person sees. Mine and my crew mates'. Of someone I only shared a
+ * night with, once I owe them and they have written in this pot themselves: being put in a pot by a
+ * stranger, or being made its creditor by one, gives nothing away.
+ */
+async function payableTo(ctx: Context, pool: { id: string; created_by: string | null }, state: Awaited<ReturnType<typeof poolState>>, me: string): Promise<Set<string>> {
+  const mates = await ctx.db.query<{ user_id: string }>(
+    "select distinct y.user_id from crew_members x join crew_members y on y.crew_id = x.crew_id join crews c on c.id = x.crew_id and c.saved where x.user_id = $1 and y.user_id = any($2::uuid[])",
+    [me, state.members.map((m) => m.user_id)],
+  );
+  const wrote = new Set([pool.created_by, ...state.expenseRows.map((e) => e.created_by)]);
+  const owed = state.perCurrency.flatMap((c) => c.transfers).filter((t) => t.fromId === me && wrote.has(t.toId));
+  return new Set([me, ...mates.map((m) => m.user_id), ...owed.map((t) => t.toId)]);
+}
+
 /** The ids of a pool's members. */
 async function poolMemberIds(ctx: Context, poolId: string): Promise<Set<string>> {
   return new Set((await ctx.db.query<{ user_id: string }>("select user_id from pool_members where pool_id = $1", [poolId])).map((m) => m.user_id));
@@ -104,12 +120,12 @@ async function poolMemberIds(ctx: Context, poolId: string): Promise<Set<string>>
 export function moneyRoutes(app: FastifyInstance, ctx: Context): void {
   app.post<{ Params: { id: string } }>("/v1/crews/:id/pools", async (request, reply) => {
     const user = requireUser(request);
-    await assertCrewMember(ctx, request.params.id, user.id);
     const input = z.object({ id: uuid, name: z.string().trim().min(1).max(60), currency, partyId: uuid.optional(), memberIds: z.array(uuid).min(1).max(50) }).parse(request.body);
     const wanted = [...new Set([...input.memberIds, user.id])];
-    const valid = await ctx.db.query<{ user_id: string }>("select user_id from crew_members where crew_id = $1 and user_id = any($2::uuid[])", [request.params.id, wanted]);
-    // O-70: the member picker only offers crew members; anything else is refused, not dropped.
-    if (valid.length !== wanted.length) throw new HttpError(400, "not_in_crew");
+    const valid = await belongingTo(ctx, user.id, request.params.id, input.partyId, wanted);
+    if (!valid.has(user.id)) throw new HttpError(404, "not_found");
+    // O-70: the member picker only offers the crew and the people at the party; anyone else is refused, not dropped.
+    if (valid.size !== wanted.length) throw new HttpError(400, "not_in_crew");
     // A party's pool takes its rounds and its members, so it belongs to the party's own crew.
     if (input.partyId && !(await ctx.db.query("select 1 from parties where id = $1 and crew_id = $2", [input.partyId, request.params.id])).length) throw new HttpError(400, "not_in_crew");
     const created = await ctx.db.transaction(async (tx) => {
@@ -123,8 +139,8 @@ export function moneyRoutes(app: FastifyInstance, ctx: Context): void {
         const existing = await tx.query<{ crew_id: string; created_by: string | null }>("select crew_id, created_by from pools where id = $1", [input.id]);
         return existing[0]?.created_by === user.id && existing[0].crew_id === request.params.id;
       }
-      for (const member of valid)
-        await tx.query("insert into pool_members (pool_id, user_id, added_at, added_by) values ($1, $2, $3, $4) on conflict do nothing", [input.id, member.user_id, ctx.now(), user.id]);
+      for (const memberId of valid)
+        await tx.query("insert into pool_members (pool_id, user_id, added_at, added_by) values ($1, $2, $3, $4) on conflict do nothing", [input.id, memberId, ctx.now(), user.id]);
       return true;
     });
     if (!created) throw new HttpError(409, "exists");
@@ -140,8 +156,7 @@ export function moneyRoutes(app: FastifyInstance, ctx: Context): void {
     const pool = await poolForMember(ctx, request.params.id, user.id);
     const input = z.object({ userIds: z.array(uuid).min(1).max(50) }).parse(request.body);
     const wanted = [...new Set(input.userIds)];
-    const crewMates = await ctx.db.query<{ user_id: string }>("select user_id from crew_members where crew_id = $1 and user_id = any($2::uuid[])", [pool.crew_id, wanted]);
-    if (crewMates.length !== wanted.length) throw new HttpError(400, "not_in_crew");
+    if ((await belongingTo(ctx, user.id, pool.crew_id, pool.party_id, wanted)).size !== wanted.length) throw new HttpError(400, "not_in_crew");
     let added = 0;
     for (const id of wanted) {
       const rows = await ctx.db.query(
@@ -157,11 +172,18 @@ export function moneyRoutes(app: FastifyInstance, ctx: Context): void {
   /** "Owed to you / you owe" at a glance, per pool (O-70). */
   app.get<{ Params: { id: string } }>("/v1/crews/:id/pools", async (request) => {
     const user = requireUser(request);
-    await assertCrewMember(ctx, request.params.id, user.id);
     const pools = await ctx.db.query<{ id: string; name: string; currency: string; party_id: string | null; created_at: number }>(
-      "select p.id, p.name, p.currency, p.party_id, p.created_at from pools p join pool_members m on m.pool_id = p.id and m.user_id = $2 where p.crew_id = $1 order by p.created_at desc",
+      `select p.id, p.name, p.currency, p.party_id, p.created_at from pools p join pool_members m on m.pool_id = p.id and m.user_id = $2
+       where p.crew_id = $1 and (exists (select 1 from crew_members c where c.crew_id = $1 and c.user_id = $2)
+         or exists (select 1 from party_members g where g.party_id = p.party_id and g.user_id = $2 and g.guest and g.response = 'going'))
+       order by p.created_at desc`,
       [request.params.id, user.id],
     );
+    // A guest of one party finds the pool they are in, and nothing else of this crew.
+    if (!pools.length) {
+      const guest = await ctx.db.query("select 1 from parties p join party_members g on g.party_id = p.id and g.user_id = $2 and g.guest and g.response = 'going' where p.crew_id = $1 limit 1", [request.params.id, user.id]);
+      if (!guest.length) await assertCrewMember(ctx, request.params.id, user.id);
+    }
     const result = [];
     for (const pool of pools) {
       const state = await poolState(ctx, pool.id);
@@ -180,10 +202,11 @@ export function moneyRoutes(app: FastifyInstance, ctx: Context): void {
       [state.members.map((m) => m.user_id)],
     );
     const exp = ctx.now() + RECEIPT_LINK_TTL_MS;
+    const shown = await payableTo(ctx, pool, state, user.id);
     return {
       pool: { id: pool.id, crewId: pool.crew_id, name: pool.name, currency: pool.currency, partyId: pool.party_id },
       members: state.members.map((m) => {
-        const sealed = details.find((d) => d.user_id === m.user_id)?.sealed;
+        const sealed = shown.has(m.user_id) ? details.find((d) => d.user_id === m.user_id)?.sealed : undefined;
         return { userId: m.user_id, name: m.display_name, addedAt: m.added_at, payment: sealed ? ctx.sealer.open<{ iban?: string; link?: string }>(sealed) : null };
       }),
       expenses: state.expenseRows.map((e) => ({
@@ -318,7 +341,7 @@ export function moneyRoutes(app: FastifyInstance, ctx: Context): void {
   app.get<{ Params: { id: string } }>("/v1/parties/:id/spend", async (request) => {
     const user = requireUser(request);
     const party = (
-      await ctx.db.query<{ id: string }>("select p.id from parties p join crew_members m on m.crew_id = p.crew_id and m.user_id = $2 where p.id = $1", [request.params.id, user.id])
+      await ctx.db.query<{ id: string }>(`select p.id from parties p where p.id = $1 and ${PART_OF_PARTY("p", "$2")}`, [request.params.id, user.id])
     )[0];
     if (!party) throw new HttpError(404, "not_found");
     const pools = await ctx.db.query<{ id: string; party_id: string | null }>(
@@ -388,7 +411,7 @@ export function moneyRoutes(app: FastifyInstance, ctx: Context): void {
   app.get<{ Params: { id: string } }>("/v1/parties/:id/rounds", async (request) => {
     const user = requireUser(request);
     const party = (
-      await ctx.db.query<{ crew_id: string }>("select p.crew_id from parties p join crew_members m on m.crew_id = p.crew_id and m.user_id = $2 where p.id = $1", [
+      await ctx.db.query<{ crew_id: string }>(`select p.crew_id from parties p where p.id = $1 and ${PART_OF_PARTY("p", "$2")}`, [
         request.params.id,
         user.id,
       ])

@@ -11,6 +11,8 @@ const reaches = (v: string, s: string, c: string, p: string) => `(
   (exists (select 1 from crew_members x where x.crew_id = ${c} and x.user_id = ${v}) and exists (select 1 from crew_members y where y.crew_id = ${c} and y.user_id = ${s}))
   or exists (select 1 from party_members z where z.party_id = ${p} and z.user_id = ${v} and z.response = 'going'))`;
 
+const WAY_HOME_MS = 12 * 3_600_000;
+
 /** For a query on `sos_alerts a`: the alerts of others that reach this person. */
 export const REACHES_ME = (me: string) => `(a.user_id <> ${me} and ${reaches(me, "a.user_id", "a.crew_id", "a.party_id")})`;
 
@@ -24,15 +26,17 @@ export const reachedBy = (ctx: Context, userId: string, crewId: string, partyId:
 
 /**
  * The crews an alert goes through: the party's when somebody there can hear it, otherwise every crew
- * of mine with someone in it. A party that is gone or not mine never blocks a call for help.
+ * of mine with someone in it. A party that is gone or not mine never blocks a call for help. People met
+ * for one night are reached that night and on the way home, not for good: an SOS rings through a mute.
  */
 export async function sosTargets(ctx: Context, userId: string, partyId: string | null): Promise<{ crewId: string; partyId: string | null; reached: Reached[] }[]> {
   if (partyId) {
     const party = (
       await ctx.db.query<{ crew_id: string }>(
         `select p.crew_id from parties p where p.id = $1 and (
-           exists (select 1 from crew_members c where c.crew_id = p.crew_id and c.user_id = $2) or exists (select 1 from party_members g where g.party_id = p.id and g.user_id = $2))`,
-        [partyId, userId],
+           exists (select 1 from crew_members c where c.crew_id = p.crew_id and c.user_id = $2) or exists (select 1 from party_members g where g.party_id = p.id and g.user_id = $2 and g.response = 'going'))
+           and coalesce(p.closed_at, p.ends_at) >= $3`,
+        [partyId, userId, ctx.now() - WAY_HOME_MS],
       )
     )[0];
     if (party) {

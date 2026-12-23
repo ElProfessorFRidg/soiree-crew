@@ -1,6 +1,9 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import Animated, { FadeIn } from "react-native-reanimated";
+import { duration, space } from "@crew/design-tokens";
+import type { AccountMode } from "@/crew/AccountForm";
 import { Field } from "@/crew/Field";
 import { moodIcon } from "@/crew/moods";
 import { useT } from "@/i18n";
@@ -9,13 +12,16 @@ import { haptic } from "@/motion/haptics";
 import { useTheme } from "@/theme";
 import { rememberHome } from "@/location/homePlace";
 import { useWhere } from "@/location/useWhere";
-import { choiceOf, PlaceChips } from "@/party/PartyPlace";
+import { AccountStep } from "@/onboarding/AccountStep";
+import { PlaceChips } from "@/party/PartyPlace";
+import { ApiError } from "@/server/api";
 import { createParty, fetchHabits, useCrewData, type CrewHabits, type PartyMood, type PlaceChoice } from "@/server/crewData";
 import { useSession } from "@/server/session";
 import { linkCallToParty } from "@/server/radarData";
 import { useAppStore } from "@/state/store";
 import { Button } from "@/ui/Button";
-import { Chip, Panel, Segmented } from "@/ui/controls";
+import { Chip, Panel, Row, Segmented } from "@/ui/controls";
+import { Icon } from "@/ui/Icon";
 import { Screen } from "@/ui/Screen";
 import { hasNativeTimePicker, TimePicker } from "@/ui/native/TimePicker";
 import { Stepper } from "@/ui/Stepper";
@@ -62,7 +68,13 @@ export default function NewPartyScreen() {
     return d.getTime();
   });
   const minutesNow = Math.floor((Date.now() - nightBase) / 60_000);
-  const [crewId, setCrewId] = useState(params.crewId ?? crews[0]?.id ?? "");
+  // Null: the party has no crew, people come in with its code.
+  const [pickedCrew, setPickedCrew] = useState<string | null | undefined>(params.crewId);
+  // Several crews: the one of my last night, since launching a party tells everyone in it.
+  const parties = useCrewData((state) => state.parties);
+  const usual = [...parties].sort((a, b) => b.startsAt - a.startsAt).find((p) => crews.some((c) => c.id === p.crewId))?.crewId ?? crews[0]?.id;
+  const crewId = (pickedCrew === undefined ? usual : pickedCrew) ?? undefined;
+  const [accountMode, setAccountMode] = useState<AccountMode>("create");
   const [pickedMood, setMood] = useState<PartyMood | null>(() => ((MOODS as readonly string[]).includes(params.mood ?? "") ? (params.mood as PartyMood) : null));
   const [name, setName, clearName] = useDraft("new-party:name", params.name ?? "");
   const [kind, setKind] = useState<"party" | "trip">("party");
@@ -80,11 +92,13 @@ export default function NewPartyScreen() {
   const [tripDays, setTripDays] = useState(2);
   const theme = useTheme();
   const [busy, setBusy] = useState(false);
+  const [details, setDetails] = useState(false);
   const [partyId] = useFormId();
   // QOL-16: what this crew's nights usually look like, until the user sets things by hand.
   const [habits, setHabits] = useState<CrewHabits | null>(null);
   const [endTouched, setEndTouched] = useState(false);
   useEffect(() => {
+    setHabits(null);
     if (!crewId) return;
     let cancelled = false;
     void fetchHabits(crewId)
@@ -111,10 +125,10 @@ export default function NewPartyScreen() {
   // Where I am says where the party is only when it starts now.
   const startsNow = dayOffset === 0 && startsAt <= Date.now() + STEP_MIN * 60_000;
   const where = useWhere(crewId, startsNow);
-  const [pickedPlace, setPlace] = useState<PlaceChoice | null>(null);
+  // Offered from where I am, chosen only by a tap: it tells the others where we are.
+  const [place, setPlace] = useState<PlaceChoice | null>(null);
   const me = useSession((state) => state.session);
   const crew = crews.find((c) => c.id === crewId);
-  const place = pickedPlace ?? (startsNow ? choiceOf(where.guess, me?.userId) : null);
   const mood = pickedMood ?? (place?.kind === "home" ? "home" : "party");
   const usualBar = habits?.venue ?? null;
   const placeBar = place?.kind === "venue" ? ([usualBar, ...where.near.flatMap((p) => (p.kind === "venue" ? [{ id: p.venueId, name: p.name }] : []))].find((v) => v?.id === place.venueId)?.name ?? null) : null;
@@ -132,14 +146,17 @@ export default function NewPartyScreen() {
     return new Intl.DateTimeFormat(i18n.locale, { weekday: "short", day: "numeric" }).format(d);
   });
 
-  if (!crews.length) {
+  // The account is asked here, when others come in, and the form opens right behind it.
+  if (!me) {
     return (
-      <Screen back title={i18n.t("newParty.title")}>
-        <Text>{i18n.t("newParty.noCrew")}</Text>
+      <Screen back title={i18n.t("newParty.title")} withToasts>
+        <Text>{i18n.t("newParty.accountWhy")}</Text>
+        <AccountStep titled={false} mode={accountMode} onModeChange={setAccountMode} birthDate={null} />
       </Screen>
     );
   }
 
+  const shortDay = (at: number) => new Intl.DateTimeFormat(i18n.locale, { weekday: "short", day: "numeric" }).format(new Date(at));
   const clock = (minutes: number) => formatClock(atMinutes(day, minutes), i18n.language, hourCycle);
 
   return (
@@ -149,12 +166,13 @@ export default function NewPartyScreen() {
       withToasts
       footer={
         <Button
-          label={i18n.t("newParty.create")}
+          label={i18n.t(startsNow ? "newParty.launch" : "newParty.create")}
           height={56}
           loading={busy}
           onPress={() => {
             setBusy(true);
-            createParty({ id: partyId, crewId, name: name.trim() || autoName, mood, kind, startsAt, endsAt, place })
+            if (startsNow && where.here && place?.kind === "home" && place.hostId === me.userId) void rememberHome(where.here);
+            createParty({ id: partyId, ...(crewId ? { crewId } : {}), name: name.trim() || autoName, mood, kind, startsAt, endsAt, place })
               .then(async () => {
                 // N-03: the call becomes the party, and everyone who said "in" is going.
                 if (params.outCallId) await linkCallToParty(params.outCallId, partyId).catch(() => undefined);
@@ -166,8 +184,8 @@ export default function NewPartyScreen() {
                 haptic.error();
                 showToast({
                   tone: "danger",
-                  message:
-                    failureMessage(error, i18n),
+                  // A server from before parties without a crew refuses the form without saying why.
+                  message: !crewId && error instanceof ApiError && error.failure.kind === "http" && error.failure.status === 400 ? i18n.t("newParty.serverNeedsCrew") : failureMessage(error, i18n),
                 });
               })
               .finally(() => setBusy(false));
@@ -175,9 +193,9 @@ export default function NewPartyScreen() {
         />
       }
     >
-      {crews.length > 1 ? (
+      {crews.length ? (
         <Panel>
-          <Text variant="label">{i18n.t("newParty.crew")}</Text>
+          <Text variant="label">{i18n.t("newParty.withWho")}</Text>
           <View style={styles.chips}>
             {crews.map((crew) => (
               <Chip
@@ -185,15 +203,27 @@ export default function NewPartyScreen() {
                 label={crew.name}
                 selected={crew.id === crewId}
                 onPress={() => {
-                  setCrewId(crew.id);
+                  setPickedCrew(crew.id);
                   // Its bars and its people are another crew's.
                   setPlace(null);
                 }}
               />
             ))}
+            <Chip
+              label={i18n.t("newParty.noCrewChip")}
+              icon="qr"
+              selected={!crewId}
+              onPress={() => {
+                setPickedCrew(null);
+                setPlace(null);
+              }}
+            />
           </View>
+          {crewId ? null : <Text variant="small">{i18n.t("newParty.noCrewHint")}</Text>}
         </Panel>
-      ) : null}
+      ) : (
+        <Text>{i18n.t("newParty.noCrewHint")}</Text>
+      )}
 
       <Panel>
         <Text variant="label">{i18n.t("newParty.place")}</Text>
@@ -202,133 +232,144 @@ export default function NewPartyScreen() {
           value={place}
           near={where.near}
           {...(usualBar ? { extra: [usualBar] } : {})}
-          onChange={(choice) => {
-            setPlace(choice);
-            if (startsNow && where.here && choice.kind === "home" && choice.hostId === me?.userId) void rememberHome(where.here);
-          }}
+          onChange={setPlace}
         />
       </Panel>
 
+      {/* Who and where is enough to start: the rest has an answer already, one tap away. */}
       <Panel>
-        <Text variant="label">{i18n.t("newParty.mood")}</Text>
-        <View style={styles.chips}>
-          {MOODS.map((value) => (
-            <Chip
-              key={value}
-              label={i18n.t(`newParty.moods.${value}`)}
-              icon={moodIcon(value)}
-              selected={value === mood}
-              onPress={() => {
-                haptic.select();
-                setMood(value);
-              }}
-            />
-          ))}
-        </View>
+        <Row
+          title={i18n.t("newParty.summary", { day: dayChips[dayOffset]!, start: clock(start), end: kind === "trip" ? shortDay(endsAt) : clock(end) })}
+          subtitle={[name.trim() || autoName, i18n.t(`newParty.moods.${mood}`)].join(", ")}
+          leading={<Icon name={moodIcon(mood)} color={theme.textMuted} />}
+          trailing={<Icon name={details ? "arrowup" : "arrowdn"} color={theme.textMuted} />}
+          expanded={details}
+          onPress={() => setDetails(!details)}
+          last
+        />
       </Panel>
 
-      <Field label={i18n.t("newParty.name")} placeholder={autoName} value={name} onChangeText={setName} maxLength={60} returnKeyType="done" />
+      {details ? (
+        <Animated.View entering={FadeIn.duration(duration.enter)} style={styles.details}>
+          <Panel>
+            <Text variant="label">{i18n.t("newParty.mood")}</Text>
+            <View style={styles.chips}>
+              {MOODS.map((value) => (
+                <Chip
+                  key={value}
+                  label={i18n.t(`newParty.moods.${value}`)}
+                  icon={moodIcon(value)}
+                  selected={value === mood}
+                  onPress={() => setMood(value)}
+                />
+              ))}
+            </View>
+          </Panel>
 
-      <Segmented<"party" | "trip">
-        accessibilityLabel={i18n.t("newParty.kind")}
-        value={kind}
-        items={[
-          { value: "party", label: i18n.t("newParty.party") },
-          { value: "trip", label: i18n.t("newParty.trip") },
-        ]}
-        onChange={setKind}
-      />
+          <Field label={i18n.t("newParty.name")} placeholder={autoName} value={name} onChangeText={setName} maxLength={60} returnKeyType="done" />
 
-      <Panel>
-        <Text variant="label">{i18n.t("newParty.day")}</Text>
-        <View style={styles.chips}>
-          {dayChips.map((label, offset) => (
-            <Chip key={label} label={label} selected={offset === dayOffset} onPress={() => setDayOffset(offset)} />
-          ))}
-        </View>
-      </Panel>
+          <Segmented<"party" | "trip">
+            accessibilityLabel={i18n.t("newParty.kind")}
+            value={kind}
+            items={[
+              { value: "party", label: i18n.t("newParty.party") },
+              { value: "trip", label: i18n.t("newParty.trip") },
+            ]}
+            onChange={setKind}
+          />
 
-      <Panel>
-        {hasNativeTimePicker ? (
-          <View style={styles.timeRow}>
-            <Text variant="label" style={styles.flex}>{i18n.t("newParty.start")}</Text>
-            <TimePicker
-              value={atMinutes(day, start)}
-              min={day.getTime()}
-              max={day.getTime() + 2 * DAY_MS}
-              tintColor={theme.amber}
-              onChange={(at) => {
-                haptic.select();
-                setStart(Math.min(Math.max(pickedMinutes(at, 12 * 60), 12 * 60), Math.min(end - STEP_MIN, 30 * 60)));
-              }}
-            />
-          </View>
-        ) : (
-          <>
-            <Text variant="label">{i18n.t("newParty.start")}</Text>
-            <Stepper
-              value={start}
-              min={12 * 60}
-              max={Math.min(end - STEP_MIN, 30 * 60)}
-              step={STEP_MIN}
-              format={clock}
-              onChange={setStart}
-              decreaseLabel={i18n.t("newParty.earlier")}
-              increaseLabel={i18n.t("newParty.later")}
-            />
-          </>
-        )}
-        {kind === "trip" ? (
-          <>
-            <Text variant="label">{i18n.t("newParty.endDay")}</Text>
-            <Stepper
-              value={tripDays}
-              min={1}
-              max={9}
-              format={(days) => new Intl.DateTimeFormat(i18n.locale, { weekday: "short", day: "numeric" }).format(new Date(day.getTime() + days * DAY_MS))}
-              onChange={setTripDays}
-              decreaseLabel={i18n.t("newParty.earlier")}
-              increaseLabel={i18n.t("newParty.later")}
-            />
-          </>
-        ) : null}
-        {hasNativeTimePicker && kind === "party" ? (
-          <View style={styles.timeRow}>
-            <Text variant="label" style={styles.flex}>{i18n.t("newParty.end")}</Text>
-            <TimePicker
-              value={atMinutes(day, end)}
-              min={day.getTime()}
-              max={day.getTime() + 2 * DAY_MS}
-              tintColor={theme.amber}
-              onChange={(at) => {
-                haptic.select();
-                setEndTouched(true);
-                setEnd(Math.min(Math.max(pickedMinutes(at, start + STEP_MIN), start + STEP_MIN), start + 16 * 60));
-              }}
-            />
-          </View>
-        ) : (
-          <>
-            <Text variant="label">{i18n.t("newParty.end")}</Text>
-            <Stepper
-              value={end}
-              min={start + STEP_MIN}
-              max={start + 16 * 60}
-              step={STEP_MIN}
-              format={clock}
-              onChange={(next) => {
-                setEndTouched(true);
-                setEnd(next);
-              }}
-              decreaseLabel={i18n.t("newParty.earlier")}
-              increaseLabel={i18n.t("newParty.later")}
-            />
-          </>
-        )}
-        {habits?.endMinutes != null && kind === "party" ? <Text variant="small">{i18n.t("newParty.usualEnd", { time: clock(habits.endMinutes) })}</Text> : null}
-      </Panel>
-      {habits?.friends.length ? (
-        <Text variant="small">{i18n.t("newParty.usualFriends", { names: habits.friends.map((f) => f.name).join(", ") })}</Text>
+          <Panel>
+            <Text variant="label">{i18n.t("newParty.day")}</Text>
+            <View style={styles.chips}>
+              {dayChips.map((label, offset) => (
+                <Chip key={label} label={label} selected={offset === dayOffset} onPress={() => setDayOffset(offset)} />
+              ))}
+            </View>
+          </Panel>
+
+          <Panel>
+            {hasNativeTimePicker ? (
+              <View style={styles.timeRow}>
+                <Text variant="label" style={styles.flex}>{i18n.t("newParty.start")}</Text>
+                <TimePicker
+                  value={atMinutes(day, start)}
+                  min={day.getTime()}
+                  max={day.getTime() + 2 * DAY_MS}
+                  tintColor={theme.amber}
+                  onChange={(at) => {
+                    haptic.select();
+                    setStart(Math.min(Math.max(pickedMinutes(at, 12 * 60), 12 * 60), Math.min(end - STEP_MIN, 30 * 60)));
+                  }}
+                />
+              </View>
+            ) : (
+              <>
+                <Text variant="label">{i18n.t("newParty.start")}</Text>
+                <Stepper
+                  value={start}
+                  min={12 * 60}
+                  max={Math.min(end - STEP_MIN, 30 * 60)}
+                  step={STEP_MIN}
+                  format={clock}
+                  onChange={setStart}
+                  decreaseLabel={i18n.t("newParty.earlier")}
+                  increaseLabel={i18n.t("newParty.later")}
+                />
+              </>
+            )}
+            {kind === "trip" ? (
+              <>
+                <Text variant="label">{i18n.t("newParty.endDay")}</Text>
+                <Stepper
+                  value={tripDays}
+                  min={1}
+                  max={9}
+                  format={(days) => new Intl.DateTimeFormat(i18n.locale, { weekday: "short", day: "numeric" }).format(new Date(day.getTime() + days * DAY_MS))}
+                  onChange={setTripDays}
+                  decreaseLabel={i18n.t("newParty.earlier")}
+                  increaseLabel={i18n.t("newParty.later")}
+                />
+              </>
+            ) : null}
+            {hasNativeTimePicker && kind === "party" ? (
+              <View style={styles.timeRow}>
+                <Text variant="label" style={styles.flex}>{i18n.t("newParty.end")}</Text>
+                <TimePicker
+                  value={atMinutes(day, end)}
+                  min={day.getTime()}
+                  max={day.getTime() + 2 * DAY_MS}
+                  tintColor={theme.amber}
+                  onChange={(at) => {
+                    haptic.select();
+                    setEndTouched(true);
+                    setEnd(Math.min(Math.max(pickedMinutes(at, start + STEP_MIN), start + STEP_MIN), start + 16 * 60));
+                  }}
+                />
+              </View>
+            ) : (
+              <>
+                <Text variant="label">{i18n.t("newParty.end")}</Text>
+                <Stepper
+                  value={end}
+                  min={start + STEP_MIN}
+                  max={start + 16 * 60}
+                  step={STEP_MIN}
+                  format={clock}
+                  onChange={(next) => {
+                    setEndTouched(true);
+                    setEnd(next);
+                  }}
+                  decreaseLabel={i18n.t("newParty.earlier")}
+                  increaseLabel={i18n.t("newParty.later")}
+                />
+              </>
+            )}
+            {habits?.endMinutes != null && kind === "party" ? <Text variant="small">{i18n.t("newParty.usualEnd", { time: clock(habits.endMinutes) })}</Text> : null}
+          </Panel>
+          {habits?.friends.length ? (
+            <Text variant="small">{i18n.t("newParty.usualFriends", { names: habits.friends.map((f) => f.name).join(", ") })}</Text>
+          ) : null}
+        </Animated.View>
       ) : null}
     </Screen>
   );
@@ -336,6 +377,7 @@ export default function NewPartyScreen() {
 
 const styles = StyleSheet.create({
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  details: { gap: space.sectionGap },
   timeRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48 },
   flex: { flex: 1 },
 });

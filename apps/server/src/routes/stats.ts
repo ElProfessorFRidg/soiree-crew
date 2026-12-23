@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { assertCrewMember, HttpError, requireUser, type Context } from "../context";
+import { assertCrewMember, HttpError, requireUser, SEES_NIGHT, type Context } from "../context";
 import { priceChange, spendPerVisit } from "../hours";
 import { anniversary, byMonth, byWeekday, calendarNights, crewStreak, milestoneMoments, milestones, nightsBetween, outings, type Moment } from "../stats";
 import { ownNights, personalClock, personalHabits, sharingPeople } from "../habits";
@@ -339,8 +339,8 @@ export function statsRoutes(app: FastifyInstance, ctx: Context): void {
 
     const parties = await ctx.db.query<{ id: string; name: string; starts_at: number; going: number }>(
       `select p.id, p.name, p.starts_at, (select count(*)::int from party_members m where m.party_id = p.id and m.response = 'going') as going
-       from parties p where p.crew_id = $1 and p.starts_at >= $2 and p.starts_at < $3 and p.starts_at <= $4 order by p.starts_at`,
-      [crewId, from, to, now],
+       from parties p where p.crew_id = $1 and p.starts_at >= $2 and p.starts_at < $3 and p.starts_at <= $4 and ${SEES_NIGHT("p", "$5")} order by p.starts_at`,
+      [crewId, from, to, now, user.id],
     );
     const together = parties.filter((p) => p.going >= 2);
     const nights = [...new Set(together.map((p) => nightOf(p.starts_at, timeZone, boundary)))];

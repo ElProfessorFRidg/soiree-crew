@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { ageFromBirthDate, birthDateText, bodyDraft, checklistDone, daysInMonth, legalAge, nextStep, previousStep, progress, visibleSteps, VISIBILITY_STEPS, type FlowContext } from "./flow";
 import { CHOICE_ORDER, choicesFor, findableFor, isVisibilityKey, opensTo, VISIBILITY_ITEMS } from "./visibility";
 
-const base: FlowContext = { signedIn: false, accountVisited: false, health: true, notificationsSupported: true, locationSupported: true };
-const member: FlowContext = { ...base, signedIn: true, accountVisited: true };
+const base: FlowContext = { signedIn: false, accountVisited: false, health: true, invited: false, notificationsSupported: true, locationSupported: true };
+const member: FlowContext = { ...base, signedIn: true, accountVisited: true, invited: true };
 
 describe("arrival steps (O-01 to O-05, PREF-02, PROF-01)", () => {
   it("goes through the whole flow with an account, one question per screen", () => {
@@ -37,6 +37,12 @@ describe("arrival steps (O-01 to O-05, PREF-02, PROF-01)", () => {
     expect(steps.indexOf("crew")).toBe(steps.indexOf("presence") + 1);
     expect(steps.indexOf("crew")).toBeLessThan(steps.indexOf("notifications"));
     expect(visibleSteps(base)).not.toContain("crew");
+  });
+
+  it("asks nobody for a crew unless an invite brought them", () => {
+    const alone = { ...member, invited: false };
+    expect(visibleSteps(alone)).not.toContain("crew");
+    expect(nextStep("presence", alone)).toBe("notifications");
   });
 
   it("has no visibility screen without an account: the server keeps what was chosen", () => {

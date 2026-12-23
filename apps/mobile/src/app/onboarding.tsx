@@ -17,6 +17,7 @@ import { ClosingStep, LocationStep, RegionStep, VisibilityStep } from "@/onboard
 import { isVisibilityKey } from "@/onboarding/visibility";
 import { ValueCards } from "@/onboarding/ValueCards";
 import { draftFromProfile, saveProfile } from "@/profile/saveProfile";
+import { usePendingInvite } from "@/server/pendingInvite";
 import { useSession } from "@/server/session";
 import { useAppStore } from "@/state/store";
 import { askPermission } from "@/system/askPermission";
@@ -118,11 +119,14 @@ export default function Onboarding() {
   const update = (patch: Partial<OnboardingDraft>) =>
     useAppStore.setState((state) => ({ onboarding: { ...draftOf(state.onboarding), ...patch, savedAt: Date.now() } }));
 
+  const pendingInvite = usePendingInvite((state) => state.invite);
   const context: FlowContext = {
     signedIn: session !== null,
     accountVisited: draft.accountVisited,
     accountFirst: draft.accountMode === "signin",
     health: draft.health,
+    // Still true on the step itself, where accepting uses the invite up.
+    invited: draft.step === "crew" || (pendingInvite !== null && pendingInvite.server === session?.url),
     notificationsSupported: Platform.OS !== "web",
     locationSupported: Platform.OS !== "web",
   };
@@ -177,6 +181,8 @@ export default function Onboarding() {
     }));
     setForward(true);
     setRestored(false);
+    // Someone is waiting for them: the invite opens now, the rest of the questions can wait.
+    if (useSession.getState().session && usePendingInvite.getState().invite) router.replace("/join");
   };
 
   // Making or opening the account moves on by itself, to where the account was asked from. A

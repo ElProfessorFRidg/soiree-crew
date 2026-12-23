@@ -1,7 +1,7 @@
 import * as Location from "expo-location";
 import { useEffect, useMemo, useState } from "react";
 import { AppState } from "react-native";
-import { useVenueData } from "@/server/venueData";
+import { refreshVenues, useVenueData } from "@/server/venueData";
 import { permissionStatus } from "@/system/askPermission";
 import type { Point } from "./distance";
 import { guessPlace, type PlaceReading } from "./guessPlace";
@@ -20,6 +20,12 @@ export function useWhere(crewId: string | undefined, on = true): PlaceReading & 
   const [here, setHere] = useState<Fix | null>(null);
   const [homes, setHomes] = useState<Point[]>([]);
   const venues = useVenueData((state) => (crewId ? state.byCrew[crewId]?.venues : undefined));
+
+  // Opened straight from the first screen, nothing has asked for this crew's bars yet.
+  const unknown = on && crewId !== undefined && venues === undefined;
+  useEffect(() => {
+    if (unknown && crewId) void refreshVenues(crewId).catch(() => undefined);
+  }, [unknown, crewId]);
 
   useEffect(() => {
     if (!on) return;

@@ -150,14 +150,16 @@ export const crewSchema = z.object({
 
 /** Where a party is: a venue of the crew, someone's home (whose, when said) or outside. No position. */
 export const partyPlaceSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("venue"), venueId: uuid }),
+  // Without an id: some bar the crew has not added.
+  z.object({ kind: z.literal("venue"), venueId: uuid.nullish() }),
   z.object({ kind: z.literal("home"), hostId: uuid.nullish() }),
   z.object({ kind: z.literal("outside") }),
 ]);
 
 export const partySchema = z.object({
   id: uuid,
-  crewId: uuid,
+  /** Left out: a party without a crew. */
+  crewId: uuid.optional(),
   name: z.string().trim().max(60),
   mood: z.string().min(1).max(20),
   kind: z.enum(["party", "trip"]),

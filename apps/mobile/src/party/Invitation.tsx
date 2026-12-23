@@ -85,13 +85,13 @@ export function InvitationCard({ party, crewName }: { party: Party; crewName: st
 const TONIGHT_MS = 12 * 3_600_000;
 
 /** The invitation for tonight, on the first screen: nobody has to know it waits on another tab. */
-export function TonightInvitation() {
+export function useTonightInvitation(): { party: Party; crewName: string } | null {
   const parties = useCrewData((state) => state.parties);
   const crews = useCrewData((state) => state.crews);
   const now = Date.now();
   const party = parties.find((p) => p.myResponse === "invited" && p.closedAt === null && p.endsAt > now && p.startsAt - now < TONIGHT_MS);
   if (!party) return null;
-  return <InvitationCard party={party} crewName={crews.find((c) => c.id === party.crewId)?.name ?? ""} />;
+  return { party, crewName: crews.find((c) => c.id === party.crewId)?.name ?? "" };
 }
 
 const styles = StyleSheet.create({

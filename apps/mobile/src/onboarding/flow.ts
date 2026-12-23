@@ -66,6 +66,8 @@ export interface FlowContext {
   /** Signing in to an account that exists asks for it first; a new account comes after the date of birth, so a minor never gets one. */
   accountFirst?: boolean;
   health: boolean;
+  /** An invite link brought them here. Without one nobody is asked for a crew: a night works on its own. */
+  invited: boolean;
   /** A browser tab cannot send local reminders, so the web has no notifications step. */
   notificationsSupported: boolean;
   /** Only the phone asks for its position. */
@@ -84,7 +86,7 @@ export function visibleSteps(context: FlowContext): Step[] {
   steps.push("photo", "consent");
   if (context.health) steps.push("bac");
   steps.push("region");
-  if (context.signedIn) steps.push(...VISIBILITY_STEPS, "crew");
+  if (context.signedIn) steps.push(...VISIBILITY_STEPS, ...(context.invited ? (["crew"] as const) : []));
   if (context.notificationsSupported) steps.push("notifications");
   if (context.locationSupported) steps.push("location");
   steps.push("closing");

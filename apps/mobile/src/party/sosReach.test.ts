@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Crew, LiveParty, Party } from "@/server/crewData";
-import { sosReach } from "./sosReach";
+import type { Translator } from "@/i18n";
+import { fr } from "@/i18n/fr";
+import { peopleText, sosReach } from "./sosReach";
 
 const crew = (id: string, ...names: string[]) => ({ id, members: names.map((n) => ({ id: n, displayName: n })) }) as unknown as Crew;
 const night = (crewId: string, ...going: string[]) => ({
@@ -29,5 +31,16 @@ describe("who the SOS button names", () => {
 
   it("falls back on my crews when nobody is at the party", () => {
     expect(sosReach("me", [crew("a", "me"), crew("b", "me", "Jade")], night("a", "me"))).toEqual(["Jade"]);
+  });
+});
+
+describe("the names on the SOS screen", () => {
+  it("reads as a sentence, and stays short", () => {
+    const fill = (text: string, params: object) => Object.entries(params).reduce((all, [key, value]) => all.replace(`{${key}}`, String(value)), text);
+    const i18n = {
+      t: (_key: string, params: object) => fill(fr.sosAlert.and, params),
+      plural: (_key: string, count: number, params: object) => fill(fr.sosAlert.andOthers.other, { count, ...params }),
+    } as unknown as Translator;
+    expect(["Jade", "Jade Tom", "Jade Tom Inès", "Jade Tom Inès Malik"].map((names) => peopleText(names.split(" "), i18n))).toEqual(["Jade", "Jade et Tom", "Jade, Tom et Inès", "Jade, Tom et 2 autres"]);
   });
 });

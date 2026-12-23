@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as AppleAuthentication from "expo-apple-authentication";
+import { router } from "expo-router";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { StyleSheet, type TextInput } from "react-native";
 import { PROFILE_BOUNDS } from "@crew/bac";
@@ -9,6 +10,7 @@ import { haptic } from "@/motion/haptics";
 import { birthDateText } from "@/onboarding/flow";
 import { appleAvailable, askApple, type AppleResult } from "@/onboarding/appleSignIn";
 import { api, ApiError } from "@/server/api";
+import type { Joined } from "@/server/crewData";
 import { deviceName } from "@/server/device";
 import { failureMessage, serverMessage } from "@/server/errors";
 import { usePendingInvite } from "@/server/pendingInvite";
@@ -54,12 +56,12 @@ function birthParts(birthDate: string | null): DateParts {
   return { year: new Date().getFullYear() - 25, month: 6, day: 15 };
 }
 
-/** Joins, creates or accepts on the new account, before the app switches to it. Returns the crew's name when known. */
-async function carryOn(intent: ArrivalIntent, baseUrl: string, token: string): Promise<string | null> {
+/** Joins, creates or accepts on the new account, before the app switches to it. The name is the crew's, when known; the party is the one a code opened. */
+async function carryOn(intent: ArrivalIntent, baseUrl: string, token: string): Promise<{ crewName: string | null; partyId?: string }> {
   const call = { baseUrl, token, method: "POST" as const };
   if (intent.kind === "join") {
     await api(`/v1/crews/${intent.crewId}/join`, call);
-    return intent.crewName;
+    return { crewName: intent.crewName };
   }
   if (intent.kind === "create") {
     const { name, kind, open, category } = intent.draft;
@@ -67,10 +69,10 @@ async function carryOn(intent: ArrivalIntent, baseUrl: string, token: string): P
       ...call,
       body: { name, kind, open, ...(category ? { category } : {}) },
     });
-    return name;
+    return { crewName: name };
   }
-  await api(`/v1/invites/${encodeURIComponent(intent.code)}/accept`, call);
-  return null;
+  const { partyId } = await api<Joined>(`/v1/invites/${encodeURIComponent(intent.code)}/accept`, call);
+  return { crewName: null, ...(partyId ? { partyId } : {}) };
 }
 
 function doneMessage(intent: ArrivalIntent, crewName: string | null, i18n: Translator): string {
@@ -165,7 +167,7 @@ export function AccountForm({
 
   const emailValid = email.trim() === "" || (EMAIL.test(email.trim()) && newPassword.length >= 10);
   const ready =
-    mode === "create" ? USERNAME.test(username.trim()) && firstName.trim().length > 0 && availability !== "taken" && birthDate !== null && (apple !== null || emailValid) : way === "password" ? login.trim().length >= 3 && password.length > 0 : code.trim().length === 10;
+    mode === "create" ? USERNAME.test(username.trim()) && firstName.trim().length > 0 && availability !== "taken" && (apple !== null || emailValid) : way === "password" ? login.trim().length >= 3 && password.length > 0 : code.trim().length === 10;
 
   /** Keep users on the form and show an error if the device cannot persist a token. */
   const persistAccount = async (account: AccountResponse, url: string, message?: { tone?: "danger"; text: string }): Promise<boolean> => {
@@ -202,9 +204,11 @@ export function AccountForm({
       return;
     }
     let message: { tone?: "danger"; text: string };
+    let partyId: string | undefined;
     try {
-      const crewName = await carryOn(intent, url, account.token);
-      message = { text: doneMessage(intent, crewName, i18n) };
+      const joined = await carryOn(intent, url, account.token);
+      partyId = joined.partyId;
+      message = { text: partyId ? i18n.t("join.joinedParty") : doneMessage(intent, joined.crewName, i18n) };
       if (intent.kind === "create") void AsyncStorage.removeItem("crew-draft:crew:name").catch(() => undefined);
     } catch (error) {
       message = {
@@ -214,12 +218,14 @@ export function AccountForm({
         }),
       };
     }
-    if (!(await persistAccount(account, url, message))) return;
+    // Used up before the session exists: nothing else may accept it a second time.
     if (intent.kind === "code") usePendingInvite.setState({ invite: null });
+    if (!(await persistAccount(account, url, message))) return;
     if (message.tone) haptic.error();
     else haptic.confirmed();
-    showToast({ tone: message.tone, message: message.text });
+    if (!partyId) showToast({ tone: message.tone, message: message.text });
     onAuthenticated?.();
+    if (partyId) router.navigate({ pathname: "/live", params: { id: partyId } });
   };
 
   const retryPersist = async () => {
@@ -228,7 +234,6 @@ export function AccountForm({
     setProblem(null);
     const { account, url, message } = pendingSave;
     if (!(await persistAccount(account, url, message))) return;
-    if (intent?.kind === "code") usePendingInvite.setState({ invite: null });
     if (message) showToast({ tone: message.tone, message: message.text });
     haptic.confirmed();
     onAuthenticated?.();
@@ -236,6 +241,12 @@ export function AccountForm({
 
   const submit = async () => {
     if (!ready || busy) return;
+    // The wheel shows a date before anyone touched it: the tap says what is missing.
+    if (mode === "create" && birthDate === null) {
+      haptic.error();
+      setProblem({ field: "form", message: i18n.t("journey.birthMissing") });
+      return;
+    }
     const url = mode === "signin" && way === "code" && linkServer ? linkServer : server;
     if (!url) {
       setProblem({ field: "form", message: i18n.t("arrival.pickServerFirst") });
@@ -414,7 +425,10 @@ export function AccountForm({
                   month: i18n.t("journey.birthMonth"),
                   year: i18n.t("journey.birthYear"),
                 }}
-                onChange={(next) => setOwnBirth(birthDateText(next.year, next.month, next.day))}
+                onChange={(next) => {
+                  setProblem(null);
+                  setOwnBirth(birthDateText(next.year, next.month, next.day));
+                }}
               />
             </Panel>
           )}
@@ -477,7 +491,11 @@ export function AccountForm({
               />
             ) : null}
           </Panel>
-          {problem?.field === "form" ? <Text color={theme.danger}>{problem.message}</Text> : null}
+          {problem?.field === "form" ? (
+            <Text color={theme.danger} accessibilityLiveRegion="assertive">
+              {problem.message}
+            </Text>
+          ) : null}
           <Button label={i18n.t("arrival.accountCta")} height={56} disabled={!ready} loading={busy} onPress={() => void submit()} />
           <Button
             label={i18n.t("arrival.haveAccount")}

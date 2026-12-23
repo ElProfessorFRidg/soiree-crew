@@ -1,7 +1,7 @@
 import { unlink } from "node:fs/promises";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { assertCrewMember, HttpError, requireUser, type Context } from "../context";
+import { assertCrewMember, HttpError, PART_OF_PARTY, requireUser, type Context } from "../context";
 import { newId } from "../crypto";
 import type { Db } from "../db";
 import { RateLimiter } from "../ratelimit";
@@ -48,13 +48,13 @@ async function resolveTarget(ctx: Context, kind: ReportKind, id: string, reporte
       return { authorId: id, crewIds: crews.map((c) => c.crew_id) };
     }
     case "party":
-      return crewOnly(await one("select p.created_by as author, p.crew_id from parties p join crew_members m on m.crew_id = p.crew_id and m.user_id = $2 where p.id = $1"));
+      return crewOnly(await one(`select p.created_by as author, ${WHO_JUDGES} from parties p where p.id = $1 and ${PART_OF_PARTY("p", "$2")}`));
     case "venue":
       return crewOnly(await one("select v.created_by as author, v.crew_id from venues v join crew_members m on m.crew_id = v.crew_id and m.user_id = $2 where v.id = $1"));
     case "quote":
       return crewOnly(
         await one(
-          "select q.added_by as author, p.crew_id from party_quotes q join parties p on p.id = q.party_id join crew_members m on m.crew_id = p.crew_id and m.user_id = $2 where q.id = $1",
+          `select q.added_by as author, ${WHO_JUDGES} from party_quotes q join parties p on p.id = q.party_id where q.id = $1 and ${PART_OF_PARTY("p", "$2")}`,
         ),
       );
     case "card":
@@ -64,12 +64,12 @@ async function resolveTarget(ctx: Context, kind: ReportKind, id: string, reporte
       return { authorId: (await one(`select r.user_id as author, null as crew_id from place_reviews r where r.id = $1 and ${reviewVisibleTo("r", "$2")}`)).author, crewIds: [] };
     case "photo": {
       const album = (
-        await ctx.db.query<{ author: string; crew_id: string }>(
-          "select ph.user_id as author, p.crew_id from photos ph join parties p on p.id = ph.party_id join crew_members m on m.crew_id = p.crew_id and m.user_id = $2 where ph.id = $1",
+        await ctx.db.query<{ author: string; crew_id: string | null }>(
+          `select ph.user_id as author, ${WHO_JUDGES} from photos ph join parties p on p.id = ph.party_id where ph.id = $1 and ${PART_OF_PARTY("p", "$2")}`,
           [id, reporterId],
         )
       )[0];
-      if (album) return { authorId: album.author, crewIds: [album.crew_id] };
+      if (album) return { authorId: album.author, crewIds: album.crew_id ? [album.crew_id] : [] };
       return {
         authorId: (await one(`select ph.user_id as author, null as crew_id from review_photos ph join place_reviews r on r.id = ph.review_id where ph.id = $1 and ${reviewVisibleTo("r", "$2")}`)).author,
         crewIds: [],
@@ -77,6 +77,9 @@ async function resolveTarget(ctx: Context, kind: ReportKind, id: string, reporte
     }
   }
 }
+
+/** The crew's admins judge what its own people report. Without a crew, or from a guest, it is the operator's: the host may be the one reported. */
+const WHO_JUDGES = `case when exists (select 1 from crew_members j join crews k on k.id = j.crew_id and k.saved where j.crew_id = p.crew_id and j.user_id = $2) then p.crew_id end as crew_id`;
 
 /** PROF-04: the same audience rule as the place page, as SQL. */
 function reviewVisibleTo(alias: string, viewer: string): string {

@@ -4,8 +4,9 @@ import { api } from "@/server/api";
 /** JOY-01: the last cheers this phone was part of, from its own knock or the other phone's. */
 export const useCheers = create<{ last: { withName: string; proof: boolean; at: number } | null }>(() => ({ last: null }));
 
-export async function knock(crewId: string): Promise<void> {
-  const res = await api<{ matched: boolean; withName?: string; proof?: boolean }>("/v1/cheers", { method: "POST", body: { crewId } });
+/** With the party, two guests of it can cheers too. */
+export async function knock(crewId: string, partyId?: string): Promise<void> {
+  const res = await api<{ matched: boolean; withName?: string; proof?: boolean }>("/v1/cheers", { method: "POST", body: { crewId, ...(partyId ? { partyId } : {}) } });
   if (res.matched) useCheers.setState({ last: { withName: res.withName ?? "", proof: Boolean(res.proof), at: Date.now() } });
 }
 

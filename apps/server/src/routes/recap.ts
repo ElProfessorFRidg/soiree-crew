@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { BacSimulation, distributionVolume, type BodyProfile } from "@crew/bac";
-import { HttpError, requireUser, type Context } from "../context";
+import { HttpError, PART_OF_PARTY, requireUser, type Context } from "../context";
 import { intakeOf } from "../nightWatch";
 import { assertPublishable } from "../posting";
 import { RateLimiter } from "../ratelimit";
@@ -43,11 +43,12 @@ interface PartyRow {
   starts_at: number;
   ends_at: number;
   closed_at: number | null;
+  without_crew: boolean;
 }
 
 async function partyForMember(ctx: Context, partyId: string, userId: string): Promise<PartyRow> {
   const rows = await ctx.db.query<PartyRow>(
-    "select p.* from parties p join crew_members c on c.crew_id = p.crew_id and c.user_id = $2 where p.id = $1",
+    `select p.* from parties p where p.id = $1 and ${PART_OF_PARTY("p", "$2")}`,
     [partyId, userId],
   );
   if (!rows[0]) throw new HttpError(404, "not_found");
@@ -55,15 +56,15 @@ async function partyForMember(ctx: Context, partyId: string, userId: string): Pr
 }
 
 export function recapRoutes(app: FastifyInstance, ctx: Context): void {
-  /** Closed parties of my crews, newest first: recaps are kept (O-41). */
+  /** Closed parties of my crews, and the ones I went to as a guest, newest first: recaps are kept (O-41). */
   app.get("/v1/recaps", async (request) => {
     const user = requireUser(request);
     const rows = await ctx.db.query<PartyRow & { going: number; seen: number | null }>(
       `select p.*, (select count(*)::int from party_members g where g.party_id = p.id and g.response = 'going') as going, m.recap_seen_at as seen
        from parties p
-       join crew_members c on c.crew_id = p.crew_id and c.user_id = $1
        left join party_members m on m.party_id = p.id and m.user_id = $1
        where p.closed_at is not null
+         and ${PART_OF_PARTY("p", "$1")}
        order by p.starts_at desc limit 60`,
       [user.id],
     );
@@ -140,14 +141,14 @@ export function recapRoutes(app: FastifyInstance, ctx: Context): void {
       ).map((r) => r.user_id),
     );
     const partyDrinks = drinkRows.filter((d) => d.party_id === party.id);
-    const present = members.filter(
-      (m) =>
-        partyDrinks.some((d) => d.user_id === m.user_id) ||
-        waterRows.some((w) => w.user_id === m.user_id) ||
-        checkIns.some((c) => c.user_id === m.user_id) ||
-        gamePlayers.has(m.user_id) ||
-        (m.last_activity_at !== null && m.last_activity_at >= party.starts_at),
-    );
+    const active = (m: (typeof members)[number]) =>
+      partyDrinks.some((d) => d.user_id === m.user_id) ||
+      waterRows.some((w) => w.user_id === m.user_id) ||
+      checkIns.some((c) => c.user_id === m.user_id) ||
+      gamePlayers.has(m.user_id) ||
+      (m.last_activity_at !== null && m.last_activity_at >= party.starts_at);
+    // Nobody is invited to a night without a crew: who is in it scanned its code.
+    const present = members.filter((m) => active(m) || party.without_crew);
 
     const firstDrink = partyDrinks[0]?.consumed_at;
     const from = Math.min(party.starts_at, firstDrink ?? party.starts_at);
@@ -161,7 +162,7 @@ export function recapRoutes(app: FastifyInstance, ctx: Context): void {
     );
     // N-07: levels and curves are for the people who were there. A crew mate who stayed home sees
     // the night (names, drinks, photos) but not anyone's blood alcohol.
-    const attended = present.some((m) => m.user_id === user.id);
+    const attended = present.some((m) => m.user_id === user.id && active(m));
     const participants = present.map((m) => {
       const mine = drinkRows.filter((d) => d.user_id === m.user_id);
       const intakes = mine.map((d) => intakeOf(ctx, d));

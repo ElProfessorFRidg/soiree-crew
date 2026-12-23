@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { formatMoney } from "@crew/money";
 import { logWater } from "@/drinks/actions";
+import { KeepGroup, useCanKeep } from "@/party/KeepGroup";
 import { useT } from "@/i18n";
 import { useCrewNames } from "@/crew/names";
 import { formatClock } from "@/i18n/format";
@@ -54,6 +55,7 @@ export default function MorningScreen() {
       .catch(() => undefined);
   }, [id]);
   const crewName = useCrewNames(recap?.party.crewId);
+  const canKeep = useCanKeep(id);
 
   useEffect(() => {
     void fetchRecap(id)
@@ -142,6 +144,8 @@ export default function MorningScreen() {
         </View>
       ))}
       {poolId ? <Button label={i18n.t("morning.seePool")} variant="outline" height={44} onPress={() => router.push({ pathname: "/pool", params: { id: poolId } })} /> : null}
+
+      {canKeep ? <KeepGroup partyId={id} /> : null}
 
       <Alibi names={(recap?.participants ?? []).filter((p) => p.userId !== me).map((p) => crewName(p.userId, p.name))} />
 

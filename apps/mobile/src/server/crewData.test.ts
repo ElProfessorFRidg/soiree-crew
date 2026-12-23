@@ -42,7 +42,7 @@ beforeEach(() => {
 describe("a write the server took, when the refresh after it fails", () => {
   it("is not reported as a failure", async () => {
     await expect(createCrew("Les nuls")).resolves.toBe("new");
-    await expect(acceptInvite("abcd1234")).resolves.toBe("c");
+    await expect(acceptInvite("abcd1234")).resolves.toMatchObject({ crewId: "c" });
     await expect(leaveCrew("c")).resolves.toBeUndefined();
     expect(useCrewData.getState().crews).toEqual([]);
   });

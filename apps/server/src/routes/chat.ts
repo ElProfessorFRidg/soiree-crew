@@ -128,7 +128,7 @@ async function ensureConversations(ctx: Context, userId: string): Promise<void> 
   const now = ctx.now();
   await ctx.db.query(
     `insert into conversations (id, kind, crew_id, created_at)
-     select gen_random_uuid(), 'crew', m.crew_id, $2 from crew_members m where m.user_id = $1
+     select gen_random_uuid(), 'crew', m.crew_id, $2 from crew_members m join crews k on k.id = m.crew_id and k.saved where m.user_id = $1
      on conflict do nothing`,
     [userId, now],
   );
@@ -243,8 +243,10 @@ export function chatRoutes(app: FastifyInstance, ctx: Context): void {
     const other = uuid.parse(request.params.id);
     const shared = await ctx.db.query(
       `select 1 from crew_members a join crew_members b on a.crew_id = b.crew_id where a.user_id = $1 and b.user_id = $2
-       union select 1 from friendships where user_a = least($1::uuid, $2::uuid) and user_b = greatest($1::uuid, $2::uuid) and status = 'accepted'`,
-      [user.id, other],
+       union select 1 from friendships where user_a = least($1::uuid, $2::uuid) and user_b = greatest($1::uuid, $2::uuid) and status = 'accepted'
+       union select 1 from party_members x join party_members y on y.party_id = x.party_id and y.response = 'going' and y.user_id = $2 join parties p on p.id = x.party_id
+         where x.user_id = $1 and x.response = 'going' and coalesce(p.closed_at, p.ends_at) >= $3`,
+      [user.id, other, ctx.now() - PARTY_OPEN_AFTER_END_MS],
     );
     if (!shared.length && other !== user.id) throw new HttpError(404, "not_found");
     const rows = await ctx.db.query<{ id: string; signature_key: string; created_at: number }>(

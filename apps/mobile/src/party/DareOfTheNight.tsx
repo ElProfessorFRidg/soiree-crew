@@ -27,7 +27,8 @@ export function DareOfTheNight({ now }: { now: number }) {
   const i18n = useT();
   const live = useLiveParty();
   const boundary = useAppStore((state) => state.preferences.dayBoundaryHour);
-  const crewId = live?.party.crewId;
+  // The cards are the crew's own: a guest gets the app's deck.
+  const crewId = live && !live.party.guest && !live.party.withoutCrew ? live.party.crewId : undefined;
   const cards = useCrewCards((state) => (crewId ? state.byCrew[crewId] : undefined));
   useEffect(() => {
     if (crewId) void refreshCrewCards(crewId).catch(() => undefined);

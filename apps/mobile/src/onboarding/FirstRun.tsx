@@ -6,7 +6,7 @@ import { breathRatio, countryRules, drivingLimit, formatBacValue } from "@crew/u
 import { useT } from "@/i18n";
 import { easings } from "@/motion/easing";
 import { haptic } from "@/motion/haptics";
-import { useCrewData } from "@/server/crewData";
+import { useCrewData, useLiveParty } from "@/server/crewData";
 import { useAppStore } from "@/state/store";
 import { useTheme } from "@/theme";
 import { Button, IconButton } from "@/ui/Button";
@@ -101,7 +101,9 @@ export function FirstRunChecklist() {
   const invitedAt = useAppStore((state) => state.firstRun.invitedAt);
   const playedAt = useAppStore((state) => state.firstRun.playedAt);
   const crewHasFriend = useCrewData((state) => state.crews.some((crew) => crew.members.length > 1));
-  const state = { hasLogged, invited: invitedAt !== null || crewHasFriend, played: playedAt !== null };
+  const live = useLiveParty();
+  const joined = (live?.live?.members ?? []).filter((m) => m.response === "going").length > 1;
+  const state = { hasLogged, invited: invitedAt !== null || crewHasFriend || joined, played: playedAt !== null };
   if (!shown || checklistDone(state)) return null;
   return (
     <Animated.View entering={enter} exiting={leave} layout={LinearTransition.duration(duration.reorder).easing(easings.reorder)}>
@@ -117,7 +119,7 @@ export function FirstRunChecklist() {
           label={i18n.t("firstRun.itemDrink")}
           onPress={() => router.push(canLog ? "/add-drink" : "/health-consent")}
         />
-        <ChecklistItem done={state.invited} label={i18n.t("firstRun.itemInvite")} onPress={() => router.push("/(tabs)/crew")} />
+        <ChecklistItem done={state.invited} label={i18n.t("firstRun.itemInvite")} onPress={() => router.push(live ? { pathname: "/live", params: { id: live.party.id } } : "/new-party")} />
         <ChecklistItem done={state.played} label={i18n.t("firstRun.itemGame")} onPress={() => router.push("/(tabs)/games")} />
       </Panel>
     </Animated.View>

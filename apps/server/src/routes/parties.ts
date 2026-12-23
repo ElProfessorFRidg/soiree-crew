@@ -5,6 +5,7 @@ import { assertCrewMember, HttpError, requireUser, type Context } from "../conte
 import { assertPublishable } from "../posting";
 import { intakeOf, PRE_PARTY_MS, sweepParty, tellUnwell } from "../nightWatch";
 import { notifyRecapReady } from "../notifications/producers";
+import { newId } from "../crypto";
 import { bringInMyNight } from "../lateDrinks";
 import { checkedPlace, PARTY_WITH_PLACE, placeView, type PlaceColumns } from "../partyPlace";
 import { partyPlaceSchema, partySchema, responseSchema } from "../schemas";
@@ -18,6 +19,7 @@ const MAX_PARTY_MS = 18 * HOUR_MS;
 const MAX_TRIP_MS = 10 * 24 * HOUR_MS;
 
 interface PartyRow extends PlaceColumns {
+  crew_saved: boolean;
   id: string;
   crew_id: string;
   name: string;
@@ -47,6 +49,8 @@ function partyView(row: PartyRow, now: number) {
     // COM-05: the place where the hosts opened the party to join requests, if they did.
     openVenueId: row.open_venue_id ?? null,
     place: placeView(row),
+    // No crew behind this party: its people are the ones who said they are there.
+    withoutCrew: !row.crew_saved,
   };
 }
 
@@ -69,8 +73,8 @@ async function closeEnded(ctx: Context): Promise<void> {
 export async function loadPartyForMember(ctx: Context, partyId: string, userId: string): Promise<PartyRow> {
   const rows = await ctx.db.query<PartyRow>(
     `select ${PARTY_WITH_PLACE} from parties p where p.id = $1 and (
-       exists (select 1 from crew_members c where c.crew_id = p.crew_id and c.user_id = $2)
-       or exists (select 1 from party_members g where g.party_id = p.id and g.user_id = $2 and g.guest))`,
+       (not p.without_crew and exists (select 1 from crew_members c where c.crew_id = p.crew_id and c.user_id = $2))
+       or exists (select 1 from party_members g where g.party_id = p.id and g.user_id = $2 and (g.guest or p.without_crew)))`,
     [partyId, userId],
   );
   if (!rows[0]) throw new HttpError(404, "not_found");
@@ -90,7 +94,7 @@ export function partyRoutes(app: FastifyInstance, ctx: Context): void {
   app.post("/v1/parties", async (request, reply) => {
     const user = requireUser(request);
     const input = partySchema.parse(request.body);
-    await assertCrewMember(ctx, input.crewId, user.id);
+    if (input.crewId) await assertCrewMember(ctx, input.crewId, user.id);
     // COM-08: the party name is read by the whole crew.
     await assertPublishable(ctx, user.id, [input.name]);
     const span = input.endsAt - input.startsAt;
@@ -98,23 +102,32 @@ export function partyRoutes(app: FastifyInstance, ctx: Context): void {
     const now = ctx.now();
     const existing = await ctx.db.query("select 1 from parties where id = $1", [input.id]);
     if (existing.length) throw new HttpError(409, "exists");
-    const place = await checkedPlace(ctx, { id: input.id, crew_id: input.crewId }, input.place);
+    const crewId = input.crewId ?? newId();
     await ctx.db.transaction(async (tx) => {
+      if (!input.crewId) {
+        await tx.query(
+          `insert into crews (id, name, created_by, created_at, saved, time_zone) values ($1, $2, $3, $4, false,
+             coalesce((select time_zone from users where id = $3), (select c.time_zone from crew_members m join crews c on c.id = m.crew_id and c.saved where m.user_id = $3 order by m.joined_at limit 1), 'Europe/Paris'))`,
+          [crewId, input.name.slice(0, 40), user.id, now],
+        );
+        await tx.query("insert into crew_members (crew_id, user_id, role, joined_at) values ($1, $2, 'admin', $3)", [crewId, user.id, now]);
+      }
+      const place = await checkedPlace(tx, { id: input.id, crew_id: crewId }, input.place);
       await tx.query(
-        `insert into parties (id, crew_id, name, mood, kind, starts_at, ends_at, created_by, created_at, place_kind, place_venue_id, place_host_id)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-        [input.id, input.crewId, input.name, input.mood, input.kind, input.startsAt, input.endsAt, user.id, now, ...place],
+        `insert into parties (id, crew_id, name, mood, kind, starts_at, ends_at, created_by, created_at, without_crew, place_kind, place_venue_id, place_host_id)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+        [input.id, crewId, input.name, input.mood, input.kind, input.startsAt, input.endsAt, user.id, now, !input.crewId, ...place],
       );
       // The whole crew is invited; the creator is going.
       await tx.query(
         `insert into party_members (party_id, user_id, response)
          select $1, m.user_id, case when m.user_id = $2 then 'going' else 'invited' end from crew_members m where m.crew_id = $3`,
-        [input.id, user.id, input.crewId],
+        [input.id, user.id, crewId],
       );
       await bringInMyNight(tx, input.id, user.id, now);
     });
-    const members = await ctx.db.query<{ user_id: string }>("select user_id from crew_members where crew_id = $1", [input.crewId]);
-    ctx.live.notify(members.map((m) => m.user_id), { type: "crew.changed", crewId: input.crewId });
+    const members = await ctx.db.query<{ user_id: string }>("select user_id from crew_members where crew_id = $1", [crewId]);
+    ctx.live.notify(members.map((m) => m.user_id), { type: "crew.changed", crewId });
     const rows = await ctx.db.query<PartyRow>(`select ${PARTY_WITH_PLACE} from parties p where p.id = $1`, [input.id]);
     // QOL-17: a party launched now tells the rest of the crew. A failure never fails the creation.
     await notifyPartyStarted(ctx, rows[0]!).catch(() => undefined);
@@ -247,7 +260,9 @@ export function partyRoutes(app: FastifyInstance, ctx: Context): void {
     if (party.closed_at !== null || party.ends_at < ctx.now()) throw new HttpError(409, "party_closed");
     const going = await ctx.db.query("select 1 from party_members where party_id = $1 and user_id = $2 and response = 'going'", [party.id, user.id]);
     if (!going.length) throw new HttpError(403, "forbidden");
-    await ctx.db.query("update parties set place_kind = $2, place_venue_id = $3, place_host_id = $4 where id = $1", [party.id, ...(await checkedPlace(ctx, party, place))]);
+    // Whoever is at home is not asked whether they got home: a guest only says that of themself.
+    if (place?.kind === "home" && place.hostId && place.hostId !== user.id && party.created_by !== user.id) await assertCrewMember(ctx, party.crew_id, user.id);
+    await ctx.db.query("update parties set place_kind = $2, place_venue_id = $3, place_host_id = $4 where id = $1", [party.id, ...(await checkedPlace(ctx.db, party, place))]);
     ctx.live.notify(await partyAudience(ctx, party), { type: "party.changed", partyId: party.id });
     return { place: placeView(await loadPartyForMember(ctx, party.id, user.id)) };
   });

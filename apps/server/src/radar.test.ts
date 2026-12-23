@@ -92,13 +92,13 @@ describe("SOS (N-28)", () => {
     expect(answers.map((a) => a.statusCode)).toEqual([201, 201, 201]);
     const { ids } = answers[0]!.json() as { ids: string[] };
     expect(ids).toHaveLength(2);
-    for (const answer of answers) expect(answer.json()).toEqual({ ids });
+    for (const answer of answers) expect(answer.json()).toEqual({ ids, reached: ["malik"] });
     expect(await db.query("select 1 from sos_alerts")).toHaveLength(2);
     expect(await heardBy(malik)).toBe(2);
 
     // A retry still in the queue once the alert is over does not start it again.
     for (const alert of ids) await app.inject({ method: "POST", url: `/v1/sos/${alert}/resolve`, headers: malik.auth });
-    expect((await sos(jade, { id })).json()).toEqual({ ids });
+    expect((await sos(jade, { id })).json()).toEqual({ ids, reached: ["malik"] });
     expect(((await app.inject({ method: "GET", url: "/v1/sos", headers: malik.auth })).json() as { alerts: unknown[] }).alerts).toEqual([]);
 
     // The id only means something for the person who sent it.

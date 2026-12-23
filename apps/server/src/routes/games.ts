@@ -1,7 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { GameWin } from "@crew/territory";
-import { assertCrewMember, HttpError, requireUser, type Context } from "../context";
+import { assertCrewMember, belongingTo, HttpError, requireUser, type Context } from "../context";
+import { partyAudience } from "./parties";
 import type { Db } from "../db";
 import { RateLimiter } from "../ratelimit";
 import { updateBoss } from "../territory";
@@ -106,23 +107,23 @@ export function gameRoutes(app: FastifyInstance, ctx: Context): void {
       return reply.status(200).send({ id: input.id, winnerId: existing[0].winner_id, venueId: existing[0].venue_id, takeover: null });
     }
     posts.check(user.id);
-    await assertCrewMember(ctx, input.crewId, user.id);
+    const ids = input.members.map((m) => m.userId);
+    const people = await belongingTo(ctx, user.id, input.crewId, input.partyId, [...ids, user.id]);
+    if (!people.has(user.id)) throw new HttpError(404, "not_found");
     const now = ctx.now();
     if (input.playedAt > now + 5 * 60_000 || input.playedAt < now - 48 * HOUR_MS) throw new HttpError(400, "invalid");
     const playedAt = Math.min(input.playedAt, now);
 
-    const ids = input.members.map((m) => m.userId);
     if (new Set(ids).size !== ids.length) throw new HttpError(400, "invalid");
-    if (ids.length) {
-      const inCrew = await ctx.db.query<{ user_id: string }>("select user_id from crew_members where crew_id = $1 and user_id = any($2::uuid[])", [input.crewId, ids]);
-      if (inCrew.length !== ids.length) throw new HttpError(403, "not_member");
-    }
+    if (ids.some((id) => !people.has(id))) throw new HttpError(403, "not_member");
     if (input.members.length + input.guests.length < 2) throw new HttpError(400, "invalid");
 
     if (input.partyId) {
       const going = await ctx.db.query(
-        "select 1 from parties p join party_members m on m.party_id = p.id and m.user_id = $2 and m.response = 'going' where p.id = $1 and p.crew_id = $3",
-        [input.partyId, user.id, input.crewId],
+        // A guest writes on this crew's board for that night only, give or take a game before and after.
+        `select 1 from parties p join party_members m on m.party_id = p.id and m.user_id = $2 and m.response = 'going' where p.id = $1 and p.crew_id = $3
+           and (not m.guest or $4::bigint between p.starts_at - $5::bigint and coalesce(p.closed_at, p.ends_at) + $5::bigint)`,
+        [input.partyId, user.id, input.crewId, playedAt, 3 * HOUR_MS],
       );
       if (!going.length) throw new HttpError(403, "not_going");
     }
@@ -139,6 +140,9 @@ export function gameRoutes(app: FastifyInstance, ctx: Context): void {
     // A record belongs to a member who played; the count is the phone's tally, shown, never scored.
     const record = input.record && ids.includes(input.record.userId) ? input.record : null;
 
+    // TER-02 counts a game between two people of the crew: its guests are players, not members.
+    const ofCrew = await ctx.db.query("select 1 from crew_members m join crews c on c.id = m.crew_id and c.saved where m.crew_id = $1 and m.user_id = any($2::uuid[])", [input.crewId, ids]);
+
     await ctx.db.transaction(async (tx) => {
       await tx.query(
         `insert into game_results (id, crew_id, party_id, venue_id, game_id, recorded_by, winner_id, players, members, guests, record_key, record_user_id, record_count, played_at, created_at)
@@ -152,8 +156,8 @@ export function gameRoutes(app: FastifyInstance, ctx: Context): void {
           user.id,
           winnerId,
           input.members.length + input.guests.length,
-          input.members.length,
-          input.guests.length,
+          ofCrew.length,
+          input.members.length - ofCrew.length + input.guests.length,
           record?.key ?? null,
           record?.userId ?? null,
           record?.count ?? null,
@@ -170,7 +174,7 @@ export function gameRoutes(app: FastifyInstance, ctx: Context): void {
     // push: game.won.takeover (the crown moved because of a game won at the venue)
     const members = await ctx.db.query<{ user_id: string }>("select user_id from crew_members where crew_id = $1", [input.crewId]);
     ctx.live.notify(members.map((m) => m.user_id), { type: "crew.changed", crewId: input.crewId });
-    if (input.partyId) ctx.live.notify(members.map((m) => m.user_id), { type: "party.changed", partyId: input.partyId });
+    if (input.partyId) ctx.live.notify(await partyAudience(ctx, { id: input.partyId, crew_id: input.crewId }), { type: "party.changed", partyId: input.partyId });
     return reply.status(201).send({ id: input.id, winnerId, venueId, takeover: takeover ? { bossId: takeover.bossId, takenFrom: takeover.takenFrom } : null });
   });
 

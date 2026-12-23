@@ -212,9 +212,9 @@ export default function SosScreen() {
               />
             </Svg>
             <View style={[styles.core, { backgroundColor: theme.danger }]}>
-              <Icon name="phone" size={40} color={theme.onAccent} />
+              <Icon name={alerts ? "alert" : "phone"} size={40} color={theme.onAccent} />
               <Text variant="h2" color={theme.onAccent}>
-                {primary}
+                {alerts ? i18n.t("sosAlert.disc") : primary}
               </Text>
             </View>
           </Pressable>
@@ -227,7 +227,7 @@ export default function SosScreen() {
                   ? i18n.t("sosAlert.tapToAlert")
                   : i18n.t("sos.tap", { number: primary })
             }
-            icon="phone"
+            icon={alerts ? "alert" : "phone"}
             variant="danger"
             height={104}
             fontSize={24}
