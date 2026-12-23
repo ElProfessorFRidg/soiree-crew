@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { seededRandom } from "../random";
 import { players } from "../testing";
-import { QUICK_DRAW_SIPS, QUICK_DRAW_TIME_MS, createQuickDraw, quickDrawReducer, timeLeftMs, type QuickDrawAction, type QuickDrawState } from "./quickDraw";
+import { QUICK_DRAW_SIPS, QUICK_DRAW_TIME_MS, createQuickDraw, nextDrawer, quickDrawReducer, timeLeftMs, type QuickDrawAction, type QuickDrawState } from "./quickDraw";
 
 const content = { normal: ["a cat", "a hat", "a bat"], hard: ["a map"], extreme: ["an idea"] };
 const rng = seededRandom(61);
@@ -75,6 +75,33 @@ describe("Quick Draw", () => {
     state = act(state, { type: "removePlayer", playerId: "p4" });
     expect(state.phase).toBe("end");
     expect(state.endReason).toBe("completed");
+  });
+
+  it("takes a wrong name back: points, turn and clock", () => {
+    const drawing = act(start(4), { type: "start" }, { type: "tick", deltaMs: 12_000 });
+    const back = act(drawing, { type: "found", guesserId: "p3" }, { type: "undoFound" });
+    expect(back).toMatchObject({ phase: "drawing", elapsedMs: 12_000, guesserId: null, drawn: { p1: 0 }, scores: { p1: 0, p3: 0 } });
+    expect(act(back, { type: "found", guesserId: "p2" }).scores).toEqual({ p1: 1, p2: 1, p3: 0 });
+    // The wrong one may have left since, the person who draws may not.
+    expect(act(drawing, { type: "found", guesserId: "p3" }, { type: "removePlayer", playerId: "p3" }, { type: "undoFound" }).phase).toBe("drawing");
+    expect(act(drawing, { type: "found", guesserId: "p3" }, { type: "removePlayer", playerId: "p1" }, { type: "undoFound" }).phase).toBe("found");
+    expect(act(drawing, { type: "undoFound" })).toBe(drawing);
+  });
+
+  it("says who draws next, before and after the turn is decided", () => {
+    let state = start(4);
+    const said: (string | undefined)[] = [];
+    while (state.phase !== "end") {
+      const before = nextDrawer(state)?.id;
+      state = act(state, ...timeUp);
+      expect(nextDrawer(state)?.id).toBe(before);
+      said.push(before);
+      state = act(state, { type: "next" });
+      if (before) expect(drawerOf(state)).toBe(before);
+    }
+    expect(said).toEqual(["p2", "p3", "p4", undefined]);
+    // They leave on the result: whoever sat after them is still the one.
+    expect(nextDrawer(act(start(4), ...timeUp, { type: "removePlayer", playerId: "p1" }))?.id).toBe("p2");
   });
 
   it("plays two full rounds in seat order", () => {

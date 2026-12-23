@@ -47,3 +47,9 @@ export const dives = (by: number) =>
   })
     .duration(scaled(180))
     .reduceMotion(ReduceMotion.System);
+
+/** A panel that goes back out by the edge it came from. */
+export const slidesOut = ({ x = 0, y = 0 }: { x?: number; y?: number }) =>
+  new Keyframe({ from: { transform: [{ translateX: 0 }, { translateY: 0 }] }, to: { transform: [{ translateX: x }, { translateY: y }], easing: Easing.bezier(0.5, 0, 1, 0.8) } })
+    .duration(scaled(190))
+    .reduceMotion(ReduceMotion.System);

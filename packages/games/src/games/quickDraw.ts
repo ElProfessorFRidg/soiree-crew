@@ -58,6 +58,8 @@ export type QuickDrawAction =
   | { type: "start" }
   | { type: "tick"; deltaMs: number }
   | { type: "found"; guesserId: string }
+  /** The wrong name was touched: the points and the turn are given back, and the clock goes on from where it was. */
+  | { type: "undoFound" }
   | { type: "next" }
   | { type: "removePlayer"; playerId: string }
   | { type: "addPlayer"; player: Player }
@@ -101,26 +103,39 @@ export function timeLeftMs(state: QuickDrawState): number {
   return Math.max(0, state.timeLimitMs - state.elapsedMs);
 }
 
+/** The seat of whoever has drawn least, in seat order after the last drawer. Null when everyone has had their turns. */
+function nextSeat({ order: { players, turn }, drawerId, turnsEach }: QuickDrawState, drawn: QuickDrawState["drawn"]): number | null {
+  // When the drawer left, the turn already points at the player after them.
+  const from = players[turn]?.id === drawerId ? turn + 1 : turn;
+  let next: { seat: number; turns: number } | null = null;
+  for (let step = 0; step < players.length; step++) {
+    const seat = (from + step) % players.length;
+    const turns = drawn[(players[seat] as Player).id] ?? 0;
+    if (turns < turnsEach && (!next || turns < next.turns)) next = { seat, turns };
+  }
+  return next?.seat ?? null;
+}
+
+/** Who draws after this turn, or null when it is the last one. */
+export function nextDrawer(state: QuickDrawState): Player | null {
+  const open = state.phase === "ready" || state.phase === "drawing";
+  const seat = nextSeat(state, open && state.drawerId !== null ? countTurn(state, state.drawerId) : state.drawn);
+  return seat === null ? null : (state.order.players[seat] ?? null);
+}
+
 /**
  * Hands the pen to whoever has drawn least, in seat order after the last drawer, or ends the game when
  * everyone has had their turns. Counting per person keeps this right when someone leaves or joins.
  */
 function passPen(state: QuickDrawState, rng: Random): QuickDrawState {
-  const { players, turn } = state.order;
-  // When the drawer left, the turn already points at the player after them.
-  const from = currentPlayer(state.order)?.id === state.drawerId ? turn + 1 : turn;
-  let next: { seat: number; turns: number } | null = null;
-  for (let step = 0; step < players.length; step++) {
-    const seat = (from + step) % players.length;
-    const turns = state.drawn[(players[seat] as Player).id] ?? 0;
-    if (turns < state.turnsEach && (!next || turns < next.turns)) next = { seat, turns };
-  }
-  if (!next) return { ...state, phase: "end", endReason: "completed", lastPenalties: [] };
+  const { players } = state.order;
+  const seat = nextSeat(state, state.drawn);
+  if (seat === null) return { ...state, phase: "end", endReason: "completed", lastPenalties: [] };
   const { word, words } = drawWord(state, rng);
   return {
     ...state,
-    order: { players, turn: next.seat },
-    drawerId: (players[next.seat] as Player).id,
+    order: { players, turn: seat },
+    drawerId: (players[seat] as Player).id,
     turnNumber: state.turnNumber + 1,
     word,
     words,
@@ -164,6 +179,13 @@ export function quickDrawReducer(state: QuickDrawState, action: QuickDrawAction,
       // A point each: the one who found it and the one who drew it well enough.
       const scores = { ...state.scores, [action.guesserId]: (state.scores[action.guesserId] ?? 0) + 1, [drawer.id]: (state.scores[drawer.id] ?? 0) + 1 };
       return { ...state, phase: "found", guesserId: action.guesserId, drawn: countTurn(state, drawer.id), scores, lastPenalties: [] };
+    }
+    case "undoFound": {
+      const { drawerId, guesserId, scores, drawn } = state;
+      // Without the person who was drawing there is nothing to go back to.
+      if (state.phase !== "found" || !drawerId || !guesserId || currentPlayer(state.order)?.id !== drawerId) return state;
+      const less = (tally: Readonly<Record<string, number>>, id: string) => ({ ...tally, [id]: Math.max(0, (tally[id] ?? 0) - 1) });
+      return { ...state, phase: "drawing", guesserId: null, scores: less(less(scores, guesserId), drawerId), drawn: less(drawn, drawerId) };
     }
     case "next":
       return state.phase === "found" || state.phase === "timeUp" ? passPen(state, rng) : state;

@@ -128,6 +128,13 @@ export function DockLink({ label, onPress, disabled = false }: { label: string; 
   );
 }
 
+/** What a line of the dock is about. */
+export const DockTitle = ({ children }: { children: string }) => (
+  <Text style={[styles.picksTitle, styles.shrinks]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.1}>
+    {children}
+  </Text>
+);
+
 /** In the button's place when the next move is made on the drawing itself. */
 export function DockSay({ height, children }: { height: number; children: string }) {
   return (
@@ -244,6 +251,7 @@ const styles = StyleSheet.create({
   note: { fontFamily: FONT.body, fontSize: 16, lineHeight: 21, color: paint.softCream },
   picks: { paddingHorizontal: SIDE },
   picksTitle: { fontFamily: FONT.bold, fontSize: 17, lineHeight: 22, color: paint.cream },
+  shrinks: { flexShrink: 1 },
   pickRow: { flexDirection: "row" },
   pickEdge: { position: "absolute", left: 0, right: 0, top: DEPTH, borderRadius: 10, backgroundColor: paint.ink },
   pick: { minWidth: 0, borderWidth: 3.5, borderRadius: 10, alignItems: "center", justifyContent: "center", overflow: "hidden" },
