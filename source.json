@@ -2733,6 +2733,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51259679345.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• Seat a duel from a bigger table, and translate the crew's cards",
+      "date": "2026-12-23T05:59:21Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51257568705.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Make the light theme readable and close the holes left by empty blocks",
@@ -2908,20 +2917,17 @@
       "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.85-preview.57%2Bbuild.407/soiree-crew-unsigned.ipa",
       "appID": "app.soireecrew.mobile.preview",
       "notify": false
-    },
-    {
-      "identifier": "preview-0.2.83-405",
-      "title": "Soirée Crew Preview 0.2.83 (405)",
-      "caption": "• Bump the expo-sdk group across 1 directory with 14 updates\n• Bump react-native-qrcode-svg (#49)\n• Bump the other-patches group with 4 updates (#47)",
-      "date": "2026-12-10T06:02:53Z",
-      "tintColor": "F4B33D",
-      "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.83-preview.55%2Bbuild.405/iphone/banner.png",
-      "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.83-preview.55%2Bbuild.405/soiree-crew-unsigned.ipa",
-      "appID": "app.soireecrew.mobile.preview",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-iphone-51259679345.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T05:59:21Z",
+      "notes": "• Seat a duel from a bigger table, and translate the crew's cards"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-iphone-51257568705.1",
       "channel": "preview",
