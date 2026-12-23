@@ -11,6 +11,7 @@ import type { VaultItem } from "@/vault/vault";
 import type { CustomDrink, DrinkPreset } from "@/drinks/presets";
 import type { DrinkEntry, Mutation, PendingMutation, StoredProfile, SyncState, WaterEntry } from "@/sync/types";
 import type { FirstRun, OnboardingDraft } from "@/onboarding/flow";
+import type { Audience, VisibilityKey } from "@/onboarding/visibility";
 import type { WaterReminder } from "@/reminders/timing";
 import { withDeadline } from "@/system/launchGuard";
 import type { ThemeChoice } from "@/theme/choice";
@@ -42,6 +43,8 @@ export interface AppState {
   outbox: PendingMutation[];
   /** Server time of the last delta sync. */
   syncCursor: number | null;
+  /** SEC-08: when the account's health consent was last withdrawn, on the server's clock. */
+  healthWithdrawnAt: number | null;
   /** Set once the history logged before the account was sent to the server. */
   uploadedToServerAt: number | null;
   /** Account the local history belongs to; null while it only lives on this phone. */
@@ -135,6 +138,8 @@ export interface AppState {
   travelZoneDismissed: string | null;
   /** QOL-21: birthdays already scheduled on this phone, as "userId:date". */
   birthdayNotified: string[];
+  /** The crew last picked in a switcher: screens open on it (server/defaultCrew.ts). */
+  lastCrewId: string | null;
   /** QOL-02: "userId:time zone" last sent to the server, so it is sent again only on a change. */
   clockSent: string | null;
   /** O-85: what was eaten each evening, by night key; new drinks of that night start from it. */
@@ -158,8 +163,10 @@ export interface AppState {
   onboarding: OnboardingDraft | null;
   /** When the arrival flow was finished, with or without the health consent. */
   onboardedAt: number | null;
-  /** O-04: my profile photo, a small JPEG as a data address. Kept on this phone only. */
+  /** O-04: my profile photo, a small JPEG as a data address; the server has it too once there is an account. */
   profilePhoto: string | null;
+  /** PROF-01: visibility choices made without network, sent at the next catch-up. */
+  pendingAudiences: Partial<Record<VisibilityKey, Audience>>;
   /** Cards of the first days on the Party screen, and what they wait for. */
   firstRun: FirstRun;
 }
@@ -193,6 +200,7 @@ export const useAppStore = create<AppState>()(
       levelState: null,
       outbox: [],
       syncCursor: null,
+      healthWithdrawnAt: null,
       uploadedToServerAt: null,
       accountUserId: null,
       morningShown: [],
@@ -242,6 +250,7 @@ export const useAppStore = create<AppState>()(
       lastTimeZone: null,
       travelZoneDismissed: null,
       birthdayNotified: [],
+      lastCrewId: null,
       clockSent: null,
       foodByNight: {},
       emergencyContact: null,
@@ -252,6 +261,7 @@ export const useAppStore = create<AppState>()(
       onboarding: null,
       onboardedAt: null,
       profilePhoto: null,
+      pendingAudiences: {},
       firstRun: { active: false, dismissed: [], invitedAt: null, playedAt: null },
     }),
     {
@@ -398,45 +408,35 @@ export function buildWater(at: number): WaterEntry {
   return { id: newId(), at, sync: "pending" };
 }
 
-/** O-13: one account's history never shows under another account on the same phone. */
-export function clearAccountHistory(): void {
-  useAppStore.setState({
-    // Settings, body, safety and night state are the previous person's too.
-    preferences: deviceDefaults(),
-    hourCycleFollowsPhone: true,
-    profile: null,
-    vault: [],
-    levelState: null,
-    manualLevel: null,
-    foodByNight: {},
-    emergencyContact: null,
-    drivePassengerUntil: null,
-    driveAlertedAt: null,
-    driveWarningAt: null,
-    drinkVenues: {},
-    hiddenRowDrinks: [],
-    // Their files go at the next launch (pruneDrinkPhotos).
-    customDrinkPhotos: {},
-    learnedSpellings: {},
-    morningShown: [],
-    recapNotified: [],
-    nudgeDismissedAt: null,
-    remindersMutedUntil: null,
-    launchedParties: [],
-    peakWarnedAt: null,
-    limitWarnedAt: null,
-    waterReminder: { pendingAt: null, shownAt: null },
-    // AC-12: the server ties an install's chain to one account; another account starts a new one.
-    installId: null,
-    eventSeq: 0,
-    chainHead: "",
-    nonceBook: [],
-    drinks: [],
-    water: [],
-    customDrinks: [],
-    outbox: [],
-    syncCursor: null,
-    uploadedToServerAt: null,
-    accountUserId: null,
-  });
+/** What belongs to the phone, not to the person: it stays when the account changes. */
+export const OF_THE_PHONE = [
+  "hydrated",
+  "loadFailed",
+  "checkUpdates",
+  "updateAnnounced",
+  "updateCheckedAt",
+  "latestRelease",
+  "seenOtaUpdateId",
+  "soundsOn",
+  "hapticsOn",
+  "hapticsSoft",
+  "textScale",
+  "ecoOn",
+  "dataSaver",
+  "themeChoice",
+  "copyVariants",
+  "weekStartOverride",
+  "lastTimeZone",
+  "travelZoneDismissed",
+] as const satisfies readonly (keyof AppState)[];
+
+/**
+ * O-13: nothing of one account shows, rings or is sent under another one on the same phone. A new field is
+ * the person's until it is listed above. `leaving`: nobody takes over, so the phone goes back to the welcome.
+ */
+export function clearAccountHistory(leaving: boolean): void {
+  const state = useAppStore.getState();
+  const kept = Object.fromEntries(OF_THE_PHONE.map((key) => [key, state[key]])) as Partial<AppState>;
+  const place = leaving ? {} : { onboardedAt: state.onboardedAt, onboarding: state.onboarding, ageConfirmedAt: state.ageConfirmedAt };
+  useAppStore.setState({ ...useAppStore.getInitialState(), preferences: deviceDefaults(), ...kept, ...place });
 }

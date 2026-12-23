@@ -34,12 +34,13 @@ import { Numeral, Text } from "@/ui/Text";
 import { AddDrinkButton } from "./AddDrinkButton";
 import { CrewStrip } from "./CrewStrip";
 import { MoreChips, QuickTiles } from "./QuickTiles";
+import { ReconnectCard } from "@/crew/ReconnectCard";
 import { SosBanner } from "@/crew/SosBanner";
 import { NotificationBell } from "@/notify/NotificationBell";
 import { useEco } from "@/power/eco";
 import { TravelPrompt } from "@/travel/TravelPrompt";
 import { VaultPrompt } from "@/vault/VaultPrompt";
-import { setPartyStatus, useLiveParty, type PartyMood } from "@/server/crewData";
+import { setPartyStatus, useAmHome, useLiveParty, type PartyMood } from "@/server/crewData";
 import { useSession } from "@/server/session";
 import { useLevelNow } from "@/state/levelNow";
 import { openRide, openTransit, RIDE_APPS } from "./rides";
@@ -54,6 +55,8 @@ import { showFailure } from "@/server/errors";
 import { FoodPicker } from "@/drinks/FoodPicker";
 import { setEveningFood, useEveningFood } from "@/drinks/food";
 import { greetingKey } from "./greeting";
+import { nudgeDue } from "./nudge";
+import { eveningStart } from "./rules";
 import { NightAlerts } from "./NightAlerts";
 import { PartyBoard } from "./PartyBoard";
 import { DetectedSettingsCard, FirstNightPreview, FirstRunChecklist, NoEstimateCard } from "@/onboarding/FirstRun";
@@ -88,7 +91,7 @@ function useTonight(now: number) {
   const drinks = useAppStore((state) => state.drinks);
   const water = useAppStore((state) => state.water);
   const boundary = useAppStore((state) => state.preferences.dayBoundaryHour);
-  const partyStartsAt = useLiveParty()?.party.startsAt ?? null;
+  const partyStartsAt = eveningStart(useLiveParty()?.party);
   return useMemo(() => tonightOf({ drinks, water }, now, boundary, partyStartsAt), [drinks, water, boundary, now, partyStartsAt]);
 }
 
@@ -108,9 +111,6 @@ function LivingBackground({ mine, level }: { mine: number; level: number }) {
   return <BubbleField drinks={mine + others} mood={(live?.party.mood as PartyMood | undefined) ?? "party"} level={level} />;
 }
 
-const NUDGE_AFTER_MS = 75 * 60_000;
-const NUDGE_EVERY_MS = 90 * 60_000;
-
 /**
  * QOL-32: during a live party, after a long while with nothing logged, a quiet line offering the
  * same again, water, or nothing. It is a reminder to keep the count right, never a push to drink.
@@ -123,8 +123,10 @@ function LoggingNudge({ i18n, tonight, now, onAgain, onWater, againLabel }: { i1
   // Already home, or driving tonight: nobody offers them the same again.
   const mine = live.live?.members.find((m) => m.userId === me);
   if (mine?.homeSafeAt || mine?.designatedDriver) return null;
-  const last = Math.max(live.party.startsAt, ...tonight.drinks.map((d) => d.consumedAt), ...tonight.water.map((w) => w.at));
-  if (now - last < NUDGE_AFTER_MS || (dismissedAt !== null && now - dismissedAt < NUDGE_EVERY_MS)) return null;
+  const logged = [...tonight.drinks.map((d) => d.consumedAt), ...tonight.water.map((w) => w.at)];
+  const arrivedAt = mine?.arrivedAt !== undefined ? mine.arrivedAt : live.party.myArrivedAt;
+  const lastLogAt = logged.length ? Math.max(...logged) : null;
+  if (!nudgeDue({ startsAt: live.party.startsAt, arrivedAt, lastLogAt, dismissedAt, trip: live.party.kind === "trip", now })) return null;
   const dismiss = () => useAppStore.setState({ nudgeDismissedAt: Date.now() });
   return (
     <Panel>
@@ -252,6 +254,8 @@ export function PartyScreen() {
         <EcoNotice />
         <LoggingNudge i18n={i18n} tonight={tonight} now={now} onAgain={onAgain} onWater={onWater} againLabel={again.label} />
         <TravelPrompt />
+        {/* Late in the night a password is nobody's priority: the card waits for a calmer screen. */}
+        {level < 2 ? <ReconnectCard /> : null}
         {/* ADP-01: one level fades into the next, the rest of the screen slides to its new place. */}
         <Animated.View
           key={`level-${level}`}
@@ -297,6 +301,7 @@ function NoEstimateParty() {
           </View>
           <NotificationBell />
         </View>
+        <ReconnectCard />
         <DetectedSettingsCard />
         <Animated.View entering={FadeIn.duration(duration.enter).easing(easings.out)} style={styles.level}>
           <NoEstimateCard />
@@ -757,6 +762,7 @@ function LevelThree(props: LevelProps) {
   const rideApp = useAppStore((state) => state.preferences.rideApp);
   const ride = RIDE_APPS.find((a) => a.id === rideApp) ?? RIDE_APPS[0];
   const mine = live?.live?.members.find((m) => m.userId === me);
+  const home = useAmHome();
   const offline = showFailure(i18n);
   const markHome = () => {
     if (!live) return;
@@ -774,20 +780,22 @@ function LevelThree(props: LevelProps) {
   // ADP-09: the rare, risky actions sit at the top; the way home sits under the thumb.
   return (
     <>
-      <Text style={styles.levelThreeTitle}>{i18n.t("party.howHome")}</Text>
+      <Text style={styles.levelThreeTitle}>{home ? i18n.t(variantKey("greeting.home", new Date(props.now).toDateString())) : i18n.t("party.howHome")}</Text>
       <LevelPicker {...props} />
       <Button label={i18n.t("party.addAnyway")} variant="outline" height={56} onPress={props.onAgain} />
       <Button label={i18n.t("party.water")} icon="drop" iconSize={30} fontSize={24} height={size.levelThreeTarget} variant="water" onPress={props.onWater} />
-      <Button
-        label={i18n.t("goingHome.rideWith", { app: ride.name })}
-        icon="car"
-        iconSize={30}
-        fontSize={24}
-        height={size.levelThreeTarget}
-        variant="secondary"
-        onPress={() => void openRide(ride).catch(offline)}
-      />
-      {new Date().getHours() < 6 ? (
+      {home ? null : (
+        <Button
+          label={i18n.t("goingHome.rideWith", { app: ride.name })}
+          icon="car"
+          iconSize={30}
+          fontSize={24}
+          height={size.levelThreeTarget}
+          variant="secondary"
+          onPress={() => void openRide(ride).catch(offline)}
+        />
+      )}
+      {!home && new Date().getHours() < 6 ? (
         <Button label={i18n.t("goingHome.lastTransit")} icon="bus" height={64} variant="secondary" onPress={() => void openTransit().catch(offline)} />
       ) : null}
       {mine && mine.homeSafeAt === null ? (

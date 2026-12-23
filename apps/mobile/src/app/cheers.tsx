@@ -8,6 +8,7 @@ import { useT } from "@/i18n";
 import { haptic } from "@/motion/haptics";
 import { knock, useCheers } from "@/party/cheers";
 import { useCrewData } from "@/server/crewData";
+import { useDefaultCrew } from "@/server/defaultCrew";
 import { useTheme } from "@/theme";
 import { Button } from "@/ui/Button";
 import { Chip } from "@/ui/controls";
@@ -27,7 +28,8 @@ export default function CheersScreen() {
   const i18n = useT();
   const theme = useTheme();
   const crews = useCrewData((s) => s.crews);
-  const [crewId, setCrewId] = useState(param ?? crews[0]?.id ?? null);
+  const opensOn = useDefaultCrew(param);
+  const [crewId, setCrewId] = useState(opensOn?.id ?? null);
   const last = useCheers((s) => s.last);
   const [waiting, setWaiting] = useState(false);
   const lastKnock = useRef(0);

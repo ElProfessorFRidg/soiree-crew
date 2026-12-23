@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { breathRatio, countryRules, formatBacValue } from "@crew/units";
 import { space } from "@crew/design-tokens";
 import { useT } from "@/i18n";
+import { formatDuration } from "@/i18n/format";
 import { useCrewNames } from "@/crew/names";
 import { useLiveParty } from "@/server/crewData";
 import { useSession } from "@/server/session";
@@ -11,6 +12,7 @@ import { Avatar } from "@/ui/Avatar";
 import { Tag } from "@/ui/controls";
 import { ScalePressable } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
+import { liveRoute, silenceMs } from "./rules";
 
 /** HUB-01 "the crew live": avatar, BAC and one status tag per member, tap for the full dashboard. */
 export function CrewStrip({ big }: { big?: boolean }) {
@@ -39,13 +41,13 @@ export function CrewStrip({ big }: { big?: boolean }) {
               : member.designatedDriver
                 ? { label: i18n.t("live.driver"), tone: "water" as const }
                 : member.quiet
-                  ? { label: i18n.t("live.quiet", { minutes: member.lastActivityAt ? Math.round((Date.now() - member.lastActivityAt) / 60_000) : 0 }), tone: "amber" as const }
+                  ? { label: i18n.t("live.quiet", { duration: formatDuration(silenceMs(member, Date.now()), i18n.language) }), tone: "amber" as const }
                   : null;
           return (
             <ScalePressable
               key={member.userId}
               accessibilityLabel={nameOf(member.userId, member.displayName)}
-              onPress={() => router.push({ pathname: "/live", params: { id: current.party.id } })}
+              onPress={() => router.push(liveRoute(current.party.id))}
               style={[styles.cell, { minWidth: big ? 72 : 66 }]}
             >
               <Avatar personId={member.userId} name={nameOf(member.userId, member.displayName)} size={size} faded={member.homeSafeAt !== null} />

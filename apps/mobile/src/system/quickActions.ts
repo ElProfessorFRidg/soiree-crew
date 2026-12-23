@@ -7,10 +7,23 @@ import { defaultPreset, presetFromEntry } from "@/drinks/presets";
 import { offerUndo, offerWaterUndo } from "@/drinks/undoToast";
 import type { Translator } from "@/i18n";
 import { haptic } from "@/motion/haptics";
-import { setPartyStatus, useCrewData } from "@/server/crewData";
+import { setPartyStatus, useCrewData, type Party } from "@/server/crewData";
+import { showFailure } from "@/server/errors";
 import { useAppStore } from "@/state/store";
 
 export type QuickAction = "again" | "water" | "home";
+
+/** N-25: how long after a night the server still asks who is home. */
+const HOME_WINDOW_MS = 6 * 3_600_000;
+
+/** The party someone gets home from: the one going on, else the latest that ended in the hours before. */
+function partyToLeave(parties: Party[], now: number): Party | undefined {
+  const endOf = (p: Party) => p.closedAt ?? p.endsAt;
+  const on = (p: Party) => (endOf(p) >= now && p.closedAt === null ? 1 : 0);
+  return parties
+    .filter((p) => p.myResponse === "going" && p.startsAt <= now && endOf(p) >= now - HOME_WINDOW_MS)
+    .sort((a, b) => on(b) - on(a) || b.startsAt - a.startsAt)[0];
+}
 
 /**
  * QOL-04: the same thing as the big buttons on the party screen, from outside the app. A long
@@ -18,10 +31,9 @@ export type QuickAction = "again" | "water" | "home";
  */
 export function runQuickAction(action: QuickAction, i18n: Translator): void {
   if (action === "home") {
-    // HUB-02: "I'm home" from the Live Activity, for the party going on now.
-    const now = Date.now();
-    const party = useCrewData.getState().parties.find((p) => p.myResponse === "going" && p.closedAt === null && p.startsAt <= now && p.endsAt >= now);
-    if (party) void setPartyStatus(party.id, { homeSafe: true }).then(() => haptic.confirmed()).catch(() => undefined);
+    // HUB-02: "I'm home" from the Live Activity. People get home once the party is over too.
+    const party = partyToLeave(useCrewData.getState().parties, Date.now());
+    if (party) void setPartyStatus(party.id, { homeSafe: true }).then(() => haptic.confirmed()).catch(showFailure(i18n));
     return;
   }
   if (action === "water") {

@@ -9,6 +9,7 @@ import { lastEveningOf, tonightOf } from "@/drinks/evening";
 import { createTranslator, type Translator } from "@/i18n";
 import { formatClock } from "@/i18n/format";
 import { moodColour } from "@/party/mood";
+import { currentParty, eveningStart, wasThere } from "@/party/rules";
 import { useCrewData, type LiveParty, type Party } from "@/server/crewData";
 import { useSession } from "@/server/session";
 import { useAppStore } from "@/state/store";
@@ -154,7 +155,7 @@ export function buildNightPayload(input: {
   const value = (bac: number) => formatBacValue(bac, preferences.bacUnit, ratio, i18n.locale);
 
   // This evening's glasses alone, the same ones as on the Party screen; the morning after, those the level comes from.
-  const evening = tonightOf({ drinks, water }, now, preferences.dayBoundaryHour, party?.startsAt ?? null);
+  const evening = tonightOf({ drinks, water }, now, preferences.dayBoundaryHour, eveningStart(party));
   const tonight = party || evening.drinks.some((d) => d.abv > 0) ? evening : lastEveningOf({ drinks, water }, preferences.dayBoundaryHour);
   const alcohol = tonight.drinks.filter((d) => d.abv > 0 && d.consumedAt <= now);
   const waterN = tonight.water.filter((w) => w.at <= now).length;
@@ -180,12 +181,12 @@ export function buildNightPayload(input: {
         ? i18n.t("liveActivity.falling")
         : null;
 
+  const iAmHome = partyLive?.members.some((m) => m.userId === me && m.homeSafeAt !== null) ?? false;
   let partyPart: NightPayload["party"] = null;
   if (party) {
     const members = partyLive?.members ?? [];
-    const here = members.filter((m) => m.response === "going" && m.homeSafeAt === null && (m.arrivedAt ?? m.lastActivityAt) != null);
+    const here = members.filter((m) => m.response === "going" && m.homeSafeAt === null && wasThere(m));
     const homeN = members.filter((m) => m.response === "going" && m.homeSafeAt !== null).length;
-    const hereN = here.length || members.filter((m) => m.response === "going").length;
     const venues = new Map<string, number>();
     for (const m of here) if (m.venue) venues.set(m.venue.name, (venues.get(m.venue.name) ?? 0) + 1);
     const venue = [...venues.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
@@ -194,8 +195,8 @@ export function buildNightPayload(input: {
     partyPart = {
       name: show ? party.name || i18n.t(`newParty.moods.${party.mood}` as "newParty.moods.party") : "",
       venue: show ? venue : null,
-      here: i18n.plural("liveActivity.here", hereN),
-      hereN,
+      here: i18n.plural("liveActivity.here", here.length),
+      hereN: here.length,
       home: homeN ? i18n.plural("liveActivity.home", homeN) : null,
       people: show ? shown.map((m) => ({ i: initials(m.displayName), c: avatarColor(m.userId) })) : [],
       more: Math.max(0, here.length - shown.length),
@@ -241,19 +242,13 @@ export function buildNightPayload(input: {
       again: i18n.t("liveActivity.again"),
       water: i18n.t("liveActivity.water"),
       sos: i18n.t("quick.sos"),
-      home: party ? i18n.t("liveActivity.homeAction") : null,
+      home: party && !iAmHome ? i18n.t("liveActivity.homeAction") : null,
     },
   };
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 let ticker: ReturnType<typeof setInterval> | undefined;
-
-function currentParty(now: number): { party: Party | null; live: LiveParty | null } {
-  const { parties, live } = useCrewData.getState();
-  const party = parties.find((p) => p.myResponse === "going" && p.closedAt === null && p.startsAt <= now && p.endsAt >= now) ?? null;
-  return { party, live: party ? (live[party.id] ?? null) : null };
-}
 
 /** UTF-8 bytes, including multibyte translated strings. */
 function utf8Size(value: string): number {
@@ -295,8 +290,10 @@ export function syncLiveActivity(): void {
   const { liveActivityId, preferences } = useAppStore.getState();
   const i18n = createTranslator(preferences.language);
   const now = Date.now();
-  const { party, live: partyLive } = currentParty(now);
-  // Only used to leave my own alerts out of the party's.
+  const crew = useCrewData.getState();
+  const party = currentParty(crew.parties, now);
+  const partyLive = party ? (crew.live[party.id] ?? null) : null;
+  // To leave my own alerts out of the party's, and to know whether I am home.
   const me = useSession.getState().session?.userId ?? null;
   try {
     const payload = buildNightPayload({ now, party, live: partyLive, me });
@@ -364,7 +361,9 @@ export function syncLiveActivity(): void {
           if (!id) return;
           const current = useAppStore.getState().liveActivityId;
           const now = Date.now();
-          const { party: activeParty, live: activePartyLive } = currentParty(now);
+          const crew = useCrewData.getState();
+          const activeParty = currentParty(crew.parties, now);
+          const activePartyLive = activeParty ? (crew.live[activeParty.id] ?? null) : null;
           const stillNeeded = buildNightPayload({ now, party: activeParty, live: activePartyLive, me: useSession.getState().session?.userId ?? null });
           if (!stillNeeded || (current && current !== id)) {
             void endPushActivity(id);

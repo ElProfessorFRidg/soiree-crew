@@ -134,10 +134,13 @@ function PlaceContent() {
           </Numeral>
           <Text variant="small">{i18n.plural("place.ratings", page.ratingCount)}</Text>
         </View>
-        <View style={styles.figure}>
-          <Numeral size={32}>{i18n.number(page.usersThisMonth)}</Numeral>
-          <Text variant="small">{i18n.t("place.usersThisMonth")}</Text>
-        </View>
+        {/* COM-06: too few people to say it without pointing at someone, which is not nobody. */}
+        {page.usersThisMonth ? (
+          <View style={styles.figure}>
+            <Numeral size={32}>{i18n.number(page.usersThisMonth)}</Numeral>
+            <Text variant="small">{i18n.t("place.usersThisMonth")}</Text>
+          </View>
+        ) : null}
       </View>
       {crew ? (
         <Button

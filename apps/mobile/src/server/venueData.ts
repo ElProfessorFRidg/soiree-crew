@@ -27,7 +27,10 @@ export interface VenueSummary {
   explored: boolean;
   /** TER-11: counts for territories (two members on two nights, or the HQ). */
   validated?: boolean;
+  /** Everyone checked in there, me included. */
   hereNow: number;
+  /** The same without me. Missing from an older server: read it with othersHere() (map/whereTo.ts). */
+  othersHere?: number;
   /** TER-01 filters, from the owner's or the crew's hours. Null when nobody entered hours. */
   openNow?: boolean | null;
   happyNow?: boolean;
@@ -154,6 +157,8 @@ export interface WhereToOption {
   distanceM: number | null;
   wanted: boolean;
   hereNow: number;
+  /** I am checked in there. Missing from an older server. */
+  current?: boolean;
   explored: boolean;
   visits: number;
   /** Strongest first: what makes this option good tonight. */

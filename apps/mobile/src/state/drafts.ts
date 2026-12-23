@@ -14,6 +14,13 @@ function persist(storageKey: string, pending: { current: string | null }): void 
   void write.catch(() => undefined);
 }
 
+/** The saved text to put in a form that opens with `initial`; null keeps `initial`. A name the screen was opened with wins over an older draft. */
+export function draftToShow(initial: string, raw: string | null, now: number): string | null {
+  if (initial || !raw) return null;
+  const saved = JSON.parse(raw) as { value: string; at: number };
+  return now - saved.at < KEEP_MS ? saved.value : null;
+}
+
 /**
  * QOL-07: text typed in a form survives the app being killed, backgrounded or
  * an error. `clear()` once the content was sent; a failed send keeps it.
@@ -30,14 +37,15 @@ export function useDraft(key: string, initial = ""): [string, (next: string) => 
     void AsyncStorage.getItem(storageKey)
       .then((raw) => {
         if (!alive || !raw || touched.current) return;
-        const saved = JSON.parse(raw) as { value: string; at: number };
-        if (Date.now() - saved.at < KEEP_MS) setValue(saved.value);
-        else void AsyncStorage.removeItem(storageKey);
+        const draft = draftToShow(initial, raw, Date.now());
+        if (draft !== null) setValue(draft);
+        else if (!initial) void AsyncStorage.removeItem(storageKey);
       })
       .catch(() => undefined);
     return () => {
       alive = false;
     };
+    // Only the text the screen opened with counts, not a later value of it.
   }, [storageKey]);
 
   const set = useCallback(

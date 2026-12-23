@@ -2,11 +2,12 @@ import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { drinkLabel } from "@/drinks/display";
-import { DRINK_FAMILIES, myStats, nightsByWeek, type DrinkFamily } from "@/drinks/myStats";
+import { DRINK_FAMILIES, myStats, nightsByWeek, statsFrom, type DrinkFamily, type StatsPeriod } from "@/drinks/myStats";
 import { eveningOf } from "@/drinks/evening";
 import { useCrewNames } from "@/crew/names";
 import { useT } from "@/i18n";
 import { formatClock } from "@/i18n/format";
+import { useCrewData } from "@/server/crewData";
 import { FilterChips } from "@/stats/FilterChips";
 import { useMyStats } from "@/stats/useMyStats";
 import { useAppStore } from "@/state/store";
@@ -18,9 +19,6 @@ import { Icon } from "@/ui/Icon";
 import { Screen } from "@/ui/Screen";
 import { Numeral, Text } from "@/ui/Text";
 
-type Period = "30" | "90" | "365";
-const DAY_MS = 86_400_000;
-
 /** O-81, N-16: my own figures, by period and kind of drink, from what this phone logged. */
 export default function MyStatsScreen() {
   const i18n = useT();
@@ -28,7 +26,8 @@ export default function MyStatsScreen() {
   const allDrinks = useAppStore((state) => state.drinks);
   const allWater = useAppStore((state) => state.water);
   const dayBoundaryHour = useAppStore((state) => state.preferences.dayBoundaryHour);
-  const [period, setPeriod] = useState<Period>("30");
+  const crewId = useCrewData((state) => state.crews[0]?.id);
+  const [period, setPeriod] = useState<StatsPeriod>("30");
   const [family, setFamily] = useState<DrinkFamily>("all");
   const hourCycle = useAppStore((state) => state.preferences.hourCycle);
   // N-13, N-16: habits and the venue / person filter come from the server; my drinks stay here.
@@ -43,12 +42,14 @@ export default function MyStatsScreen() {
 
   const stats = useMemo(() => {
     const to = Date.now();
-    return myStats(drinks, water, { from: to - Number(period) * DAY_MS, to, family, dayBoundaryHour, bucket: period === "365" ? "month" : "week" });
+    return myStats(drinks, water, { from: statsFrom(period, to), to, family, dayBoundaryHour, bucket: period === "365" ? "month" : "week" });
   }, [drinks, water, period, family, dayBoundaryHour]);
 
   const crewNights = useMemo(() => (mine.data?.crewNights ? new Set(mine.data.crewNights) : null), [mine.data]);
   const year = useMemo(() => nightsByWeek(drinks, Date.now(), dayBoundaryHour, crewNights), [drinks, dayBoundaryHour, crewNights]);
+  // A figure stays null until enough nights back it, so there can be nights and no habit yet.
   const habits = mine.data?.habits;
+  const hasHabits = !!habits && [habits.usualFirstDrink, habits.usualPacePerHour, habits.usualLeaving].some((v) => v !== null);
   const clock = (minutesAfterNoon: number) => formatClock(new Date(2026, 0, 1, 12, minutesAfterNoon).getTime(), i18n.language, hourCycle);
   const yearNights = year.crew.reduce((sum, n) => sum + n, 0) + year.solo.reduce((sum, n) => sum + n, 0);
 
@@ -69,7 +70,7 @@ export default function MyStatsScreen() {
 
   return (
     <Screen back title={i18n.t("myStats.title")}>
-      <Segmented<Period>
+      <Segmented<StatsPeriod>
         accessibilityLabel={i18n.t("myStats.period")}
         value={period}
         items={[
@@ -86,7 +87,7 @@ export default function MyStatsScreen() {
       </View>
       <FilterChips options={mine.data?.filters} value={mine.filter} onChange={mine.setFilter} nameOf={crewName} />
 
-      {habits && habits.nights > 0 ? (
+      {habits && hasHabits ? (
         <Panel>
           <Text variant="label">{i18n.t("myStats.habits")}</Text>
           {habits.usualFirstDrink !== null ? <Text>{i18n.t("people.usualFirst", { time: clock(habits.usualFirstDrink) })}</Text> : null}
@@ -96,65 +97,73 @@ export default function MyStatsScreen() {
         </Panel>
       ) : null}
 
-      {stats.drinks === 0 ? <Text>{i18n.t("myStats.empty")}</Text> : null}
-      <Panel>
-        <View style={styles.figures}>
-          {big(i18n.number(stats.nights), i18n.plural("myStats.nights", stats.nights))}
-          {big(i18n.number(stats.drinks), i18n.plural("myStats.drinks", stats.drinks))}
-          {big(i18n.number(stats.perNight, 1), i18n.t("myStats.perNight"))}
-        </View>
-        <Text variant="small">
-          {i18n.t("myStats.grams", { grams: i18n.number(stats.grams) })}{" "}
-          {stats.waterRatio ? i18n.plural("myStats.water", stats.water, { water: i18n.number(stats.water), ratio: i18n.number(stats.waterRatio, 2) }) : ""}
-        </Text>
-      </Panel>
-
-      <Text variant="label">{period === "365" ? i18n.t("myStats.byMonth") : i18n.t("myStats.byWeek")}</Text>
-      <Bars values={stats.buckets.map((b) => b.count)} labels={bucketLabels} />
-      <Text variant="label">{i18n.t("myStats.byWeekday")}</Text>
-      <Bars values={stats.weekdays} labels={weekdayLabels} />
-
-      {family === "all" ? (
+      {stats.drinks === 0 ? (
+        <Text>{i18n.t("myStats.empty")}</Text>
+      ) : (
         <>
-          <Text variant="label">{i18n.t("myStats.byFamily")}</Text>
-          <Bars
-            values={(["beer", "wine", "spirits", "cocktail", "other"] as const).map((f) => stats.byFamily[f])}
-            labels={(["beer", "wine", "spirits", "cocktail", "other"] as const).map((f) => i18n.t(`myStats.short.${f}`))}
-          />
+          <Panel>
+            <View style={styles.figures}>
+              {big(i18n.number(stats.nights), i18n.plural("myStats.nights", stats.nights))}
+              {big(i18n.number(stats.drinks), i18n.plural("myStats.drinks", stats.drinks))}
+              {big(i18n.number(stats.perNight, 1), i18n.t("myStats.perNight"))}
+            </View>
+            <Text variant="small">
+              {i18n.t("myStats.grams", { grams: i18n.number(stats.grams) })}{" "}
+              {stats.waterRatio ? i18n.plural("myStats.water", stats.water, { water: i18n.number(stats.water), ratio: i18n.number(stats.waterRatio, 2) }) : ""}
+            </Text>
+          </Panel>
+          <Text variant="label">{period === "365" ? i18n.t("myStats.byMonth") : i18n.t("myStats.byWeek")}</Text>
+          <Bars values={stats.buckets.map((b) => b.count)} labels={bucketLabels} />
+          <Text variant="label">{i18n.t("myStats.byWeekday")}</Text>
+          <Bars values={stats.weekdays} labels={weekdayLabels} />
+          {family === "all" ? (
+            <>
+              <Text variant="label">{i18n.t("myStats.byFamily")}</Text>
+              <Bars
+                values={(["beer", "wine", "spirits", "cocktail", "other"] as const).map((f) => stats.byFamily[f])}
+                labels={(["beer", "wine", "spirits", "cocktail", "other"] as const).map((f) => i18n.t(`myStats.short.${f}`))}
+              />
+            </>
+          ) : null}
+          {stats.topKinds.length ? (
+            <Panel>
+              <Text variant="label">{i18n.t("myStats.top")}</Text>
+              {stats.topKinds.map((k) => (
+                <View key={`${k.kind}-${k.name ?? ""}`} style={styles.line}>
+                  <Text style={styles.flex}>{drinkLabel(k, i18n)}</Text>
+                  <Text variant="h3">{i18n.number(k.count)}</Text>
+                </View>
+              ))}
+            </Panel>
+          ) : null}
+        </>
+      )}
+      {yearNights > 0 ? (
+        <>
+          <Text variant="label">{i18n.t("myStats.yearTitle")}</Text>
+          <Panel>
+            <Heatmap crew={year.crew} solo={year.solo} accessibilityLabel={i18n.plural("myStats.yearCount", yearNights)} />
+            <Text variant="small">{i18n.plural("myStats.yearCount", yearNights)}</Text>
+            {crewNights ? (
+              <View style={styles.legend}>
+                <View style={styles.legendItem}>
+                  <View style={[styles.swatch, { backgroundColor: theme.amber }]} />
+                  <Text variant="small">{i18n.t("myStats.legendCrew")}</Text>
+                </View>
+                <View style={styles.legendItem}>
+                  <View style={[styles.swatch, { backgroundColor: theme.water }]} />
+                  <Text variant="small">{i18n.t("myStats.legendSolo")}</Text>
+                </View>
+              </View>
+            ) : null}
+          </Panel>
         </>
       ) : null}
-
-      {stats.topKinds.length ? (
+      {crewId ? (
         <Panel>
-          <Text variant="label">{i18n.t("myStats.top")}</Text>
-          {stats.topKinds.map((k) => (
-            <View key={`${k.kind}-${k.name ?? ""}`} style={styles.line}>
-              <Text style={styles.flex}>{drinkLabel(k, i18n)}</Text>
-              <Text variant="h3">{i18n.number(k.count)}</Text>
-            </View>
-          ))}
+          <Row title={i18n.t("wrapped.title")} trailing={<Icon name="chev" color={theme.textMuted} />} onPress={() => router.push({ pathname: "/wrapped", params: { crewId } })} last />
         </Panel>
       ) : null}
-      <Text variant="label">{i18n.t("myStats.yearTitle")}</Text>
-      <Panel>
-        <Heatmap crew={year.crew} solo={year.solo} accessibilityLabel={i18n.plural("myStats.yearCount", yearNights)} />
-        <Text variant="small">{i18n.plural("myStats.yearCount", yearNights)}</Text>
-        {crewNights ? (
-          <View style={styles.legend}>
-            <View style={styles.legendItem}>
-              <View style={[styles.swatch, { backgroundColor: theme.amber }]} />
-              <Text variant="small">{i18n.t("myStats.legendCrew")}</Text>
-            </View>
-            <View style={styles.legendItem}>
-              <View style={[styles.swatch, { backgroundColor: theme.water }]} />
-              <Text variant="small">{i18n.t("myStats.legendSolo")}</Text>
-            </View>
-          </View>
-        ) : null}
-      </Panel>
-      <Panel>
-        <Row title={i18n.t("wrapped.title")} trailing={<Icon name="chev" color={theme.textMuted} />} onPress={() => router.push("/wrapped")} last />
-      </Panel>
       {!mine.nights ? <Text variant="small">{i18n.t("myStats.note")}</Text> : null}
     </Screen>
   );

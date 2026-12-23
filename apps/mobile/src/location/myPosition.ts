@@ -10,19 +10,28 @@ import type { LatLng } from "@/motion/math/map";
 const FIRST_FIX_WAIT_MS = 3_000;
 /** An older position could be another town. */
 const LAST_KNOWN_MAX_AGE_MS = 30 * 60_000;
+/** "Locate me" asks the phone again past this: a tram ride is enough to be elsewhere. */
+const RECENT_MS = 2 * 60_000;
 const MOVED_M = 15;
 
 interface MyPosition {
   here: LatLng | null;
+  /** When the phone read it. */
+  at: number;
   /** True once it is known whether a position is coming, so a map never opens on the wrong town first. */
   settled: boolean;
 }
 
-export const useMyPosition = create<MyPosition>(() => ({ here: null, settled: false }));
+export const useMyPosition = create<MyPosition>(() => ({ here: null, at: 0, settled: false }));
 
-export function setMyPosition(here: LatLng): void {
-  useMyPosition.setState({ here, settled: true });
+export function setMyPosition(here: LatLng, at = Date.now()): void {
+  useMyPosition.setState({ here, at, settled: true });
 }
+
+const ageOfMine = () => Date.now() - useMyPosition.getState().at;
+
+/** Whether the position on the map is from just now. */
+export const isRecent = () => useMyPosition.getState().here !== null && ageOfMine() <= RECENT_MS;
 
 const toPoint = (position: Location.LocationObject): LatLng => ({ lat: position.coords.latitude, lng: position.coords.longitude });
 
@@ -35,6 +44,8 @@ export function followMyPosition({ slow = false }: { slow?: boolean } = {}): () 
     if (on) useMyPosition.setState({ settled: true });
   };
   const wait = setTimeout(settle, FIRST_FIX_WAIT_MS);
+  // Back after a train ride: the old position is dropped before the map opens on it.
+  if (useMyPosition.getState().here && ageOfMine() > LAST_KNOWN_MAX_AGE_MS) useMyPosition.setState({ here: null, settled: false });
 
   const start = async () => {
     if (!(await permissionStatus("location")).granted) {
@@ -46,7 +57,7 @@ export function followMyPosition({ slow = false }: { slow?: boolean } = {}): () 
     // The phone often knows where it is already: that shows at once, the watch then corrects it.
     void Location.getLastKnownPositionAsync({ maxAge: LAST_KNOWN_MAX_AGE_MS })
       .then((last) => {
-        if (on && last && !fresh) setMyPosition(toPoint(last));
+        if (on && last && !fresh) setMyPosition(toPoint(last), last.timestamp);
       })
       .catch(() => undefined);
     const started = await Location.watchPositionAsync(

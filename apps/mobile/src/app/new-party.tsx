@@ -1,13 +1,15 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Field } from "@/crew/Field";
 import { moodIcon } from "@/crew/moods";
 import { useT } from "@/i18n";
 import { formatClock } from "@/i18n/format";
+import { addDays, atMinutes, pickedMinutes, shiftStart, slotLimits, slotOf, slotTimes, STEP_MIN, TRIP_END_MIN, TRIP_MAX_DAYS, type PartySlot } from "@/party/times";
 import { haptic } from "@/motion/haptics";
 import { useTheme } from "@/theme";
-import { createParty, fetchHabits, useCrewData, type CrewHabits, type PartyMood } from "@/server/crewData";
+import { createParty, fetchHabits, moveParty, useCrewData, type CrewHabits, type PartyMood } from "@/server/crewData";
+import { useDefaultCrew } from "@/server/defaultCrew";
 import { linkCallToParty } from "@/server/radarData";
 import { useAppStore } from "@/state/store";
 import { Button } from "@/ui/Button";
@@ -22,32 +24,13 @@ import { useFormId } from "@/state/formId";
 import { failureMessage } from "@/server/errors";
 
 const MOODS: readonly PartyMood[] = ["party", "home", "apero", "dinner", "games", "movie", "birthday", "champagne", "sunset", "costume", "wine", "fire", "night", "tropical"];
-const STEP_MIN = 30;
-const DAY_MS = 86_400_000;
-
-/**
- * The wheel gives a clock time; the party counts minutes from the day it starts, past 24 h after
- * midnight. A time earlier than `from` is the next morning. Snapped to the stepper's step.
- */
-function pickedMinutes(at: number, from: number): number {
-  const picked = new Date(at);
-  let minutes = picked.getHours() * 60 + picked.getMinutes();
-  while (minutes < from) minutes += 24 * 60;
-  if (minutes - 24 * 60 >= from) minutes -= 24 * 60;
-  return Math.round(minutes / STEP_MIN) * STEP_MIN;
-}
-
-function atMinutes(dayStart: Date, minutes: number): number {
-  const date = new Date(dayStart);
-  date.setHours(0, minutes, 0, 0);
-  return date.getTime();
-}
-
 export default function NewPartyScreen() {
   const i18n = useT();
   const crews = useCrewData((state) => state.crews);
   // QOL-21: a birthday reminder opens this screen with the name, the mood and the day filled in.
-  const params = useLocalSearchParams<{ outCallId?: string; crewId?: string; name?: string; mood?: string; date?: string }>();
+  const params = useLocalSearchParams<{ outCallId?: string; crewId?: string; name?: string; mood?: string; date?: string; partyId?: string }>();
+  // O-40: the same form moves a party that has not started yet.
+  const moving = useCrewData((state) => (params.partyId ? state.parties.find((p) => p.id === params.partyId) : undefined));
   const hourCycle = useAppStore((state) => state.preferences.hourCycle);
   const boundary = useAppStore((state) => state.preferences.dayBoundaryHour);
   // QOL-02: before the day boundary, "tonight" is the night already under way.
@@ -58,37 +41,43 @@ export default function NewPartyScreen() {
     return d.getTime();
   });
   const minutesNow = Math.floor((Date.now() - nightBase) / 60_000);
-  const [crewId, setCrewId] = useState(params.crewId ?? crews[0]?.id ?? "");
+  const opensOn = useDefaultCrew(params.crewId);
+  const [crewId, setCrewId] = useState(opensOn?.id ?? "");
   const [mood, setMood] = useState<PartyMood>(() => ((MOODS as readonly string[]).includes(params.mood ?? "") ? (params.mood as PartyMood) : "party"));
   const [name, setName, clearName] = useDraft("new-party:name", params.name ?? "");
-  const [kind, setKind] = useState<"party" | "trip">("party");
-  const [dayOffset, setDayOffset] = useState(() => {
+  const [slot, setSlot] = useState<PartySlot>(() => {
+    if (moving) return slotOf(moving);
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(params.date ?? "");
-    if (!match) return 0;
-    const offset = Math.round((new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])).getTime() - nightBase) / DAY_MS);
+    const asked = match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])).getTime() : nightBase;
+    // A party created during the night starts now, rounded down to the half hour.
+    const tonight = asked <= nightBase;
+    const start = tonight && minutesNow > 21 * 60 ? Math.floor(minutesNow / STEP_MIN) * STEP_MIN : 21 * 60;
     // Only the seven days the picker offers.
-    return Math.min(6, Math.max(0, offset));
+    const day = Math.min(addDays(nightBase, 6), Math.max(nightBase, asked));
+    return { kind: "party", day, start, end: Math.max(27 * 60, start + 3 * 60), tripDays: 2, tripEnd: TRIP_END_MIN };
   });
-  // Minutes after midnight of the start day; the end may run past midnight.
-  // A party created during the night starts now, rounded down to the half hour.
-  const [start, setStart] = useState(() => (minutesNow > 21 * 60 ? Math.floor(minutesNow / STEP_MIN) * STEP_MIN : 21 * 60));
-  const [end, setEnd] = useState(() => Math.max(27 * 60, Math.ceil((minutesNow + 3 * 60) / STEP_MIN) * STEP_MIN));
-  const [tripDays, setTripDays] = useState(2);
-  const theme = useTheme();
+  const { kind, day, start } = slot;
+  const patch = (change: Partial<PartySlot>) =>
+    setSlot((current) => {
+      const next = { ...current, ...change };
+      // A trip that starts late cannot end that same morning.
+      return { ...next, tripEnd: Math.max(next.tripEnd, slotLimits(next).tripEnd.min) };
+    });
+  const limits = slotLimits(slot);
   const [busy, setBusy] = useState(false);
   const [partyId] = useFormId();
   // QOL-16: what this crew's nights usually look like, until the user sets things by hand.
   const [habits, setHabits] = useState<CrewHabits | null>(null);
   const [endTouched, setEndTouched] = useState(false);
   useEffect(() => {
-    if (!crewId) return;
+    if (!crewId || moving) return;
     let cancelled = false;
     void fetchHabits(crewId)
       .then((found) => {
         if (cancelled) return;
         setHabits(found);
         const usual = found.endMinutes;
-        if (!endTouched && usual !== null) setEnd((current) => (usual > start && usual <= start + 16 * 60 ? usual : current));
+        if (!endTouched && usual !== null) setSlot((current) => (usual >= slotLimits(current).end.min && usual <= slotLimits(current).end.max ? { ...current, end: usual } : current));
       })
       .catch(() => setHabits(null));
     return () => {
@@ -97,22 +86,13 @@ export default function NewPartyScreen() {
     // Only a new crew asks again; the start time does not.
   }, [crewId]);
 
-  const day = useMemo(() => {
-    const d = new Date(nightBase);
-    d.setDate(d.getDate() + dayOffset);
-    return d;
-  }, [dayOffset, nightBase]);
-
   const weekday = new Intl.DateTimeFormat(i18n.locale, { weekday: "long" }).format(day);
   const autoName = habits?.venue ? i18n.t("newParty.autoNameAt", { weekday, venue: habits.venue.name }) : i18n.t("newParty.autoName", { weekday });
-  const startsAt = atMinutes(day, start);
-  const endsAt = kind === "trip" ? atMinutes(new Date(day.getTime() + tripDays * DAY_MS), end - 24 * 60) : atMinutes(day, end);
-  const dayChips = Array.from({ length: 7 }, (_, offset) => {
-    if (offset === 0) return i18n.t("newParty.today");
-    if (offset === 1) return i18n.t("newParty.tomorrow");
-    const d = new Date(day.getTime() + (offset - dayOffset) * DAY_MS);
-    return new Intl.DateTimeFormat(i18n.locale, { weekday: "short", day: "numeric" }).format(d);
-  });
+  const { startsAt, endsAt } = slotTimes(slot);
+  const week = Array.from({ length: 7 }, (_, offset) => addDays(nightBase, offset));
+  // A party planned further away keeps its own day in the list.
+  const days = [...new Set([...week, ...(moving ? [slotOf(moving).day] : [])])].sort((a, b) => a - b);
+  const dayLabel = (at: number) => (at === week[0] ? i18n.t("newParty.today") : at === week[1] ? i18n.t("newParty.tomorrow") : new Intl.DateTimeFormat(i18n.locale, { weekday: "short", day: "numeric" }).format(at));
 
   if (!crews.length) {
     return (
@@ -122,167 +102,128 @@ export default function NewPartyScreen() {
     );
   }
 
+  const save = async () => {
+    if (moving) {
+      await moveParty(moving.id, { startsAt, endsAt });
+      haptic.confirmed();
+      if (router.canGoBack()) router.back();
+      else router.replace("/(tabs)/crew");
+      return;
+    }
+    await createParty({ id: partyId, crewId, name: name.trim() || autoName, mood, kind, startsAt, endsAt });
+    // N-03: the call becomes the party, and everyone who said "in" is going.
+    if (params.outCallId) await linkCallToParty(params.outCallId, partyId).catch(() => undefined);
+    haptic.confirmed();
+    clearName();
+    router.replace({ pathname: "/live", params: { id: partyId } });
+  };
+
   const clock = (minutes: number) => formatClock(atMinutes(day, minutes), i18n.language, hourCycle);
 
   return (
     <Screen
       back
-      title={i18n.t("newParty.title")}
+      title={i18n.t(moving ? "live.move" : "newParty.title")}
       withToasts
       footer={
         <Button
-          label={i18n.t("newParty.create")}
+          label={i18n.t(moving ? "live.save" : "newParty.create")}
           height={56}
           loading={busy}
           onPress={() => {
             setBusy(true);
-            createParty({ id: partyId, crewId, name: name.trim() || autoName, mood, kind, startsAt, endsAt })
-              .then(async () => {
-                // N-03: the call becomes the party, and everyone who said "in" is going.
-                if (params.outCallId) await linkCallToParty(params.outCallId, partyId).catch(() => undefined);
-                haptic.confirmed();
-                clearName();
-                router.replace({ pathname: "/live", params: { id: partyId } });
-              })
+            save()
               .catch((error: unknown) => {
                 haptic.error();
-                showToast({
-                  tone: "danger",
-                  message:
-                    failureMessage(error, i18n),
-                });
+                showToast({ tone: "danger", message: failureMessage(error, i18n) });
               })
               .finally(() => setBusy(false));
           }}
         />
       }
     >
-      {crews.length > 1 ? (
+      {moving ? null : (
+        <>
+        {crews.length > 1 ? (
+          <Panel>
+            <Text variant="label">{i18n.t("newParty.crew")}</Text>
+            <View style={styles.chips}>
+              {crews.map((crew) => (
+                <Chip key={crew.id} label={crew.name} selected={crew.id === crewId} onPress={() => setCrewId(crew.id)} />
+              ))}
+            </View>
+          </Panel>
+        ) : null}
+
         <Panel>
-          <Text variant="label">{i18n.t("newParty.crew")}</Text>
+          <Text variant="label">{i18n.t("newParty.mood")}</Text>
           <View style={styles.chips}>
-            {crews.map((crew) => (
-              <Chip key={crew.id} label={crew.name} selected={crew.id === crewId} onPress={() => setCrewId(crew.id)} />
+            {MOODS.map((value) => (
+              <Chip
+                key={value}
+                label={i18n.t(`newParty.moods.${value}`)}
+                icon={moodIcon(value)}
+                selected={value === mood}
+                onPress={() => {
+                  haptic.select();
+                  setMood(value);
+                }}
+              />
             ))}
           </View>
         </Panel>
-      ) : null}
 
-      <Panel>
-        <Text variant="label">{i18n.t("newParty.mood")}</Text>
-        <View style={styles.chips}>
-          {MOODS.map((value) => (
-            <Chip
-              key={value}
-              label={i18n.t(`newParty.moods.${value}`)}
-              icon={moodIcon(value)}
-              selected={value === mood}
-              onPress={() => {
-                haptic.select();
-                setMood(value);
-              }}
-            />
-          ))}
-        </View>
-      </Panel>
+        <Field label={i18n.t("newParty.name")} placeholder={autoName} value={name} onChangeText={setName} maxLength={60} returnKeyType="done" />
 
-      <Field label={i18n.t("newParty.name")} placeholder={autoName} value={name} onChangeText={setName} maxLength={60} returnKeyType="done" />
-
-      <Segmented<"party" | "trip">
-        accessibilityLabel={i18n.t("newParty.kind")}
-        value={kind}
-        items={[
-          { value: "party", label: i18n.t("newParty.party") },
-          { value: "trip", label: i18n.t("newParty.trip") },
-        ]}
-        onChange={setKind}
-      />
+        <Segmented<"party" | "trip">
+          accessibilityLabel={i18n.t("newParty.kind")}
+          value={kind}
+          items={[
+            { value: "party", label: i18n.t("newParty.party") },
+            { value: "trip", label: i18n.t("newParty.trip") },
+          ]}
+          onChange={(value) => patch({ kind: value })}
+        />
+        </>
+      )}
 
       <Panel>
         <Text variant="label">{i18n.t("newParty.day")}</Text>
         <View style={styles.chips}>
-          {dayChips.map((label, offset) => (
-            <Chip key={label} label={label} selected={offset === dayOffset} onPress={() => setDayOffset(offset)} />
+          {days.map((at) => (
+            <Chip key={at} label={dayLabel(at)} selected={at === day} onPress={() => patch({ day: at })} />
           ))}
         </View>
       </Panel>
 
       <Panel>
-        {hasNativeTimePicker ? (
-          <View style={styles.timeRow}>
-            <Text variant="label" style={styles.flex}>{i18n.t("newParty.start")}</Text>
-            <TimePicker
-              value={atMinutes(day, start)}
-              min={day.getTime()}
-              max={day.getTime() + 2 * DAY_MS}
-              tintColor={theme.amber}
-              onChange={(at) => {
-                haptic.select();
-                setStart(Math.min(Math.max(pickedMinutes(at, 12 * 60), 12 * 60), Math.min(end - STEP_MIN, 30 * 60)));
-              }}
-            />
-          </View>
-        ) : (
-          <>
-            <Text variant="label">{i18n.t("newParty.start")}</Text>
-            <Stepper
-              value={start}
-              min={12 * 60}
-              max={Math.min(end - STEP_MIN, 30 * 60)}
-              step={STEP_MIN}
-              format={clock}
-              onChange={setStart}
-              decreaseLabel={i18n.t("newParty.earlier")}
-              increaseLabel={i18n.t("newParty.later")}
-            />
-          </>
-        )}
+        <TimeField label={i18n.t("newParty.start")} base={day} value={start} {...limits.start} clock={clock} onChange={(next) => setSlot((current) => shiftStart(current, next))} />
         {kind === "trip" ? (
           <>
             <Text variant="label">{i18n.t("newParty.endDay")}</Text>
             <Stepper
-              value={tripDays}
+              value={slot.tripDays}
               min={1}
-              max={9}
-              format={(days) => new Intl.DateTimeFormat(i18n.locale, { weekday: "short", day: "numeric" }).format(new Date(day.getTime() + days * DAY_MS))}
-              onChange={setTripDays}
+              max={TRIP_MAX_DAYS}
+              format={(count) => new Intl.DateTimeFormat(i18n.locale, { weekday: "short", day: "numeric" }).format(addDays(day, count))}
+              onChange={(tripDays) => patch({ tripDays })}
               decreaseLabel={i18n.t("newParty.earlier")}
               increaseLabel={i18n.t("newParty.later")}
             />
+            <TimeField label={i18n.t("newParty.end")} base={addDays(day, slot.tripDays)} value={slot.tripEnd} {...limits.tripEnd} clock={clock} onChange={(tripEnd) => patch({ tripEnd })} />
           </>
-        ) : null}
-        {hasNativeTimePicker && kind === "party" ? (
-          <View style={styles.timeRow}>
-            <Text variant="label" style={styles.flex}>{i18n.t("newParty.end")}</Text>
-            <TimePicker
-              value={atMinutes(day, end)}
-              min={day.getTime()}
-              max={day.getTime() + 2 * DAY_MS}
-              tintColor={theme.amber}
-              onChange={(at) => {
-                haptic.select();
-                setEndTouched(true);
-                setEnd(Math.min(Math.max(pickedMinutes(at, start + STEP_MIN), start + STEP_MIN), start + 16 * 60));
-              }}
-            />
-          </View>
         ) : (
-          <>
-            <Text variant="label">{i18n.t("newParty.end")}</Text>
-            <Stepper
-              value={end}
-              min={start + STEP_MIN}
-              max={start + 16 * 60}
-              step={STEP_MIN}
-              format={clock}
-              onChange={(next) => {
-                setEndTouched(true);
-                setEnd(next);
-              }}
-              decreaseLabel={i18n.t("newParty.earlier")}
-              increaseLabel={i18n.t("newParty.later")}
-            />
-          </>
+          <TimeField
+            label={i18n.t("newParty.end")}
+            base={day}
+            value={slot.end}
+            {...limits.end}
+            clock={clock}
+            onChange={(end) => {
+              setEndTouched(true);
+              patch({ end });
+            }}
+          />
         )}
         {habits?.endMinutes != null && kind === "party" ? <Text variant="small">{i18n.t("newParty.usualEnd", { time: clock(habits.endMinutes) })}</Text> : null}
       </Panel>
@@ -290,6 +231,34 @@ export default function NewPartyScreen() {
         <Text variant="small">{i18n.t("newParty.usualFriends", { names: habits.friends.map((f) => f.name).join(", ") })}</Text>
       ) : null}
     </Screen>
+  );
+}
+
+/** A time of the party: the system's own picker where there is one, steps of half an hour elsewhere. */
+function TimeField({ label, base, value, min, max, clock, onChange }: { label: string; base: number; value: number; min: number; max: number; clock: (minutes: number) => string; onChange: (minutes: number) => void }) {
+  const i18n = useT();
+  const theme = useTheme();
+  if (!hasNativeTimePicker)
+    return (
+      <>
+        <Text variant="label">{label}</Text>
+        <Stepper value={value} min={min} max={max} step={STEP_MIN} format={clock} onChange={onChange} decreaseLabel={i18n.t("newParty.earlier")} increaseLabel={i18n.t("newParty.later")} />
+      </>
+    );
+  return (
+    <View style={styles.timeRow}>
+      <Text variant="label" style={styles.flex}>{label}</Text>
+      <TimePicker
+        value={atMinutes(base, value)}
+        min={base}
+        max={addDays(base, 2)}
+        tintColor={theme.amber}
+        onChange={(at) => {
+          haptic.select();
+          onChange(Math.min(Math.max(pickedMinutes(at, min), min), max));
+        }}
+      />
+    </View>
   );
 }
 

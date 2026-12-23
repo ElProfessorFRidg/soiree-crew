@@ -1,0 +1,45 @@
+import type { Birthday } from "@/server/calendarData";
+import type { Party } from "@/server/crewData";
+import type { Radar } from "@/server/radarData";
+
+const HOUR_MS = 3_600_000;
+/** A party that starts before this hour belongs to the evening before. */
+const NIGHT_ENDS_HOUR = 6;
+/** A birthday is often kept for the weekend: its party is looked for this many days around it. */
+const BIRTHDAY_AROUND_DAYS = 7;
+
+/** What to say when nobody is out tonight; null when someone is. */
+export function whoIsOutText(statuses: readonly Pick<Radar["statuses"][number], "night" | "status">[], tonight: string): "radar.nobody" | "radar.nobodyOut" | null {
+  const answered = statuses.filter((s) => s.night === tonight);
+  if (!answered.length) return "radar.nobody";
+  return answered.some((s) => s.status === "going_out" || s.status === "maybe") ? null : "radar.nobodyOut";
+}
+
+/** The parties still ahead: what waits for my answer, what I go to and what I said no to, soonest first. */
+export function splitParties(parties: readonly Party[], now: number): { invitations: Party[]; going: Party[]; declined: Party[] } {
+  const ahead = parties.filter((p) => p.closedAt === null && p.endsAt > now).sort((a, b) => a.startsAt - b.startsAt);
+  // COM-05: a guest card stays while its crew can still be brought along.
+  const waiting = (p: Party) => p.myResponse === "invited" || (p.myResponse === "going" && (p.guest?.mayBringCrew ?? false));
+  return {
+    invitations: ahead.filter(waiting),
+    going: ahead.filter((p) => p.myResponse === "going" && !waiting(p)),
+    declined: ahead.filter((p) => p.myResponse === "declined"),
+  };
+}
+
+function daysBetween(night: string, at: number): number {
+  const [y, m, d] = night.split("-").map(Number) as [number, number, number];
+  const evening = new Date(at - NIGHT_ENDS_HOUR * HOUR_MS);
+  return Math.round((new Date(evening.getFullYear(), evening.getMonth(), evening.getDate()).getTime() - new Date(y, m - 1, d).getTime()) / (24 * HOUR_MS));
+}
+
+/** QOL-21: the party this crew already planned for a birthday: that night's, or one close to it in their name. */
+export function birthdayParty(parties: readonly Party[], crewId: string, birthday: Pick<Birthday, "name" | "date">): Party | null {
+  const planned = parties.filter((p) => p.crewId === crewId && p.mood === "birthday");
+  const name = birthday.name.toLocaleLowerCase();
+  return (
+    planned.find((p) => daysBetween(birthday.date, p.startsAt) === 0) ??
+    planned.find((p) => Math.abs(daysBetween(birthday.date, p.startsAt)) <= BIRTHDAY_AROUND_DAYS && p.name.toLocaleLowerCase().includes(name)) ??
+    null
+  );
+}

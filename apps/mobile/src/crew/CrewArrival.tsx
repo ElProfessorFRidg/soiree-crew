@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { space } from "@crew/design-tokens";
 import { useT } from "@/i18n";
+import { firstServer, useLastAccount } from "@/server/lastAccount";
 import { usePendingInvite } from "@/server/pendingInvite";
 import { normaliseServerUrl } from "@/server/session";
 import { Panel, Segmented } from "@/ui/controls";
@@ -23,7 +24,7 @@ export function CrewArrival() {
   const i18n = useT();
   // QOL-05: an invite link opened before the account exists names its server and its code.
   const pending = usePendingInvite((state) => state.invite);
-  const [server, setServer] = useState<string | null>(() => (pending ? normaliseServerUrl(pending.server) : null) ?? officialServer());
+  const [server, setServer] = useState<string | null>(() => firstServer(pending ? normaliseServerUrl(pending.server) : null, useLastAccount.getState().server, officialServer()));
   const [tab, setTab] = useState<Tab>(pending ? "code" : "find");
   const [choosing, setChoosing] = useState(false);
   const [intent, setIntent] = useState<ArrivalIntent | null>(null);

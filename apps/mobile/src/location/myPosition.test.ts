@@ -22,13 +22,14 @@ vi.mock("expo-location", () => ({
   },
 }));
 
-import { followMyPosition, useMyPosition } from "./myPosition";
+import { followMyPosition, isRecent, setMyPosition, useMyPosition } from "./myPosition";
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
 const lyon = { lat: 45.76, lng: 4.84 };
+const MINUTE = 60_000;
 
 beforeEach(() => {
-  useMyPosition.setState({ here: null, settled: false });
+  useMyPosition.setState({ here: null, at: 0, settled: false });
   system.granted = true;
   system.last = null;
   system.watching = 0;
@@ -40,7 +41,7 @@ describe("my position on the map", () => {
     system.last = { coords: { latitude: lyon.lat, longitude: lyon.lng } };
     const stop = followMyPosition();
     await settle();
-    expect(useMyPosition.getState()).toEqual({ here: lyon, settled: true });
+    expect(useMyPosition.getState()).toMatchObject({ here: lyon, settled: true });
     system.move(45.77, 4.85);
     expect(useMyPosition.getState().here).toEqual({ lat: 45.77, lng: 4.85 });
     stop();
@@ -54,7 +55,7 @@ describe("my position on the map", () => {
     await settle();
     expect(system.asked).toBe(0);
     expect(system.watching).toBe(0);
-    expect(useMyPosition.getState()).toEqual({ here: null, settled: true });
+    expect(useMyPosition.getState()).toMatchObject({ here: null, settled: true });
     stop();
   });
 
@@ -63,5 +64,37 @@ describe("my position on the map", () => {
     stop();
     await settle();
     expect(system.watching).toBe(0);
+  });
+
+  it("does not show a position from two hours ago", async () => {
+    setMyPosition(lyon, Date.now() - 120 * MINUTE);
+    const stop = followMyPosition();
+    // Before anything else answers: the map waits, it does not open on the old town.
+    expect(useMyPosition.getState()).toMatchObject({ here: null, settled: false });
+    await settle();
+    expect(useMyPosition.getState().here).toBeNull();
+    system.move(43.6, 1.44);
+    expect(useMyPosition.getState()).toMatchObject({ here: { lat: 43.6, lng: 1.44 }, settled: true });
+    stop();
+  });
+
+  it("keeps a position from ten minutes ago, and says it is worth a new fix", async () => {
+    setMyPosition(lyon, Date.now() - 10 * MINUTE);
+    const stop = followMyPosition();
+    await settle();
+    expect(useMyPosition.getState().here).toEqual(lyon);
+    expect(isRecent()).toBe(false);
+    system.move(45.77, 4.85);
+    expect(isRecent()).toBe(true);
+    stop();
+  });
+
+  it("dates the last known position from when the phone read it", async () => {
+    system.last = { coords: { latitude: lyon.lat, longitude: lyon.lng }, timestamp: Date.now() - 20 * MINUTE };
+    const stop = followMyPosition();
+    await settle();
+    expect(useMyPosition.getState().here).toEqual(lyon);
+    expect(isRecent()).toBe(false);
+    stop();
   });
 });

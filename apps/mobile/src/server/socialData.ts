@@ -150,7 +150,7 @@ export function pulseFeed(crewId: string): void {
   useFeedPulse.setState((state) => ({ [crewId]: (state[crewId] ?? 0) + 1 }));
 }
 
-export const fetchFeed =(crewId: string) => api<{ items: FeedEntry[]; unseenMentions: number }>(`/v1/crews/${crewId}/feed`);
+export const fetchFeed =(crewId: string) => api<{ items: FeedEntry[]; names?: Record<string, string>; unseenMentions: number }>(`/v1/crews/${crewId}/feed`);
 
 export async function reactToFeed(crewId: string, key: string, reaction: FeedReaction, on: boolean): Promise<void> {
   await api(`/v1/crews/${crewId}/feed/reactions`, { method: "PUT", body: { key, reaction, on } });

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { onLiveHint } from "@/server/liveHints";
 import { useConsumePendingReferral } from "@/server/pendingReferral";
 import { fetchNotices } from "@/server/profileData";
+import { ReconnectCard, useSessionEnded } from "@/crew/ReconnectCard";
 import { useT } from "@/i18n";
 import { UpdateNotice } from "@/system/UpdateNotice";
 import { EmergencyContact } from "@/profile/EmergencyContact";
@@ -29,6 +30,7 @@ export default function MeScreen() {
   const draft = draftFromProfile(profile);
   // COM-11: the venue-claim queue shows only for the server's operators (the server answers 403 otherwise).
   const session = useSession((s) => s.session);
+  const ended = useSessionEnded();
   const [operator, setOperator] = useState(false);
   useEffect(() => {
     if (!session) return setOperator(false);
@@ -61,12 +63,25 @@ export default function MeScreen() {
   return (
     <Screen title={i18n.t("profile.title")} withToasts trailing={<NotificationBell />}>
       <UpdateNotice />
-      <Text variant="label">{i18n.t("profile.body")}</Text>
-      <ProfileFields draft={draft} onChange={onProfileChange} />
+      <ReconnectCard />
+      {/* SEC-08: no weight is shown or typed before the consent. */}
+      {profile ? (
+        <>
+          <Text variant="label">{i18n.t("profile.body")}</Text>
+          <ProfileFields draft={draft} onChange={onProfileChange} />
+        </>
+      ) : (
+        <Row
+          title={i18n.t("firstRun.noEstimateTitle")}
+          leading={<Icon name="shield" color={theme.textMuted} />}
+          trailing={<Icon name="chev" color={theme.textMuted} />}
+          onPress={() => router.push("/health-consent")}
+        />
+      )}
       <EmergencyContact />
 
       {/* Without an account: the way to make or open one, straight from here. */}
-      {session ? null : (
+      {session || ended ? null : (
         <Row
           title={i18n.t("account.guestCreate")}
           subtitle={i18n.t("account.guestSignIn")}

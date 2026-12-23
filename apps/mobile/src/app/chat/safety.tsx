@@ -21,9 +21,9 @@ type Devices = { devices: { deviceId: string; signatureKey: string }[] };
 
 /** MSG-05: the number two people compare, out loud or side by side, to be sure nobody sits in between. */
 export default function SafetyNumberScreen() {
-  const { userId } = useLocalSearchParams<{ userId: string; conversationId?: string }>();
+  const { userId, conversationId } = useLocalSearchParams<{ userId: string; conversationId?: string }>();
   const i18n = useT();
-  const name = useNames();
+  const name = useNames(useChat((s) => s.conversations.find((c) => c.id === conversationId)?.crewId));
   const me = useSession((s) => s.session?.userId ?? "");
   const meta = useChat((s) => s.meta);
   const [result, setResult] = useState<{ number: string; tag: string } | "none" | null>(null);

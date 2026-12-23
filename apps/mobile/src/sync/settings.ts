@@ -9,6 +9,8 @@ interface Settings {
 interface ServerSettings {
   preferences: Partial<UserPreferences> | null;
   profile: StoredProfile | null;
+  /** When the health consent was last withdrawn, on any phone. */
+  healthWithdrawnAt?: number | null;
 }
 
 function waiting(queue: readonly PendingMutation[]): { preferences: Partial<UserPreferences>; profile: boolean } {
@@ -24,9 +26,11 @@ function waiting(queue: readonly PendingMutation[]): { preferences: Partial<User
 /** The account's settings over this phone's, except what was changed here and still waits to be sent. */
 export function pulledSettings(current: Settings, server: ServerSettings, queue: readonly PendingMutation[]): Settings {
   const mine = waiting(queue);
+  // SEC-08: a consent withdrawn elsewhere after this one was given erases the body profile here too.
+  const erased = current.profile !== null && current.profile.healthConsentAt <= (server.healthWithdrawnAt ?? 0);
   return {
     preferences: server.preferences ? { ...current.preferences, ...server.preferences, ...mine.preferences } : current.preferences,
-    profile: mine.profile ? current.profile : (server.profile ?? current.profile),
+    profile: server.profile && !mine.profile ? server.profile : erased ? null : current.profile,
   };
 }
 

@@ -12,6 +12,7 @@ import { Confetti, Podium, podiumCrownDelay } from "@/recap/Podium";
 import { useLevelNow } from "@/state/levelNow";
 import { ApiError } from "@/server/api";
 import { useCrewData, useLiveParty } from "@/server/crewData";
+import { useDefaultCrew } from "@/server/defaultCrew";
 import { useSession } from "@/server/session";
 import {
   confirmDrink,
@@ -29,6 +30,7 @@ import {
   type LeaderboardRow,
 } from "@/server/venueData";
 import { formatClock } from "@/i18n/format";
+import { isEmptyBoard, shownRank } from "@/stats/board";
 import { useAppStore } from "@/state/store";
 import { useTheme } from "@/theme";
 import { Avatar } from "@/ui/Avatar";
@@ -89,7 +91,7 @@ export default function LeaderboardScreen() {
   const theme = useTheme();
   const params = useLocalSearchParams<{ crewId?: string }>();
   const crews = useCrewData((state) => state.crews);
-  const crewId = params.crewId ?? crews[0]?.id;
+  const crewId = useDefaultCrew(params.crewId)?.id;
   const crewName = useCrewNames(crewId);
   const live = useLiveParty();
   const livePartyId = live?.party.id;
@@ -146,7 +148,8 @@ export default function LeaderboardScreen() {
   }, [load, refreshMs]);
 
   const myRow = rows.find((r) => r.userId === me);
-  const { podium, rest } = splitPodium(rows);
+  const empty = isEmptyBoard(rows);
+  const { podium, rest } = splitPodium(empty ? [] : rows);
   const displayName = (row: { userId: string; name: string }) => (row.userId === me ? `${crewName(row.userId, row.name)} (${i18n.t("crew.you")})` : crewName(row.userId, row.name));
   const shownValue = (value: number) => (metric === "grams" ? `${value} g` : String(value));
 
@@ -223,8 +226,11 @@ export default function LeaderboardScreen() {
       {disabled ? <Text>{i18n.t("ranking.disabled")}</Text> : null}
       {period === "party" && !live ? <Text>{i18n.t("ranking.noParty")}</Text> : null}
 
-      {!disabled && !(period === "party" && !live) && !podium.length && !rest.length ? (
-        <EmptyState icon="trophy" text={i18n.t("ranking.empty")} />
+      {!disabled && !(period === "party" && !live) && empty ? (
+        <>
+          <EmptyState icon="trophy" text={i18n.t("ranking.empty")} />
+          {waiting}
+        </>
       ) : null}
 
       {podium.length ? (
@@ -247,7 +253,11 @@ export default function LeaderboardScreen() {
             <View
               style={[styles.row, { borderBottomColor: theme.line }]}
               accessible
-              accessibilityLabel={i18n.t("ranking.a11y", { rank: row.rank, name: crewName(row.userId, row.name), value: row.value })}
+              accessibilityLabel={
+                shownRank(row) === null
+                  ? `${crewName(row.userId, row.name)}, ${shownValue(row.value)}`
+                  : i18n.t("ranking.a11y", { rank: row.rank, name: crewName(row.userId, row.name), value: row.value })
+              }
             >
               <View style={styles.rank}>
                 {row.rank === 1 && row.value > 0 ? (
@@ -256,7 +266,7 @@ export default function LeaderboardScreen() {
                   </Animated.View>
                 ) : (
                   <Numeral size={22} color={theme.textMuted}>
-                    {row.rank}
+                    {shownRank(row)}
                   </Numeral>
                 )}
               </View>

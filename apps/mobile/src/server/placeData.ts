@@ -28,7 +28,8 @@ export interface PlacePage {
   myTags: VibeTag[];
   weekdays: number[];
   hours: number[];
-  usersThisMonth: number;
+  /** Null below the number of people that keeps anyone from being picked out; an older server says 0. */
+  usersThisMonth: number | null;
   ratings: Record<Criterion, number | null>;
   ratingCount: number;
   reviews: {
@@ -74,7 +75,7 @@ export interface NearbyPlace {
   name: string;
   distanceM: number;
   rating: number | null;
-  checkIns: number;
+  checkIns: number | null;
   pint: number | null;
   strict: boolean;
   tags: VibeTag[];

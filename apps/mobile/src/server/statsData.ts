@@ -20,6 +20,7 @@ export interface CrewStats {
   totalNights: number;
   weekdays: number[];
   months: { month: string; count: number }[];
+  /** `visits` are evenings: six friends at one bar on one night are one. */
   topVenues: { venueId: string; name: string; visits: number }[];
   /** JOY-06: frozenWeeks are quiet weeks of the current run saved by the monthly freeze. */
   streak: { current: number; best: number; frozenWeeks?: string[]; freezeAvailable?: boolean };
@@ -54,6 +55,7 @@ export interface VenueStats {
   visits: number;
   nights: number;
   people: number;
+  /** Null until enough visits have something logged. */
   averageDrinks: number | null;
   /** N-12: the drinks of a visit at the crew's prices here, on average. Minor units. */
   averageSpend?: { amount: number; currency: string } | null;
@@ -88,7 +90,7 @@ export interface MyStats {
   nights: string[] | null;
   /** Night keys (my clock) that were with the crew; every other night of mine is solo. */
   crewNights: string[];
-  /** N-13: times in minutes after noon, local. */
+  /** N-13: times in minutes after noon, local. Each is null until enough nights back it. */
   habits: { nights: number; usualFirstDrink: number | null; usualPacePerHour: number | null; usualLeaving: number | null };
 }
 

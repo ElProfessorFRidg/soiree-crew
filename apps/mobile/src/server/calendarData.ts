@@ -1,9 +1,10 @@
 import { create } from "zustand";
+import { birthdayParty } from "@/crew/nights";
 import { scheduleBirthdayReminders, scheduleComeback, schedulePartyReminders } from "@/reminders/reminders";
 import { useAppStore } from "@/state/store";
 import { phoneTimeZone } from "@/system/timeZone";
 import { api } from "./api";
-import { useCrewData } from "./crewData";
+import { planHomeCheck, useCrewData } from "./crewData";
 import { useSession } from "./session";
 
 /** QOL-02: the server counts nights on the person's clock; it learns the time zone from the phone. */
@@ -64,7 +65,7 @@ export async function refreshCalendarReminders(): Promise<void> {
   const { crews, parties } = useCrewData.getState();
   const crewName = new Map(crews.map((c) => [c.id, c.name]));
   await schedulePartyReminders(parties.map((p) => ({ ...p, crewName: crewName.get(p.crewId) ?? "" }))).catch(() => undefined);
-  const lists = await Promise.all(crews.map((c) => refreshBirthdays(c.id).then((list) => list.map((b) => ({ ...b, crewId: c.id }))).catch(() => [])));
+  const lists = await Promise.all(crews.map((c) => refreshBirthdays(c.id).then((list) => list.map((b) => ({ ...b, crewId: c.id, planned: birthdayParty(parties, c.id, b) !== null }))).catch(() => [])));
   await scheduleBirthdayReminders(lists.flat()).catch(() => undefined);
   await scheduleComeback().catch(() => undefined);
 }
@@ -79,5 +80,11 @@ export function watchCalendarReminders(): void {
     if (state.parties === previous.parties && state.crews === previous.crews) return;
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => void refreshCalendarReminders(), 1_500);
+  });
+  // N-25: in a basement without network, a drink or a water logged here is the only sign that I am at the party.
+  useAppStore.subscribe((state, previous) => {
+    if (state.drinks === previous.drinks && state.water === previous.water) return;
+    const logged = [...state.drinks.map((d) => d.consumedAt), ...state.water.map((w) => w.at)];
+    if (logged.length) void planHomeCheck(logged.reduce((a, b) => Math.max(a, b))).catch(() => undefined);
   });
 }

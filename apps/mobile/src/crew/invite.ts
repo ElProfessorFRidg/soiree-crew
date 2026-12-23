@@ -10,6 +10,13 @@ export function crewErrorMessage(error: unknown, i18n: Translator): string {
   return i18n.t("crew.offline");
 }
 
+/** The server refused this invite for good. No network, a slow server or a crash says nothing about it: it is worth another try. */
+export function inviteIsOver(error: unknown): boolean {
+  if (!(error instanceof ApiError) || error.failure.kind !== "http") return false;
+  const { status } = error.failure;
+  return status >= 400 && status < 500 && status !== 408 && status !== 429;
+}
+
 /**
  * O-36: what a crew invite QR holds: the share link (https://server/i/CODE) or the app link
  * (soireecrew://join?code=...&server=...). The server is null for a bare code: this server, then.

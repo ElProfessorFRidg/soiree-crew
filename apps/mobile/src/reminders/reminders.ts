@@ -8,6 +8,7 @@ import { variantKey } from "@/i18n/variants";
 import { logsWater, tonightOf } from "@/drinks/evening";
 import { useAppStore } from "@/state/store";
 import { REMOTE_PUSH } from "@/notify/remote";
+import { CLOSE_UNDO_MS } from "@/party/rules";
 import { cancelOutingNudge } from "@/location/outing";
 import { partyNow } from "./context";
 import { limitWarningAt, nextWaterAt, nightOf, settledWater, waterDue, waterLine } from "./timing";
@@ -297,22 +298,29 @@ async function scheduleNightExtras(estimate: BacEstimate, i18n: Translator, pref
   const high = profile ? estimateBac(intakes(), profile, rideAt).bac >= limit : false;
   const stillNight = new Date(rideAt).getHours() < 5;
   // Someone who already said they were home needs no way home, even with one more glass on the sofa.
-  const home = partyNow()?.homeSafeAt != null;
-  await plan("ride", RIDE_ID, high && stillNight && !home ? rideAt : null, i18n.t("reminders.rideTitle"), i18n.t(variantKey("reminders.rideBody", nightOf(now))), "/home");
+  const party = partyNow();
+  const home = party?.homeSafeAt != null;
+  await plan("ride", RIDE_ID, high && stillNight && !home ? rideAt : null, i18n.t("reminders.rideTitle"), i18n.t(variantKey("reminders.rideBody", nightOf(now))), party ? `/home?id=${party.id}` : "/(tabs)");
 
   // The morning after: the next morning at a decent hour, opening the morning screen.
   // One beer after work is not a night to wake up from.
-  if (nightNudges.morning && (tonight.filter(fullDrink).length >= NIGHT_DRINKS || partyNow() !== null)) {
+  if (nightNudges.morning && (tonight.filter(fullDrink).length >= NIGHT_DRINKS || party !== null)) {
     const morning = new Date(now);
     if (morning.getHours() >= MORNING_HOUR) morning.setDate(morning.getDate() + 1);
     const latest = new Date(morning).setHours(MORNING_LATEST_HOUR, 0, 0, 0);
     morning.setHours(MORNING_HOUR, 0, 0, 0);
     const at = afterQuietHours(Math.min(Math.max(morning.getTime(), backToZero), latest), preferences.quietFromHour, preferences.quietToHour);
-    await schedule(MORNING_ID, at, i18n.t("reminders.morningTitle"), i18n.t(variantKey("reminders.morningBody", nightOf(now))), undefined, "/morning");
+    await schedule(MORNING_ID, at, i18n.t("reminders.morningTitle"), i18n.t(variantKey("reminders.morningBody", nightOf(now))), undefined, party ? `/morning?id=${party.id}` : "/morning");
     useAppStore.setState((s) => ({ nightNudgesAt: { ...s.nightNudgesAt, morning: at } }));
   } else {
     await Notifications.cancelScheduledNotificationAsync(MORNING_ID).catch(() => undefined);
   }
+}
+
+/** Another account, or none: nothing scheduled or shown for the previous person stays on this phone. */
+export async function cancelEveryNotification(): Promise<void> {
+  if (!supported) return;
+  await Promise.allSettled([Notifications.cancelAllScheduledNotificationsAsync(), Notifications.dismissAllNotificationsAsync(), Notifications.setBadgeCountAsync(0)]);
 }
 
 export async function refreshReminders(): Promise<void> {
@@ -409,6 +417,9 @@ const BIRTHDAY_LEAD_DAYS = 3;
 const BIRTHDAY_HOUR = 18;
 const BIRTHDAY_PREFIX = "birthday-";
 
+/** A party's own name, else its mood: a sentence never carries an empty name. */
+const partyName = (party: { name: string; mood: string }, i18n: Translator) => party.name || i18n.t(`newParty.moods.${party.mood}` as "newParty.moods.party");
+
 async function cancelStale(prefix: string, keep: ReadonlySet<string>): Promise<void> {
   const scheduled = await Notifications.getAllScheduledNotificationsAsync().catch(() => []);
   for (const n of scheduled) {
@@ -421,7 +432,7 @@ async function cancelStale(prefix: string, keep: ReadonlySet<string>): Promise<v
  * party being cancelled or closed, takes its reminder away. Local only: no push involved.
  */
 export async function schedulePartyReminders(
-  parties: readonly { id: string; name: string; mood: string; crewName: string; startsAt: number; closedAt: number | null; myResponse: string }[],
+  parties: readonly { id: string; name: string; mood: string; crewName: string; guest?: { invitedBy: string | null }; startsAt: number; closedAt: number | null; myResponse: string }[],
 ): Promise<void> {
   if (!supported) return;
   const now = Date.now();
@@ -447,7 +458,7 @@ export async function schedulePartyReminders(
   if ((!upcoming.length && !launches.length) || !(await allowed())) return;
   const i18n = createTranslator(preferences.language);
   for (const p of launches) {
-    const name = p.name || i18n.t(`newParty.moods.${p.mood}` as "newParty.moods.party");
+    const name = partyName(p, i18n);
     await Notifications.scheduleNotificationAsync({
       identifier: `${LAUNCH_PREFIX}${p.id}`,
       content: { title: i18n.t("reminders.launchTitle", { party: name }), body: i18n.t(variantKey("reminders.launchBody", p.id)), data: { url: `/live?id=${p.id}` } },
@@ -455,11 +466,13 @@ export async function schedulePartyReminders(
     }).catch(() => undefined);
   }
   for (const p of upcoming) {
-    const name = p.name || i18n.t(`newParty.moods.${p.mood}` as "newParty.moods.party");
+    const name = partyName(p, i18n);
     const time = formatClock(p.startsAt, preferences.language, preferences.hourCycle);
+    // A guest from another crew does not know its name: whoever invited them stands in for it.
+    const crew = p.crewName || p.guest?.invitedBy;
     await Notifications.scheduleNotificationAsync({
       identifier: `${PARTY_PREFIX}${p.id}`,
-      content: { title: i18n.t("reminders.partySoonTitle", { party: name, time }), body: i18n.t(variantKey("reminders.partySoonBody", p.id), { crew: p.crewName }), data: { url: `/live?id=${p.id}` } },
+      content: { title: i18n.t("reminders.partySoonTitle", { party: name, time }), body: crew ? i18n.t(variantKey("reminders.partySoonBody", p.id), { crew }) : i18n.t("reminders.partySoonAlone"), data: { url: `/live?id=${p.id}` } },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(p.startsAt - PARTY_LEAD_MS) },
     }).catch(() => undefined);
   }
@@ -468,14 +481,17 @@ export async function schedulePartyReminders(
 /**
  * QOL-21: crew mates' birthdays, a few days before at 6 pm (or as soon as the quiet hours end
  * when that moment has passed). Once per birthday; the tap opens a party already filled in.
+ * `planned`: a crew has its party, so nobody is asked to plan it any more.
  */
-export async function scheduleBirthdayReminders(birthdays: readonly { userId: string; name: string; date: string; crewId: string }[]): Promise<void> {
+export async function scheduleBirthdayReminders(birthdays: readonly { userId: string; name: string; date: string; crewId: string; planned?: boolean }[]): Promise<void> {
   if (!supported) return;
+  const planned = new Set(birthdays.filter((b) => b.planned).map((b) => `${b.userId}-${b.date}`));
+  for (const id of planned) await Notifications.cancelScheduledNotificationAsync(`${BIRTHDAY_PREFIX}${id}`).catch(() => undefined);
   const { preferences, birthdayNotified } = useAppStore.getState();
   const seen = new Set<string>();
   const fresh = birthdays.filter((b) => {
     const key = `${b.userId}:${b.date}`;
-    if (seen.has(key) || birthdayNotified.includes(key)) return false;
+    if (seen.has(key) || birthdayNotified.includes(key) || planned.has(`${b.userId}-${b.date}`)) return false;
     seen.add(key);
     return true;
   });
@@ -502,18 +518,20 @@ export async function scheduleBirthdayReminders(birthdays: readonly { userId: st
 }
 
 const homeCheckId = (partyId: string) => `home-check-${partyId}`;
+const recapId = (partyId: string) => `recap-${partyId}`;
 
 /**
- * N-25: when the night I go to ends, the phone asks whether I am home, even with the app closed.
- * Scheduled again whenever the party is read, so a new end time moves it.
+ * N-25: when the night I am at ends, the phone asks whether I am home, even with the app closed.
+ * Scheduled again whenever the party is read, so a new end time moves it. With push, the server asks.
  */
-export async function scheduleHomeCheck(party: { id: string; name: string; endsAt: number }): Promise<void> {
+export async function scheduleHomeCheck(party: { id: string; name: string; mood: string; endsAt: number }): Promise<void> {
+  if (REMOTE_PUSH) return cancelHomeCheck(party.id);
   if (!supported || !(await allowed())) return;
   const i18n = createTranslator(useAppStore.getState().preferences.language);
   await Notifications.cancelScheduledNotificationAsync(homeCheckId(party.id)).catch(() => undefined);
   await Notifications.scheduleNotificationAsync({
     identifier: homeCheckId(party.id),
-    content: { title: i18n.t("homeCheck.notifTitle"), body: i18n.t(variantKey("homeCheck.notifBody", party.id), { party: party.name }), data: { url: "/(tabs)" } },
+    content: { title: i18n.t("homeCheck.notifTitle"), body: i18n.t(variantKey("homeCheck.notifBody", party.id), { party: partyName(party, i18n) }), data: { url: "/(tabs)" } },
     trigger: party.endsAt <= Date.now() + MINUTE_MS ? null : { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(party.endsAt) },
   });
 }
@@ -525,20 +543,30 @@ export async function cancelHomeCheck(partyId: string): Promise<void> {
   await Notifications.dismissNotificationAsync(homeCheckId(partyId)).catch(() => undefined);
 }
 
-/** O-41: "the recap is ready" as soon as a party closes, at a decent hour. Once per party. */
-export async function notifyRecapReady(party: { id: string; name: string }): Promise<void> {
+/** O-41: "the recap is ready" once a party is closed for good, at a decent hour. Once per party. */
+export async function notifyRecapReady(party: { id: string; name: string; mood: string; closedAt: number | null }): Promise<void> {
   const { recapNotified, preferences } = useAppStore.getState();
   if (recapNotified.includes(party.id)) return;
   useAppStore.setState({ recapNotified: [...recapNotified, party.id].slice(-40) });
   // With push, the server sends it (O-38); without, this local one still waits out the quiet hours.
   if (REMOTE_PUSH || !preferences.notifyRecap || !(await allowed())) return;
   const i18n = createTranslator(preferences.language);
-  const at = afterQuietHours(Date.now(), preferences.quietFromHour, preferences.quietToHour);
+  const at = afterQuietHours(Math.max(Date.now(), (party.closedAt ?? 0) + CLOSE_UNDO_MS), preferences.quietFromHour, preferences.quietToHour);
   await Notifications.scheduleNotificationAsync({
-    identifier: `recap-${party.id}`,
-    content: { title: i18n.t("recap.notifTitle"), body: i18n.t(variantKey("recap.notifBody", party.id), { party: party.name }), data: { url: `/recap?id=${party.id}` } },
+    identifier: recapId(party.id),
+    content: { title: i18n.t("recap.notifTitle"), body: i18n.t(variantKey("recap.notifBody", party.id), { party: partyName(party, i18n) }), data: { url: `/recap?id=${party.id}` } },
     trigger: at <= Date.now() + MINUTE_MS ? null : { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(at) },
   });
+}
+
+/** O-40: the party goes on after all. Its recap comes once it ends again. */
+export async function takeBackRecap(partyId: string): Promise<void> {
+  const { recapNotified } = useAppStore.getState();
+  if (!recapNotified.includes(partyId)) return;
+  useAppStore.setState({ recapNotified: recapNotified.filter((id) => id !== partyId) });
+  if (!supported) return;
+  await Notifications.cancelScheduledNotificationAsync(recapId(partyId)).catch(() => undefined);
+  await Notifications.dismissNotificationAsync(recapId(partyId)).catch(() => undefined);
 }
 
 /** The live screen of a party was opened: its "it has started" nudge is no longer needed. */

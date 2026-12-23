@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const scheduled = vi.hoisted(() => new Map<string, number>());
 const bodies = vi.hoisted(() => new Map<string, string>());
+const urls = vi.hoisted(() => new Map<string, string | undefined>());
+const push = vi.hoisted(() => ({ on: false }));
 vi.mock("react-native", () => ({ Platform: { OS: "ios" }, AppState: { addEventListener: () => ({ remove: () => undefined }) } }));
 vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: async () => null, setItem: async () => undefined, removeItem: async () => undefined } }));
 vi.mock("expo-crypto", () => ({ randomUUID: () => "id" }));
@@ -15,19 +17,24 @@ vi.mock("expo-notifications", () => ({
   getAllScheduledNotificationsAsync: async () => [],
   dismissNotificationAsync: async () => undefined,
   cancelScheduledNotificationAsync: async (id: string) => void scheduled.delete(id),
-  scheduleNotificationAsync: async ({ identifier, content, trigger }: { identifier: string; content: { body: string }; trigger: { date: Date } }) => {
-    scheduled.set(identifier, trigger.date.getTime());
+  scheduleNotificationAsync: async ({ identifier, content, trigger }: { identifier: string; content: { body: string; data?: { url?: string } }; trigger: { date: Date } | null }) => {
+    scheduled.set(identifier, trigger?.date.getTime() ?? Date.now());
     bodies.set(identifier, content.body);
+    urls.set(identifier, content.data?.url);
   },
 }));
-vi.mock("@/notify/remote", () => ({ REMOTE_PUSH: false }));
+vi.mock("@/notify/remote", () => ({
+  get REMOTE_PUSH() {
+    return push.on;
+  },
+}));
 vi.mock("@/location/outing", () => ({ cancelOutingNudge: async () => undefined }));
 
 import { useAppStore } from "@/state/store";
 import type { DrinkEntry } from "@/sync/types";
 import { fr } from "@/i18n/fr";
 import { providePartyNow } from "./context";
-import { crossesPersonalLimit, muteUntilMorning, refreshReminders, shownAt } from "./reminders";
+import { cancelHomeCheck, crossesPersonalLimit, muteUntilMorning, notifyRecapReady, refreshReminders, scheduleBirthdayReminders, scheduleHomeCheck, schedulePartyReminders, shownAt, takeBackRecap } from "./reminders";
 
 const MIN = 60_000;
 const start = new Date(2026, 5, 20, 22, 0).getTime();
@@ -44,6 +51,8 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   scheduled.clear();
   bodies.clear();
+  urls.clear();
+  push.on = false;
   providePartyNow(() => null);
   vi.setSystemTime(start);
   const initial = useAppStore.getInitialState();
@@ -155,13 +164,22 @@ describe("one evening never speaks for another", () => {
     useAppStore.setState({ drinks: [pint(0), pint(5), pint(10)] });
     await at(11);
     expect(scheduled.has("water-reminder")).toBe(true);
-    providePartyNow(() => ({ liveSince: start, homeSafeAt: start + 20 * MIN }));
+    providePartyNow(() => ({ id: "night", liveSince: start, homeSafeAt: start + 20 * MIN }));
     await at(21);
     expect([...scheduled.keys()]).toEqual(["morning-after"]);
     useAppStore.setState((s) => ({ drinks: [...s.drinks, pint(30)] }));
     await at(31);
     expect(scheduled.has("water-reminder")).toBe(true);
     expect(scheduled.has("ride-reminder")).toBe(false);
+  });
+
+  it("opens tonight's party from the ride and the morning reminders, and nothing empty without one", async () => {
+    useAppStore.setState({ drinks: [0, 10, 20, 30, 40].map(pint) });
+    await at(41);
+    expect([urls.get("ride-reminder"), urls.get("morning-after")]).toEqual(["/(tabs)", "/morning"]);
+    providePartyNow(() => ({ id: "night", liveSince: start, homeSafeAt: null }));
+    await at(42);
+    expect([urls.get("ride-reminder"), urls.get("morning-after")]).toEqual(["/home?id=night", "/morning?id=night"]);
   });
 
   it("asks how the night was only after a real night", async () => {
@@ -182,5 +200,78 @@ describe("one evening never speaks for another", () => {
   it("reads the time of a notification in seconds (iOS) and in milliseconds (Android)", () => {
     expect(shownAt(start / 1000)).toBe(start);
     expect(shownAt(start)).toBe(start);
+  });
+});
+
+describe("a crew mate's birthday (QOL-21)", () => {
+  const jade = { userId: "jade", name: "Jade", date: "2026-06-26", crewId: "coloc" };
+  it("is announced until its party exists, then not any more", async () => {
+    await scheduleBirthdayReminders([jade]);
+    expect([...scheduled.keys()]).toEqual(["birthday-jade-2026-06-26"]);
+    await scheduleBirthdayReminders([{ ...jade, planned: true }]);
+    expect(scheduled.size).toBe(0);
+  });
+
+  it("is not announced from another crew we share when one of them has the party", async () => {
+    await scheduleBirthdayReminders([jade, { ...jade, crewId: "lycee", planned: true }]);
+    expect(scheduled.size).toBe(0);
+  });
+});
+
+describe("a party I said yes to (N-06)", () => {
+  const plan = (change: object = {}) =>
+    schedulePartyReminders([{ id: "p", name: "Samedi", mood: "party", crewName: "Les nuls", startsAt: start + 180 * MIN, closedAt: null, myResponse: "going", ...change }]);
+
+  it("follows a party that is moved", async () => {
+    await plan();
+    expect(scheduled.get("party-soon-p")).toBe(start + 120 * MIN);
+    await plan({ startsAt: start + 270 * MIN });
+    expect(scheduled.get("party-soon-p")).toBe(start + 210 * MIN);
+  });
+
+  it("names whoever invited me when the crew is not mine, and nobody rather than a blank", async () => {
+    // Eight wordings, picked from the id: every one of them has to hold.
+    for (let n = 0; n < 40; n++) {
+      await plan({ id: `g${n}`, crewName: "", guest: { invitedBy: "Ana", mayBringCrew: false } });
+      expect(bodies.get(`party-soon-g${n}`)).not.toMatch(/avec \.|^ |  |\. {2}/);
+      await plan({ id: `g${n}`, crewName: "", guest: { invitedBy: null, mayBringCrew: false } });
+      expect(bodies.get(`party-soon-g${n}`)).toBe(fr.reminders.partySoonAlone);
+    }
+    const said = [...Array(40).keys()].map((n) => `h${n}`);
+    for (const id of said) await plan({ id, crewName: "", guest: { invitedBy: "Ana", mayBringCrew: false } });
+    expect(said.some((id) => bodies.get(`party-soon-${id}`)!.includes("Ana"))).toBe(true);
+  });
+});
+
+describe("the end of the night, told by the phone (N-25, O-41)", () => {
+  const night = { id: "p", name: "", mood: "party", endsAt: start + 300 * MIN };
+
+  it("asks whether I am home at the end, by the party's mood when it has no name", async () => {
+    await scheduleHomeCheck(night);
+    expect(scheduled.get("home-check-p")).toBe(night.endsAt);
+    for (let n = 0; n < 40; n++) {
+      await scheduleHomeCheck({ ...night, id: `n${n}` });
+      expect(bodies.get(`home-check-n${n}`)).not.toMatch(/^[ :,.]|  |« »|«\u00a0\u00a0»/);
+    }
+    await cancelHomeCheck("p");
+    expect(scheduled.has("home-check-p")).toBe(false);
+  });
+
+  it("leaves the question to the server when it can push it", async () => {
+    await scheduleHomeCheck(night);
+    push.on = true;
+    await scheduleHomeCheck(night);
+    expect(scheduled.has("home-check-p")).toBe(false);
+  });
+
+  it("waits until a party ended by hand can no longer be taken back, then says the recap is ready", async () => {
+    const noon = start - 10 * 60 * MIN;
+    vi.setSystemTime(noon);
+    await notifyRecapReady({ id: "p", name: "Samedi", mood: "party", closedAt: noon });
+    expect(scheduled.get("recap-p")).toBe(noon + 5 * MIN);
+    await takeBackRecap("p");
+    expect(scheduled.has("recap-p")).toBe(false);
+    await notifyRecapReady({ id: "p", name: "Samedi", mood: "party", closedAt: noon + 60 * MIN });
+    expect(scheduled.has("recap-p")).toBe(true);
   });
 });

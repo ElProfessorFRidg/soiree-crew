@@ -163,15 +163,17 @@ async function showLocal(item: InboxItem, kind: NotificationKind): Promise<void>
 export async function onNotificationHint(hint: { id: string; kind: string; alert: boolean }): Promise<void> {
   const items = await refreshInbox();
   const item = items.find((i) => i.id === hint.id);
-  if (!item || !hint.alert || !isKind(item.kind)) return;
+  // Already read: a conversation muted here, or a row opened on another phone.
+  if (!item || item.readAt !== null || !hint.alert || !isKind(item.kind)) return;
   const kind = item.kind;
   if (AppState.currentState === "active") {
     // The chat has its own unread marks; the rest gets a short toast that opens it.
     if (kind === "chatMessage") return;
     if (isSafety(kind)) haptic.error();
-    const i18n = createTranslator(useAppStore.getState().preferences.language);
+    const { language, hourCycle } = useAppStore.getState().preferences;
+    const i18n = createTranslator(language);
     showToast({
-      message: itemText(i18n, item),
+      message: itemText(i18n, item, hourCycle),
       tone: kind === "sos" ? "danger" : "info",
       action: { label: i18n.t("notify.title"), onPress: () => openItem(item) },
     });
@@ -182,7 +184,7 @@ export async function onNotificationHint(hint: { id: string; kind: string; alert
   if (!pushCovers() && kind !== "recapReady") await showLocal(item, kind).catch(() => undefined);
 }
 
-export function openItem(item: Pick<InboxItem, "id" | "kind" | "partyId" | "refId">): void {
+export function openItem(item: Pick<InboxItem, "id" | "kind" | "partyId" | "crewId" | "refId">): void {
   if (item.id) void markRead([item.id]).catch(() => undefined);
   router.push(itemRoute(item) as never);
 }
@@ -245,6 +247,6 @@ export function handleNotificationResponse(response: Notifications.NotificationR
     return true;
   }
   if (!isKind(data.k)) return false;
-  openItem({ id: inboxId ?? "", kind: data.k, partyId: data.p ?? null, refId: data.r ?? null });
+  openItem({ id: inboxId ?? "", kind: data.k, partyId: data.p ?? null, crewId: crewId ?? null, refId: data.r ?? null });
   return true;
 }

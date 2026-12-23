@@ -1,4 +1,5 @@
 import { palette } from "@crew/design-tokens";
+import { currentParty, type PartyTimes } from "./rules";
 
 /** Same list as the server's party moods (O-35); kept here so the widget task needs no screen code. */
 export type Mood = "party" | "home" | "apero" | "dinner" | "games" | "movie" | "birthday" | "champagne" | "sunset" | "costume" | "wine" | "fire" | "night" | "tropical";
@@ -28,16 +29,7 @@ export function moodColour(mood: string | null | undefined): string {
   return MOOD_COLOURS[(mood ?? "party") as Mood] ?? MOOD_COLOURS.party;
 }
 
-interface StoredParty {
-  mood: string;
-  myResponse: string;
-  closedAt: number | null;
-  startsAt: number;
-  endsAt: number;
-}
-
 /** The mood of the party going on now, from the cached party list (the same rule as useLiveParty). */
-export function liveMood(parties: readonly StoredParty[], now = Date.now()): string | null {
-  const party = parties.find((p) => p.myResponse === "going" && p.closedAt === null && p.startsAt <= now && p.endsAt >= now);
-  return party ? party.mood : null;
+export function liveMood(parties: readonly (PartyTimes & { mood: string })[], now = Date.now()): string | null {
+  return currentParty(parties, now)?.mood ?? null;
 }

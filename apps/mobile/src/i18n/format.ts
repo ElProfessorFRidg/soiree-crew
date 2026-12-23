@@ -20,6 +20,12 @@ export function formatClock(at: number, language: UiLanguage, hourCycle: UserPre
   }).format(date);
 }
 
+/** A day and its hour: "samedi 19 décembre, 21 h 00". */
+export function formatDayTime(at: number, i18n: { locale: string; language: UiLanguage }, hourCycle: UserPreferences["hourCycle"] = "h23"): string {
+  const day = new Intl.DateTimeFormat(i18n.locale, { weekday: "long", day: "numeric", month: "long" }).format(new Date(at));
+  return `${day}, ${formatClock(at, i18n.language, hourCycle)}`;
+}
+
 /** Rounded to the minute first, so 1 h 59.6 min reads "2 h 00", never "1 h 60". */
 export function formatDuration(ms: number, language: UiLanguage): string {
   const totalMinutes = Math.max(0, Math.round(ms / MINUTE_MS));

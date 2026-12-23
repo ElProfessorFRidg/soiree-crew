@@ -1,6 +1,7 @@
 import { StyleSheet, View } from "react-native";
 import { avatarColor, palette } from "@crew/design-tokens";
 import { CrownDrop, LivePulse, TakeoverWash } from "@/map/VenueMotion";
+import { othersHere } from "@/map/whereTo";
 import type { VenueSummary } from "@/server/venueData";
 import { useTheme } from "@/theme";
 import { Avatar } from "@/ui/Avatar";
@@ -25,6 +26,7 @@ export function VenuePin({
   const theme = useTheme();
   const color = venue.bossId ? avatarColor(venue.bossId) : venue.explored ? theme.text : theme.surface;
   const size = selected ? 40 : 30;
+  const others = othersHere(venue);
   return (
     <ScalePressable
       accessibilityRole="button"
@@ -49,7 +51,7 @@ export function VenuePin({
           />
         ) : null}
         <LivePulse
-          live={venue.hereNow > 0}
+          live={others > 0}
           color={theme.ok}
           size={size}
           still={still}
@@ -97,10 +99,10 @@ export function VenuePin({
           </View>
         ) : null}
       </View>
-      {venue.hereNow > 0 ? (
+      {others > 0 ? (
         <View style={[styles.hereBadge, { backgroundColor: theme.ok }]}>
           <Text variant="tab" color={palette.accent.onAccent}>
-            {venue.hereNow}
+            {others}
           </Text>
         </View>
       ) : null}

@@ -81,7 +81,7 @@ export async function flush(): Promise<void> {
         // Definitive: roll back at once, never retried silently.
         dequeue(next.id);
         revertMutation(next.mutation);
-        emit({ type: "rejected", mutation: next.mutation, reason: result.reason });
+        if (result.reason !== "erased") emit({ type: "rejected", mutation: next.mutation, reason: result.reason });
         continue;
       }
 

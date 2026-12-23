@@ -4,7 +4,7 @@ import type { ServerSession } from "../../server/session";
 const account = vi.hoisted(() => ({ session: null as ServerSession | null }));
 vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
 vi.mock("@/system/extra", () => ({ extraNumber: () => 0 }));
-vi.mock("@/server/session", () => ({ useSession: { getState: () => ({ session: account.session }) } }));
+vi.mock("@/server/session", () => ({ useSession: { getState: () => ({ session: account.session }) }, endSession: () => undefined }));
 import { fetchProfile } from "../../server/profileData";
 import { ApiError } from "../../server/api";
 

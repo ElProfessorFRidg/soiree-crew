@@ -37,4 +37,10 @@ describe("pins on Apple's map", () => {
     expect(applePin({ ...bar, hereNow: 3 }).title).toBe("Le Zinc · 3");
     expect(applePin(bar).title).toBe("Le Zinc");
   });
+
+  it("does not count me among the friends who are there", () => {
+    const alone = applePin({ ...bar, hereNow: 1, othersHere: 0 });
+    expect(alone).toEqual(applePin(bar));
+    expect(applePin({ ...bar, hereNow: 3, othersHere: 2 }).title).toBe("Le Zinc · 2");
+  });
 });
