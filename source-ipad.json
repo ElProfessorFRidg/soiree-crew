@@ -5839,6 +5839,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51255748568.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• Set the games table from tonight, and clear the header of every game\n• Ask the bar what goes together instead of listing 120 bottles",
+      "date": "2026-12-23T05:31:20Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51252751460.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Send an update instead of a new app when only design review files were added\n• Show an invitation nobody answered as open, not as a yes\n• Write down why the crew is optional\n• Start a party without a crew: people come in by scanning a code\n• Picture the screens a change touches first, in the situations people really meet\n• Show tonight's invitation on the first screen\n• Say where a party is: a bar, home, a friend's place or outside, recognised by the phone\n• Say who an SOS reaches, and never say it left when nobody was told",
@@ -6020,20 +6029,17 @@
       "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.81-preview.53%2Bbuild.403/soiree-crew-ipad-unsigned.ipa",
       "appID": "app.soireecrew.mobile.preview",
       "notify": false
-    },
-    {
-      "identifier": "preview-0.2.80-402",
-      "title": "Soirée Crew Preview 0.2.80 (402)",
-      "caption": "• Crypto audit: Argon2id, data-key rotation, 260-bit recovery keys, adversarial tests\n• Switch MLS chats to a post-quantum hybrid ciphersuite\n• Bump react-native-qrcode-svg (#49)\n• Bump the other-patches group with 4 updates (#47)",
-      "date": "2026-12-04T13:00:44Z",
-      "tintColor": "F4B33D",
-      "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.80-preview.52%2Bbuild.402/ipad/banner.png",
-      "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.80-preview.52%2Bbuild.402/soiree-crew-ipad-unsigned.ipa",
-      "appID": "app.soireecrew.mobile.preview",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-ipad-51255748568.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T05:31:20Z",
+      "notes": "• Set the games table from tonight, and clear the header of every game\n• Ask the bar what goes together instead of listing 120 bottles"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-ipad-51252751460.1",
       "channel": "preview",
