@@ -2733,6 +2733,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51355641549.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• Release notes no longer ask for a new IPA, and carry the number the public version will have\n• Write the notes of the public version, and test the online game when somebody leaves for good",
+      "date": "2026-12-23T14:34:48Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51350117293.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• Fix what an independent review of the redrawn games found: secrets that stayed open, a phone that overheated, names out of order",
@@ -2902,18 +2911,17 @@
       "appID": "app.soireecrew.mobile.preview",
       "tintColor": "F4B33D",
       "notify": false
-    },
-    {
-      "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51289850084.1",
-      "title": "Soirée Crew Preview 0.2.89 · OTA",
-      "caption": "• Start a round from the drink in my glass",
-      "date": "2026-12-23T08:58:18Z",
-      "appID": "app.soireecrew.mobile.preview",
-      "tintColor": "F4B33D",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-iphone-51355641549.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T14:34:48Z",
+      "notes": "• Release notes no longer ask for a new IPA, and carry the number the public version will have\n• Write the notes of the public version, and test the online game when somebody leaves for good"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-iphone-51350117293.1",
       "channel": "preview",
