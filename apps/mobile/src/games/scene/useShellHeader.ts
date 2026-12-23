@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useT } from "@/i18n";
 import { useGameT } from "../i18n";
-import { useQuickDrink } from "../ui/DrinkFab";
+import { useQuickDrink } from "../ui/useQuickDrink";
 import type { ShellActions } from "../ui/GameShell";
 import type { SceneHeaderProps } from "./SceneHeader";
 import { useEvent } from "./useEvent";
