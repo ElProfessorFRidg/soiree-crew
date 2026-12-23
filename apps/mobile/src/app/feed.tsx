@@ -9,6 +9,7 @@ import { useT } from "@/i18n";
 import { haptic } from "@/motion/haptics";
 import { nightRoute } from "@/party/rules";
 import { useCrewData } from "@/server/crewData";
+import { askRemoval } from "@/ui/removal";
 import { showFailure } from "@/server/errors";
 import { useSession } from "@/server/session";
 import {
@@ -167,7 +168,7 @@ function CommentRow({ crewId, comment, canDelete, onChange }: { crewId: string; 
           icon="trash"
           size={32}
           accessibilityLabel={i18n.t("feed.deleteComment")}
-          onPress={() => void deleteFeedComment(crewId, comment.id).then(onChange).catch(showFailure(i18n))}
+          onPress={() => void askRemoval(i18n, mentionParts(comment.text, comment.mentions, labelOf).map((part) => part.text).join("")).then((ok) => (ok ? deleteFeedComment(crewId, comment.id).then(onChange).catch(showFailure(i18n)) : undefined))}
         />
       ) : null}
     </View>

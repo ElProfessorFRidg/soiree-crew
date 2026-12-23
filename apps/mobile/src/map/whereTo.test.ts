@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { WhereToOption, WhereToResult } from "@/server/venueData";
-import { budgetSteps, nextPlaces, othersHere, reasonsOf } from "./whereTo";
+import { budgetSteps, localCurrency, nextPlaces, othersHere, reasonsOf } from "./whereTo";
 
 const option = (venueId: string, more: Partial<WhereToOption> = {}): WhereToOption => ({
   venueId, name: venueId, kind: "bar", lat: 0, lng: 0, address: "", crewVenue: true, openNow: null, happyNow: false, pint: null, average: null, currency: null,
@@ -60,6 +60,12 @@ describe("what is cheap depends on the crew's own bars", () => {
     expect(budgetSteps(priced("SEK", 7400, 8200, 8900), "SEK")).toEqual([7000, 8000, 9000]);
     expect(budgetSteps(priced("JPY", 650, 700, 780), "JPY")).toEqual([600, 700, 800]);
     expect(budgetSteps(priced("GBP", 300, 320), "GBP")).toEqual([250, 300, 350]);
+  });
+
+  it("counts in the money of the place when nobody here prices in mine", () => {
+    expect(localCurrency([], "EUR")).toBe("EUR");
+    expect(localCurrency([...priced("GBP", 550, 600), ...priced("EUR", 700)], "EUR")).toBe("EUR");
+    expect(localCurrency([...priced("USD", 700), ...priced("GBP", 550, 600), option("dry")], "EUR")).toBe("GBP");
   });
 
   it("offers none before two bars have a price in my currency", () => {

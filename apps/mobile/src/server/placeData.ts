@@ -78,6 +78,8 @@ export interface NearbyPlace {
   rating: number | null;
   checkIns: number | null;
   pint: number | null;
+  /** Missing on an older server, which mixes currencies. */
+  pintCurrency?: string | null;
   strict: boolean;
   tags: VibeTag[];
   openNow?: boolean | null;
@@ -97,9 +99,10 @@ export const reportDoor = (venueId: string, idCheck: "always" | "sometimes" | "n
 export const addEvent = (venueId: string, body: { id: string; title: string; kind: EventKind; startsAt: number }) => api(`/v1/places/${venueId}/events`, { method: "POST", body });
 export const removeEvent = (eventId: string) => api(`/v1/events/${eventId}`, { method: "DELETE" });
 export const rsvp = (eventId: string, going: boolean) => api(`/v1/events/${eventId}/rsvp`, { method: "POST", body: { going } });
-export const fetchNearby = (lat: number, lng: number, filters: { maxPint?: number; strict?: boolean; tag?: VibeTag; openNow?: boolean }) => {
+export const fetchNearby = (lat: number, lng: number, filters: { currency?: string; maxPint?: number; strict?: boolean; tag?: VibeTag; openNow?: boolean }) => {
   const params = new URLSearchParams({ lat: String(lat), lng: String(lng) });
   if (filters.openNow) params.set("open", "1");
+  if (filters.currency) params.set("currency", filters.currency);
   if (filters.maxPint) params.set("maxPint", String(filters.maxPint));
   if (filters.strict) params.set("strict", "1");
   if (filters.tag) params.set("tag", filters.tag);

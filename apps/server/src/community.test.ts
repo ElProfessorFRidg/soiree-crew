@@ -136,6 +136,10 @@ describe("public places (COM-01, COM-02, PROF-04)", () => {
     expect(await near("")).toHaveLength(1);
     expect((await near("&maxPint=800"))[0]?.pint).toBe(700);
     expect(await near("&maxPint=500")).toHaveLength(0);
+    // Seven euros are not seven pounds.
+    expect((await near("&currency=GBP"))[0]).toMatchObject({ pint: 700, pintCurrency: "EUR" });
+    expect(await near("&maxPint=800&currency=GBP")).toHaveLength(0);
+    expect(await near("&maxPint=800&currency=EUR")).toHaveLength(1);
     expect(await near("&strict=1")).toHaveLength(0);
   });
 });

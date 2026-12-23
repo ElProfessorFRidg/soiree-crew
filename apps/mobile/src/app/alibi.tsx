@@ -29,7 +29,7 @@ export default function AlibiScreen() {
 
   return (
     <Screen back title={i18n.t("morning.alibi")}>
-      <Alibi names={names} />
+      <Alibi names={names} titled />
     </Screen>
   );
 }

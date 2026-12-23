@@ -20,6 +20,7 @@ import { ScalePressable } from "@/ui/Pressable";
 import { Screen } from "@/ui/Screen";
 import { Loading, useLoading } from "@/ui/Loading";
 import { Text } from "@/ui/Text";
+import { distanceText } from "@/map/distance";
 import { showFailure } from "@/server/errors";
 import { useDefaultCrew } from "@/server/defaultCrew";
 import { DirectionsButton } from "@/venues/DirectionsButton";
@@ -29,11 +30,6 @@ interface Vote {
   venueId: string;
   count: number;
   mine: boolean;
-}
-
-function distanceText(m: number, imperial: boolean, i18n: Translator): string {
-  if (imperial) return i18n.t("whereTo.miles", { n: i18n.number(m / 1609.344, 1) });
-  return m < 1000 ? i18n.t("whereTo.meters", { n: i18n.number(Math.round(m / 10) * 10) }) : i18n.t("whereTo.kilometers", { n: i18n.number(m / 1000, 1) });
 }
 
 /** The pick's reason line: its two strongest reasons, said plainly. Null when there is none to give. */

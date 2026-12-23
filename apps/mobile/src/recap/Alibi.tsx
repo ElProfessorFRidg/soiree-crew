@@ -10,7 +10,7 @@ import { Panel } from "@/ui/controls";
 import { Text } from "@/ui/Text";
 
 /** O-76: a ready-made excuse for the morning after, with someone from last night in it when possible. */
-export function Alibi({ names }: { names: string[] }) {
+export function Alibi({ names, titled = false }: { names: string[]; /** The page already says what it is. */ titled?: boolean }) {
   const i18n = useT();
   const lines = useMemo(() => {
     const all = contentFor(deckLanguage(i18n.language)).alibis;
@@ -23,7 +23,7 @@ export function Alibi({ names }: { names: string[] }) {
   if (!lines.length) return null;
   return (
     <Panel>
-      <Text variant="label">{i18n.t("morning.alibi")}</Text>
+      {titled ? null : <Text variant="label">{i18n.t("morning.alibi")}</Text>}
       <Text variant="h3">{line}</Text>
       {i18n.language !== deckLanguage(i18n.language) ? <Text variant="small">{i18n.t("morning.alibiLanguage")}</Text> : null}
       <View style={styles.row}>

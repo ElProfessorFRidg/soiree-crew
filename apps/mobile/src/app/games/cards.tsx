@@ -3,6 +3,7 @@ import { useCallback, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { GAME_LEVELS, type GameLevel } from "@crew/games";
 import { Field } from "@/crew/Field";
+import { askRemoval } from "@/ui/removal";
 import { CREW_CARD_KINDS, deleteCrewCard, refreshCrewCards, reviewCrewCard, useCrewCards, writeCrewCard, type CrewCardKind } from "@/games/crewCards";
 import { useGameT } from "@/games/i18n";
 import { haptic } from "@/motion/haptics";
@@ -153,7 +154,7 @@ export default function CrewCardsScreen() {
             </Text>
             <Text>{c.text}</Text>
             {c.authorId === me || isAdmin ? (
-              <Button label={g.t("crewCards.remove")} variant="outline" height={40} onPress={() => void deleteCrewCard(c.id).then(load).catch(offline)} />
+              <Button label={g.t("crewCards.remove")} variant="outline" height={40} onPress={() => void askRemoval(i18n, c.text).then((ok) => (ok ? deleteCrewCard(c.id).then(load).catch(offline) : undefined))} />
             ) : null}
             {/* COM-08, O-77: a card someone else wrote can go to the crew's admins. */}
             {c.authorId !== me ? <ReportPanel targetKind="card" targetId={c.id} compact /> : null}

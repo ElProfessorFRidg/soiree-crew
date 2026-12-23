@@ -105,6 +105,8 @@ export interface AppState {
   remindersMutedUntil: number | null;
   /** Nudges to launch a party already started, and the weekend comeback nudge. */
   nudgesOn: boolean;
+  /** The curve was zoomed once: its hint has done its job. */
+  zoomKnown: boolean;
   /** The reminder an hour before a party I go to; follows the "partySoon" switch of the notification settings. */
   partyReminderOn: boolean;
   /** "Rappel quand t'es de sortie": background location, off until switched on (location/outing.ts). */
@@ -240,6 +242,7 @@ export const useAppStore = create<AppState>()(
       remindersMutedUntil: null,
       nudgesOn: true,
       partyReminderOn: true,
+      zoomKnown: false,
       outingNudgeOn: false,
       crewDetectOn: false,
       driveAlertOn: null,

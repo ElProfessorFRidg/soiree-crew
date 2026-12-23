@@ -5,7 +5,7 @@ import { distanceMeters } from "../anticheat";
 import { assertCrewMember, HttpError, requireUser, type Context } from "../context";
 import { RateLimiter } from "../ratelimit";
 import { crewTimeZone, currentSeason } from "../territory";
-import { venueFacts } from "../hours";
+import { placePrices, venueFacts } from "../hours";
 import { nightOf, offsetMinutes } from "../time";
 import { newId } from "../crypto";
 import { MIN_FAVOURITE_NIGHTS } from "../stats";
@@ -476,6 +476,8 @@ export function communityRoutes(app: FastifyInstance, ctx: Context): void {
         lat: z.coerce.number().min(-90).max(90),
         lng: z.coerce.number().min(-180).max(180),
         maxPint: z.coerce.number().int().positive().optional(),
+        /** The currency of `maxPint`, and the one to show prices in when the place has some. */
+        currency: z.string().regex(/^[A-Z]{3}$/).optional(),
         strict: z.enum(["1"]).optional(),
         tag: z.enum(VIBE_TAGS).optional(),
         open: z.enum(["1"]).optional(),
@@ -508,12 +510,12 @@ export function communityRoutes(app: FastifyInstance, ctx: Context): void {
       const rated = await ctx.db.query<{ ratings: string }>("select ratings from place_reviews where venue_id = any($1::uuid[]) and audience in ('public', 'anonymous')", [p.ids]);
       const scores = rated.flatMap((r) => Object.values(JSON.parse(r.ratings) as Record<string, number>));
       const rating = scores.length ? Math.round((scores.reduce((s, v) => s + v, 0) / scores.length) * 10) / 10 : null;
-      const pints = (await ctx.db.query<{ amount: number }>("select amount from venue_prices where venue_id = any($1::uuid[]) and kind = 'pint' and at > $2", [p.ids, now - 180 * DAY_MS])).map((r) => r.amount).sort((a, b) => a - b);
-      const pint = pints.length ? pints[Math.floor(pints.length / 2)]! : null;
+      // In the currency asked for when someone noted it here, else in the place's own: a price is never shown in another money.
+      const { pint, currency: pintCurrency } = await placePrices(ctx, p.ids, q.currency);
       const door = await ctx.db.query<{ id_check: string; n: number }>("select id_check, count(*)::int as n from door_reports where venue_id = any($1::uuid[]) group by id_check", [p.ids]);
       const strict = (door.find((d) => d.id_check === "always")?.n ?? 0) > door.filter((d) => d.id_check !== "always").reduce((s, d) => s + d.n, 0);
       const tags = (await ctx.db.query<{ tag: string; n: number }>("select tag, count(*)::int as n from place_tags where venue_id = any($1::uuid[]) group by tag order by n desc", [p.ids])).map((t) => t.tag);
-      if (q.maxPint && (pint === null || pint > q.maxPint)) continue;
+      if (q.maxPint && (pint === null || pint > q.maxPint || (q.currency !== undefined && pintCurrency !== q.currency))) continue;
       if (q.strict && !strict) continue;
       if (q.tag && !tags.includes(q.tag)) continue;
       // COM-10: "open now" keeps only places whose hours (owner's, else a crew's) say so.
@@ -528,6 +530,7 @@ export function communityRoutes(app: FastifyInstance, ctx: Context): void {
         rating,
         checkIns,
         pint,
+        pintCurrency: pint === null ? null : pintCurrency,
         strict,
         tags: tags.slice(0, 3),
         score: (rating ?? 3) * 10 + Math.min(checkIns ?? 0, 50),

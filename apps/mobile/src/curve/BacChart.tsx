@@ -7,6 +7,7 @@ import { duration, palette, radius, spring } from "@crew/design-tokens";
 import { easings } from "@/motion/easing";
 import { haptic } from "@/motion/haptics";
 import { clampWindow, FULL_WINDOW, isZoomed, pinchWindow, screenAt, visibleRange, type ChartWindow } from "@/motion/math/zoom";
+import { useAppStore } from "@/state/store";
 import { useTheme } from "@/theme";
 import { Button } from "@/ui/Button";
 import { Text } from "@/ui/Text";
@@ -176,6 +177,11 @@ export function BacChart({ series, now, legalLimit, personalLimit, formatValue, 
     return { at, x: x(at) };
   });
   const zoomed = isZoomed(view);
+  // Said until it was done once.
+  const zoomKnown = useAppStore((state) => state.zoomKnown);
+  useEffect(() => {
+    if (zoomed && !useAppStore.getState().zoomKnown) useAppStore.setState({ zoomKnown: true });
+  }, [zoomed]);
 
   scrubRef.current = (touchX: number) => {
     let best = 0;
@@ -275,10 +281,10 @@ export function BacChart({ series, now, legalLimit, personalLimit, formatValue, 
         </Svg>
       </View>
       </GestureDetector>
-      {zoomLabels ? (
+      {zoomLabels && (zoomed || !zoomKnown) ? (
         <View style={styles.zoomRow}>
           <Text variant="small" style={styles.flex}>
-            {zoomLabels.hint}
+            {zoomKnown ? "" : zoomLabels.hint}
           </Text>
           {zoomed ? (
             <Button

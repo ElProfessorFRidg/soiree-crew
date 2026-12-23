@@ -32,7 +32,7 @@ import { useTheme } from "@/theme";
 import { Avatar } from "@/ui/Avatar";
 import { Bars } from "@/ui/Bars";
 import { Button, IconButton } from "@/ui/Button";
-import { confirmAction } from "@/ui/confirm";
+import { askRemoval } from "@/ui/removal";
 import { OpenPartiesSection } from "@/crew/OpenParty";
 import { Chip, Panel, Row, Segmented } from "@/ui/controls";
 import { Screen } from "@/ui/Screen";
@@ -118,9 +118,7 @@ function PlaceContent() {
   };
 
   const takeBack = (event: PlacePage["events"][number]) =>
-    void confirmAction({ title: i18n.t("place.removeEventConfirm", { title: event.title }), confirmLabel: i18n.t("place.removeEvent"), cancelLabel: i18n.t("place.keepEvent") }).then((ok) =>
-      ok ? removeEvent(event.id).then(load).catch(offline) : undefined,
-    );
+    void askRemoval(i18n, event.title).then((ok) => (ok ? removeEvent(event.id).then(load).catch(offline) : undefined));
 
   return (
     <Screen back title={page.place.name} withToasts onRefresh={() => { publicReads.clear(); return load(); }}>
@@ -199,7 +197,7 @@ function PlaceContent() {
           key={e.id}
           title={e.official ? i18n.t("place.officialEvent", { title: e.title }) : e.title}
           subtitle={`${formatDate(e.startsAt, i18n, { weekday: "short", day: "numeric", month: "short" })}, ${formatClock(e.startsAt, i18n.language, hourCycle)} · ${i18n.plural("place.going", e.going)}${e.friendsGoing ? `, ${i18n.plural("place.friendsGoing", e.friendsGoing)}` : ""}`}
-          trailing={e.own ? <Button label={i18n.t("place.removeEvent")} variant="outline" height={40} onPress={() => takeBack(e)} /> : me ? <Button label={e.mine ? i18n.t("place.imGoing") : i18n.t("place.join")} variant={e.mine ? "outline" : "secondary"} height={40} onPress={() => void rsvp(e.id, !e.mine).then(load).catch(offline)} /> : undefined}
+          trailing={e.own ? <Button label={i18n.t("common.remove")} variant="outline" height={40} onPress={() => takeBack(e)} /> : me ? <Button label={e.mine ? i18n.t("place.imGoing") : i18n.t("place.join")} variant={e.mine ? "outline" : "secondary"} height={40} onPress={() => void rsvp(e.id, !e.mine).then(load).catch(offline)} /> : undefined}
         />
       ))}
       {me ? <AddEventForm venueId={venueId} onAdded={() => void load()} /> : null}

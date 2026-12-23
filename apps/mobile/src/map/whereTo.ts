@@ -30,10 +30,11 @@ export function nextPlaces(result: WhereToResult | null, openVenueId: string | n
   return { suggestion, conquest: conquest === suggestion ? null : conquest, wheel };
 }
 
-const priceOf = (o: WhereToOption) => o.pint ?? o.average;
+type Priced = Pick<WhereToOption, "pint" | "average" | "currency">;
+const priceOf = (o: Priced) => o.pint ?? o.average;
 
 /** The usual price among these places in one currency, null before two of them have one. */
-function usualPrice(options: readonly WhereToOption[], currency: string): number | null {
+function usualPrice(options: readonly Priced[], currency: string): number | null {
   const prices = options.flatMap((o) => (o.currency === currency ? (priceOf(o) ?? []) : [])).sort((a, b) => a - b);
   if (prices.length < 2) return null;
   const middle = prices.length / 2;
@@ -46,8 +47,15 @@ function roundStep(max: number): number {
   return unit * ([5, 2].find((n) => n * unit <= max) ?? 1);
 }
 
+/** The money a pint is counted in around here: mine when someone noted a price in it, else the most common. */
+export function localCurrency(options: readonly Priced[], mine: string): string {
+  const seen = options.flatMap((o) => (priceOf(o) !== null && o.currency ? [o.currency] : []));
+  if (!seen.length || seen.includes(mine)) return mine;
+  return seen.reduce((best, c) => (seen.filter((x) => x === c).length > seen.filter((x) => x === best).length ? c : best), seen[0]!);
+}
+
 /** Three budgets around what a glass usually costs in the crew's bars, in minor units: 5, 6 and 7 mean nothing in kronor. */
-export function budgetSteps(options: readonly WhereToOption[], currency: string): number[] {
+export function budgetSteps(options: readonly Priced[], currency: string): number[] {
   const usual = usualPrice(options, currency);
   if (!usual) return [];
   const step = roundStep(usual / 5);

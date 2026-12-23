@@ -5,6 +5,7 @@ import { Field } from "@/crew/Field";
 import { useT } from "@/i18n";
 import { haptic } from "@/motion/haptics";
 import { ReportPanel } from "@/moderation/ReportPanel";
+import { askRemoval } from "@/ui/removal";
 import { addQuote, removeQuote, voteQuote, type Recap } from "@/server/recapData";
 import { useTheme } from "@/theme";
 import { Button } from "@/ui/Button";
@@ -71,7 +72,7 @@ export function Quotes({ recap, me, onChange }: { recap: Recap; me: string | und
             </ScalePressable>
           </View>
           {q.addedBy === me || q.saidBy === me ? (
-            <Button label={i18n.t("recap.quoteRemove")} variant="outline" height={32} onPress={() => void removeQuote(q.id).then(onChange).catch(offline)} />
+            <Button label={i18n.t("recap.quoteRemove")} variant="outline" height={32} onPress={() => void askRemoval(i18n, q.text).then((ok) => (ok ? removeQuote(q.id).then(onChange).catch(offline) : undefined))} />
           ) : null}
           {/* COM-08, O-77: a line someone else added can go to the crew's admins. */}
           {q.addedBy !== me ? <ReportPanel targetKind="quote" targetId={q.id} compact /> : null}

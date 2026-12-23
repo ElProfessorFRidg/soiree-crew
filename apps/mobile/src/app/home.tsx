@@ -129,7 +129,6 @@ export default function GoingHomeScreen() {
           ) : null}
 
           <Text variant="label">{i18n.t("goingHome.groups")}</Text>
-          {groups.size === 0 ? <Text variant="small">{i18n.t("goingHome.nobody")}</Text> : null}
           {[...groups].map(([leader, members]) => {
             const mode = members.find((m) => m.homeMode)?.homeMode;
             const inIt = members.some((m) => m.userId === me);
