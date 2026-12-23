@@ -9,12 +9,11 @@ import { useGameT } from "../i18n";
 import { play, run, useIdle } from "../scene/clock";
 import { personTones, TABLE } from "../scene/colours";
 import { DockLine, DockLink } from "../scene/Dock";
-import { EndShelf } from "../scene/EndShelf";
 import type { Key } from "../scene/keys";
 import { LEAVE } from "../scene/leave";
 import { MainRow } from "../scene/MainRow";
 import { Part } from "../scene/Part";
-import { SceneEnd } from "../scene/SceneEnd";
+import { LastScene } from "../scene/SceneEnd";
 import { SlipSpot } from "../scene/SlipSpot";
 import { Stage } from "../scene/Stage";
 import { useEvent } from "../scene/useEvent";
@@ -184,23 +183,7 @@ function WheelScene({ shell, state, dispatch, players, wasted, forfeits, hold, e
   const wheelStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${turned.value}deg` }] }));
   const spinNow = useEvent(act(() => dispatch({ type: "spin" })));
 
-  if (phase === "end") {
-    const worst = [...endInput.players].sort((a, b) => (state.ledger[b.id] ?? 0) - (state.ledger[a.id] ?? 0))[0]?.id ?? "";
-    const last = personTones(worst);
-    return (
-      <Stage scene={scene} shell={shell} gameId="wheel" status={null} tones={last} dockColour={last.dock} dockKey="end" dock={null} spoken={null}>
-        <SceneEnd
-          input={endInput}
-          frame={frame}
-          lock={lock}
-          drunk={drunk}
-          dockColour={last.dock}
-          onAgain={onAgain}
-          shelf={(end) => <EndShelf end={end} frame={frame} object={SLICE_ON_SHELF} record={{ tally: state.losses, key: "records.wheel" }} notEnough={state.endReason === "notEnoughPlayers"} calm={calm} />}
-        />
-      </Stage>
-    );
-  }
+  if (phase === "end") return <LastScene scene={scene} shell={shell} gameId="wheel" input={endInput} object={SLICE_ON_SHELF} record={{ tally: state.losses, key: "records.wheel" }} onAgain={onAgain} />;
 
   const { cx, cy, rim, hub, k, pivot } = layout;
   const spinning = phase === "spinning";

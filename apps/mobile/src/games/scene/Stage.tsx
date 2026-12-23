@@ -64,6 +64,8 @@ interface StageProps {
   tones: Pick<GroundTones, "wall">;
   dockColour: string;
   from?: { x: number; y: number } | null;
+  /** The new ground is there at once: something else is already hiding the change. */
+  snap?: boolean;
   /** Changes when the dock says something else: the new one rises. */
   dockKey: string;
   /** Null when what is drawn brings its own, as the end of a game does. */
@@ -77,7 +79,7 @@ interface StageProps {
 }
 
 /** Frame of the games that are one drawing: a ground in somebody's colour, the drawing, the dock, the header on top. */
-export function Stage({ scene, shell, gameId, status, helpHidden = false, tones, dockColour, from, dockKey, dock, spoken, children, front }: StageProps) {
+export function Stage({ scene, shell, gameId, status, helpHidden = false, tones, dockColour, from, snap = false, dockKey, dock, spoken, children, front }: StageProps) {
   const g = useGameT();
   const { frame, calm, drunk } = scene;
   const header = useShellHeader(shell);
@@ -86,7 +88,7 @@ export function Stage({ scene, shell, gameId, status, helpHidden = false, tones,
   useLayoutEffect(() => setFirst(false), []);
   return (
     <View style={[StyleSheet.absoluteFill, styles.scene]}>
-      <Ground colour={tones.wall} from={from} cut={calm} frame={frame} />
+      <Ground colour={tones.wall} from={from} cut={calm || snap} frame={frame} />
       {spoken ? <View style={[styles.spoken, { top: frame.head, height: frame.room }]} pointerEvents="none" accessible accessibilityLiveRegion="assertive" accessibilityLabel={spoken} /> : null}
       {children}
       {dock === null ? null : (

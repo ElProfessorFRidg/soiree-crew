@@ -46,10 +46,10 @@ export function setWords(text: string, room: number, largest: number, smallest: 
   return { size: smallest, lines: wrapText(text, "title", smallest, room) };
 }
 
-export function Words({ text, room, largest, smallest, most }: { text: string; room: number; largest: number; smallest: number; most: number }) {
+export function Words({ text, room, largest, smallest, most, colour = paint.ink }: { text: string; room: number; largest: number; smallest: number; most: number; colour?: string }) {
   const { size, lines } = setWords(text, room, largest, smallest, most);
   return (
-    <Text style={[styles.words, { fontSize: size, lineHeight: size * 1.1 }]} allowFontScaling={false}>
+    <Text style={[styles.words, { fontSize: size, lineHeight: size * 1.1, color: colour }]} allowFontScaling={false}>
       {lines.join("\n")}
     </Text>
   );
@@ -145,7 +145,7 @@ export function PayerRows({ payers, inner, big, locked, buttons, onSecondRow }: 
 }
 
 const styles = StyleSheet.create({
-  words: { fontFamily: FONT.title, color: paint.ink, flexShrink: 1 },
+  words: { fontFamily: FONT.title, flexShrink: 1 },
   payer: { justifyContent: "center", paddingVertical: 6 },
   next: { borderTopWidth: 3, borderTopColor: paint.ink },
   payerRow: { flexDirection: "row", alignItems: "center", gap: 10 },

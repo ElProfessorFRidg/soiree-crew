@@ -100,6 +100,17 @@ export function DockLink({ label, onPress, disabled = false }: { label: string; 
   );
 }
 
+/** In the button's place when the next move is made on the drawing itself. */
+export function DockSay({ height, children }: { height: number; children: string }) {
+  return (
+    <View style={[styles.say, { height: height + DEPTH }]}>
+      <Text style={styles.sayText} numberOfLines={3} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.2} accessibilityLiveRegion="polite">
+        {children}
+      </Text>
+    </View>
+  );
+}
+
 export function DockNote({ children }: { children: string }) {
   return (
     <Text style={styles.note} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.15}>
@@ -197,6 +208,8 @@ const styles = StyleSheet.create({
   thenText: { fontFamily: "Archivo-Heading", fontSize: 22, lineHeight: 27, color: paint.softCream },
   link: { height: 44, flexShrink: 1, justifyContent: "center" },
   linkText: { fontFamily: FONT.bold, fontSize: 17, lineHeight: 22, color: paint.cream },
+  say: { justifyContent: "center", paddingHorizontal: 28 },
+  sayText: { fontFamily: FONT.title, fontSize: 21, lineHeight: 26, textAlign: "center", color: paint.cream },
   note: { fontFamily: FONT.body, fontSize: 16, lineHeight: 21, color: paint.softCream },
   picks: { paddingHorizontal: SIDE },
   picksTitle: { fontFamily: FONT.bold, fontSize: 17, lineHeight: 22, color: paint.cream },

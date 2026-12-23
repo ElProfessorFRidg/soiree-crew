@@ -18,5 +18,7 @@ export const LEAVE = {
   up: leaving({ y: -40 }),
   shrink: leaving({ s: 0.74 }),
   fall: leaving({ y: 60, r: 8 }),
+  toLeft: leaving({ x: -120 }),
+  toRight: leaving({ x: 120 }),
   right: leaving({ x: 420, y: -30, r: 16 }, 200),
 } as const;

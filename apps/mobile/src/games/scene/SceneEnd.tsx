@@ -1,10 +1,16 @@
 import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { useGameT } from "../i18n";
+import type { GameId } from "@crew/games";
+import { useGameT, type GamePluralKey } from "../i18n";
 import type { NextGame } from "../store";
 import { SharePicture, useGameEnd, type GameEnd, type GameEndInput } from "../ui/gameEnd";
+import type { ShellActions } from "../ui/GameShell";
+import { personTones } from "./colours";
 import { DOCK_WIDTH, Dock, DockLine, DockLink, DockRow, SinkButton } from "./Dock";
+import { EndShelf, type ShelfObject } from "./EndShelf";
 import type { SceneFrame } from "./frame";
+import { Stage } from "./Stage";
+import type { Scene } from "./useScene";
 import type { SceneLock } from "./useSceneLock";
 
 interface Props {
@@ -41,5 +47,36 @@ export function SceneEnd({ input, frame, lock, drunk, dockColour, onAgain, shelf
       </Dock>
       <SharePicture end={end} session={input.session} />
     </>
+  );
+}
+
+interface LastProps {
+  scene: Scene;
+  shell: ShellActions;
+  gameId: GameId;
+  input: GameEndInput;
+  object: ShelfObject;
+  record: { tally: Readonly<Record<string, number>>; key: GamePluralKey } | null;
+  onAgain: (next?: NextGame) => void;
+}
+
+/** The last screen of a game, in the colour of whoever took the most. */
+export function LastScene({ scene, shell, gameId, input, object, record, onAgain }: LastProps) {
+  const { frame, lock, drunk, calm } = scene;
+  const taken = (id: string) => input.ledger[id] ?? 0;
+  const worst = input.players.reduce((most, p) => (taken(p.id) > taken(most.id) ? p : most), input.players[0]!);
+  const tones = personTones(worst.id);
+  return (
+    <Stage scene={scene} shell={shell} gameId={gameId} status={null} tones={tones} dockColour={tones.dock} dockKey="end" dock={null} spoken={null}>
+      <SceneEnd
+        input={input}
+        frame={frame}
+        lock={lock}
+        drunk={drunk}
+        dockColour={tones.dock}
+        onAgain={onAgain}
+        shelf={(end) => <EndShelf end={end} frame={frame} object={object} record={record} notEnough={input.endReason === "notEnoughPlayers"} calm={calm} />}
+      />
+    </Stage>
   );
 }
