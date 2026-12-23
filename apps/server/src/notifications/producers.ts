@@ -38,7 +38,7 @@ async function stillThere(ctx: Context, partyId: string): Promise<string[]> {
   return rows.map((m) => m.user_id);
 }
 
-/** O-40: whoever said yes hears that the party moved or is off. The party may be gone: only its crew is named. */
+/** O-40: whoever said yes hears that the party moved, in time or in place, or is off. The party may be gone: only its crew is named. */
 export async function notifyPlanChanged(
   ctx: Context,
   kind: "partyMoved" | "partyCancelled",
@@ -46,6 +46,8 @@ export async function notifyPlanChanged(
   actorId: string,
   going: readonly string[],
   startsAt = party.starts_at,
+  /** The new place, when it changed. */
+  place?: string,
 ): Promise<void> {
   const soon = Math.min(party.starts_at, startsAt) - ctx.now() < PLAN_SOON_MS;
   await notifyLater(ctx, going, {
@@ -55,7 +57,7 @@ export async function notifyPlanChanged(
     refId: party.id,
     ...(kind === "partyMoved" ? { partyId: party.id, collapseKey: `moved:${party.id}` } : {}),
     ...(soon ? { urgentFor: new Set(going) } : {}),
-    params: { name: await nameOf(ctx, actorId), party: party.name, startsAt },
+    params: { name: await nameOf(ctx, actorId), party: party.name, startsAt, ...(place ? { place, placeOnly: startsAt === party.starts_at } : {}) },
   });
 }
 

@@ -36,7 +36,11 @@ export function itemText(i18n: Translator, item: InboxItem, hourCycle: "h12" | "
   }
   if (item.kind === "takeover") return i18n.t(item.params.mine ? "notify.items.takeoverMine" : "notify.items.takeover", params);
   if (item.kind === "notHome" && Number(item.params.count) > 1) return i18n.t("notify.items.notHomeMany", params);
-  if (item.kind === "partyMoved") return i18n.t("notify.items.partyMoved", { ...params, when: formatDayTime(Number(item.params.startsAt) || item.at, i18n, hourCycle) });
+  if (item.kind === "partyMoved") {
+    if (item.params.placeOnly) return i18n.t("notify.items.partyPlaced", { ...params, place: text(item.params.place) });
+    const when = formatDayTime(Number(item.params.startsAt) || item.at, i18n, hourCycle);
+    return i18n.t("notify.items.partyMoved", { ...params, when: item.params.place ? `${when}, ${text(item.params.place)}` : when });
+  }
   if (!isKind(item.kind)) return i18n.t("notify.title");
   return i18n.t(`notify.items.${item.kind as Exclude<NotificationKind, "chatMessage" | "confirmDrink" | "crewNearby" | "gathering" | "partyStarted" | "closingSoon" | "pollOpened" | "partyPlanned" | "partySoon">}` as MessageKey, params);
 }

@@ -7,9 +7,8 @@ import { duration, palette, space } from "@crew/design-tokens";
 import { useT } from "@/i18n";
 import { flyHero, HeroSource } from "@/motion/hero";
 import { haptic } from "@/motion/haptics";
-import { CREW_CATEGORIES, CREW_CITY_MAX, CREW_DESCRIPTION_MAX, createInvite, deleteCrew, leaveCrew, updateCrew, type Crew, type CrewCategory } from "@/server/crewData";
+import { CREW_CATEGORIES, CREW_CITY_MAX, CREW_DESCRIPTION_MAX, createInvite, deleteCrew, updateCrew, type Crew, type CrewCategory } from "@/server/crewData";
 import { showFailure } from "@/server/errors";
-import { fetchPools } from "@/server/moneyData";
 import { useSession } from "@/server/session";
 import { setNickname, useInvitations } from "@/server/socialData";
 import { useLevelNow } from "@/state/levelNow";
@@ -23,11 +22,11 @@ import { ScalePressable } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { showToast } from "@/ui/Toast";
 import { guarded } from "@/vault/vault";
+import { askLeaveCrew } from "./askLeave";
 import { CalendarSubscribe } from "./CalendarSubscribe";
 import { CrewCelebration } from "./Celebration";
 import { Field } from "./Field";
 import { crewErrorMessage } from "./invite";
-import { leaveBody } from "./leave";
 import { distinctLabels, NICKNAME_MAX } from "./names";
 import { StartHereBanner } from "./StartHereBanner";
 
@@ -185,21 +184,7 @@ export function CrewCard({ crew }: { crew: Crew }) {
 
   const onLeave = async () => {
     setLeaving(true);
-    // Without the accounts the question is still asked: leaving needs the same network and says so.
-    const pools = await fetchPools(crew.id).then((data) => data.pools).catch(() => []);
-    setLeaving(false);
-    const ok = await confirmAction({
-      title: i18n.t("crew.leaveConfirm", { crew: crew.name }),
-      body: leaveBody(crew.members.length, pools, i18n),
-      confirmLabel: i18n.t("crew.leave"),
-      cancelLabel: i18n.t("crew.leaveKeep"),
-      destructive: crew.members.length === 1,
-    });
-    if (!ok) return;
-    const ran = guarded({ kind: "leaveCrew", crewId: crew.id, crewName: crew.name }, () =>
-      void leaveCrew(crew.id).catch((error: unknown) => showToast({ tone: "danger", message: crewErrorMessage(error, i18n) })),
-    );
-    if (!ran) showToast({ message: i18n.t("vault.queued") });
+    await askLeaveCrew({ id: crew.id, name: crew.name, members: crew.members.length }, i18n, () => setLeaving(false));
   };
 
   /** ADP-06: deleting the crew for everyone waits for the morning when the estimate is high. */

@@ -15,6 +15,7 @@ import { useSession } from "@/server/session";
 import { useNow } from "@/state/hooks";
 import { useLevelNow } from "@/state/levelNow";
 import { useAppStore } from "@/state/store";
+import { openDirections } from "@/venues/directions";
 import { useTheme } from "@/theme";
 import { Button } from "@/ui/Button";
 import { Panel } from "@/ui/controls";
@@ -77,6 +78,7 @@ function QuietPerson({ member, name, partyId, now, i18n }: { member: LiveMember;
 /** N-29 and QOL-10: no sign of life for longer than the party allows. One card, however many they are. */
 function QuietCard({ members, nameOf, partyId, now, i18n }: { members: LiveMember[]; nameOf: (id: string, fallback: string) => string; partyId: string; now: number; i18n: Translator }) {
   const lastKnown = members.length === 1 ? members[0]!.lastKnown : null;
+  const mapsApp = useAppStore((state) => state.preferences.mapsApp);
   return (
     <Panel tint="amber" style={styles.panel}>
       {members.map((m) => (
@@ -84,7 +86,7 @@ function QuietCard({ members, nameOf, partyId, now, i18n }: { members: LiveMembe
       ))}
       <View style={styles.row}>
         {lastKnown ? (
-          <Button label={i18n.t("nightAlerts.lastKnown")} icon="pin" variant="secondary" height={48} style={styles.flex} onPress={() => void Linking.openURL(mapUrl(lastKnown))} />
+          <Button label={i18n.t("nightAlerts.lastKnown")} icon="pin" variant="secondary" height={48} style={styles.flex} onPress={() => void openDirections(mapsApp, { ...lastKnown, label: nameOf(members[0]!.userId, members[0]!.displayName) })} />
         ) : null}
         <Button label={i18n.t("unwell.see")} variant="outline" height={48} style={styles.flex} onPress={() => router.push(liveRoute(partyId))} />
       </View>

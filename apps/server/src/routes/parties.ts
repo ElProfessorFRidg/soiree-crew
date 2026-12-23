@@ -82,6 +82,14 @@ async function goingTo(ctx: Context, partyId: string): Promise<string[]> {
   return (await ctx.db.query<{ user_id: string }>("select user_id from party_members where party_id = $1 and response = 'going'", [partyId])).map((m) => m.user_id);
 }
 
+async function onTheirWay(ctx: Context, partyId: string): Promise<string[]> {
+  const rows = await ctx.db.query<{ user_id: string }>(
+    `select m.user_id from party_members m where m.party_id = $1 and m.response = 'going' and m.home_safe_at is null and not ${WAS_THERE}`,
+    [partyId],
+  );
+  return rows.map((m) => m.user_id);
+}
+
 const spanFits = (kind: "party" | "trip", startsAt: number, endsAt: number) => endsAt > startsAt && endsAt - startsAt <= (kind === "trip" ? MAX_TRIP_MS : MAX_PARTY_MS);
 
 export function partyRoutes(app: FastifyInstance, ctx: Context): void {
@@ -320,7 +328,12 @@ export function partyRoutes(app: FastifyInstance, ctx: Context): void {
     }
     const members = await ctx.db.query<{ user_id: string }>("select user_id from party_members where party_id = $1 and response <> 'declined'", [party.id]);
     ctx.live.notify(members.map((m) => m.user_id), { type: "party.changed", partyId: party.id });
-    if (moves) await notifyPlanChanged(ctx, "partyMoved", party, user.id, await goingTo(ctx, party.id), startsAt);
+    const newPlace = place && place !== party.place ? place : undefined;
+    if (moves || newPlace) {
+      // Once it is on, only those still on their way need the new address.
+      const told = party.starts_at <= now ? await onTheirWay(ctx, party.id) : await goingTo(ctx, party.id);
+      await notifyPlanChanged(ctx, "partyMoved", party, user.id, told, startsAt, newPlace);
+    }
     return { quietAfterMinutes, startsAt, endsAt, place };
   });
 

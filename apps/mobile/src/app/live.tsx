@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { Linking, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import Animated, { LinearTransition } from "react-native-reanimated";
 import { duration } from "@crew/design-tokens";
 import { breathRatio, countryRules, formatBacValue } from "@crew/units";
@@ -13,7 +13,7 @@ import { haptic } from "@/motion/haptics";
 import { PartyAnswer } from "@/party/PartyAnswer";
 import { ApiError } from "@/server/api";
 import { cancelParty, closeParty, refreshLiveParty, reopenParty, setPartyStatus, setQuietAfter, useCrewData, type LiveMember, type Party } from "@/server/crewData";
-import { mapUrl } from "@/party/NightAlerts";
+import { openDirections } from "@/venues/directions";
 import { paceTrend, planActions, silenceMs } from "@/party/rules";
 import { Stepper } from "@/ui/Stepper";
 import { useSession } from "@/server/session";
@@ -146,6 +146,7 @@ function LastKnown({ members, crewId }: { members: LiveMember[]; crewId?: string
   const i18n = useT();
   const nameOf = useCrewNames(crewId);
   const hourCycle = useAppStore((state) => state.preferences.hourCycle);
+  const mapsApp = useAppStore((state) => state.preferences.mapsApp);
   const known = members.filter((m) => m.batteryLow && m.lastKnown && m.homeSafeAt === null);
   if (!known.length) return null;
   return (
@@ -157,7 +158,7 @@ function LastKnown({ members, crewId }: { members: LiveMember[]; crewId?: string
           icon="pin"
           variant="outline"
           height={48}
-          onPress={() => void Linking.openURL(mapUrl(m.lastKnown!))}
+          onPress={() => void openDirections(mapsApp, { ...m.lastKnown!, label: nameOf(m.userId, m.displayName) })}
         />
       ))}
     </View>

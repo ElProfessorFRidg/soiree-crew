@@ -4,6 +4,7 @@ import { StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, { FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming, ZoomIn } from "react-native-reanimated";
 import { duration, scaled } from "@crew/design-tokens";
 import { useT } from "@/i18n";
+import { showFailure } from "@/server/errors";
 import { easings } from "@/motion/easing";
 import { haptic } from "@/motion/haptics";
 import { refreshCrews } from "@/server/crewData";
@@ -183,7 +184,7 @@ export default function CheckInScreen() {
             variant="outline"
             height={52}
             style={styles.flex}
-            onPress={() => void leaveVenue().then(() => router.back()).catch(() => undefined)}
+            onPress={() => void leaveVenue().then(() => router.back()).catch(showFailure(i18n))}
           />
         </View>
       ) : null}

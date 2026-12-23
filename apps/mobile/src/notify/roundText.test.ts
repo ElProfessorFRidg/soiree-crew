@@ -23,3 +23,13 @@ describe("the notification of a round (N-18)", () => {
     expect(line({ name: "Tom" })).toBe("Tom a noté une tournée pour toi.");
   });
 });
+
+describe("the notification of a party that moves (O-40)", () => {
+  const moved = (params: InboxItem["params"]) =>
+    itemText(fr, { id: "n", kind: "partyMoved", partyId: "p", crewId: "c", actorId: "tom", refId: "p", params: { party: "Samedi", startsAt: new Date(2026, 10, 14, 21).getTime(), ...params }, count: 1, at: 0, readAt: null }).replace(/[\u00a0\u202f]/g, " ");
+  it("says what changed: the time, the place, or both", () => {
+    expect(moved({ place: "Le Zinc", placeOnly: true })).toBe("« Samedi » change de lieu : Le Zinc.");
+    expect(moved({})).toMatch(/^« Samedi » est décalée : .*21 h 00\.$/);
+    expect(moved({ place: "Le Zinc", placeOnly: false })).toMatch(/21 h 00, Le Zinc\.$/);
+  });
+});

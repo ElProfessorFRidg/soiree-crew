@@ -124,6 +124,32 @@ describe("a party set for later (O-36)", () => {
     expect(await placeOf(malik, await party(jade, crewId, START + 4 * DAY))).toBe("");
   });
 
+  it("gives the new place to those who said yes, and once it is on only to those still on their way", async () => {
+    const { users, crewId } = await crew("jade", "malik", "ines", "theo");
+    const [jade, malik, ines, theo] = users as [User, User, User, User];
+    const id = await party(jade, crewId, START + DAY);
+    const answer = (user: User, response: string) => app.inject({ method: "POST", url: `/v1/parties/${id}/response`, headers: user.auth, payload: { response } });
+    const set = (payload: object) => app.inject({ method: "PATCH", url: `/v1/parties/${id}/settings`, headers: jade.auth, payload });
+    await answer(malik, "going");
+    await answer(theo, "going");
+    await set({ place: "Le Zinc" });
+    expect(await about(malik, "partyMoved")).toMatchObject([{ params: { party: "Samedi au Zinc", place: "Le Zinc", placeOnly: true } }]);
+    expect(await about(ines, "partyMoved")).toHaveLength(0);
+    expect(await about(jade, "partyMoved")).toHaveLength(0);
+    // The same place again, or none, is not news.
+    await set({ place: "Le Zinc" });
+    await set({ place: "" });
+    expect(await about(malik, "partyMoved")).toHaveLength(1);
+    const last = async (user: User) => (await about(user, "partyMoved")).map((n) => n.params);
+    await set({ startsAt: START + DAY + HOUR, place: "Chez Jade" });
+    expect(await last(malik)).toMatchObject([{ place: "Chez Jade", placeOnly: false, startsAt: START + DAY + HOUR }]);
+    clock = START + DAY + 2 * HOUR;
+    await ctx.db.query("update party_members set arrived_at = $3 where party_id = $1 and user_id = $2", [id, theo.id, clock]);
+    await set({ place: "Le Tapis Rouge" });
+    expect(await last(malik)).toMatchObject([{ place: "Le Tapis Rouge", placeOnly: true }]);
+    expect(await last(theo)).toMatchObject([{ place: "Chez Jade" }]);
+  });
+
   it("stops ringing the crew for someone who plans without end", async () => {
     const { users, crewId } = await crew("jade", "malik");
     for (let i = 1; i <= 9; i++) await party(users[0]!, crewId, START + i * DAY, `Soirée ${i}`);
