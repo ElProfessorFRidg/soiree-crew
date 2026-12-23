@@ -6,6 +6,7 @@ import { Field } from "@/crew/Field";
 import { useCrewNames } from "@/crew/names";
 import { sortedCustomDrinks } from "@/drinks/customDrinks";
 import { drinkLabel } from "@/drinks/display";
+import { drivingParty, pourNow } from "@/drinks/pourNow";
 import { defaultPreset, presetFromCustom, presetsFor, type DrinkPreset } from "@/drinks/presets";
 import { useT } from "@/i18n";
 import { RoundReply } from "@/money/RoundReply";
@@ -36,12 +37,15 @@ function LogRound({ partyId }: { partyId: string }) {
   const me = useSession((state) => state.session?.userId);
   const preferences = useAppStore((state) => state.preferences);
   const customDrinks = sortedCustomDrinks(useAppStore((state) => state.customDrinks));
-  const presets: DrinkPreset[] = [...customDrinks.map(presetFromCustom), ...presetsFor(preferences.unitSystem)];
+  // A round starts from what I have in my glass tonight; whoever drives buys for the others.
+  const [usual] = useState<DrinkPreset>(() => (drivingParty() ? defaultPreset(preferences.unitSystem) : pourNow()));
+  const known: DrinkPreset[] = [...customDrinks.map(presetFromCustom), ...presetsFor(preferences.unitSystem)];
+  const presets = known.some((preset) => preset.id === usual.id) ? known.map((preset) => (preset.id === usual.id ? usual : preset)) : [usual, ...known];
   const [state, setState] = useState<RoundsState | null>(null);
   const [payer, setPayer] = useState<string | undefined>(undefined);
   /** Only what I ticked or unticked myself: the rest follows who is there and what is in the glass. */
   const [picked, setPicked] = useState<ReadonlyMap<string, boolean>>(new Map());
-  const [drink, setDrink] = useState<DrinkPreset>(defaultPreset(preferences.unitSystem));
+  const [drink, setDrink] = useState<DrinkPreset>(usual);
   const [amountText, setAmountText] = useState("");
   const [sending, setSending] = useState(false);
   const [roundId] = useFormId();
