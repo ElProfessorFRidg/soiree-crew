@@ -5839,6 +5839,15 @@
   ],
   "news": [
     {
+      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51322967348.1",
+      "title": "Soirée Crew Preview 0.2.89 · OTA",
+      "caption": "• The climbing game is a rocket now: jump out by parachute before it blows up, several fingers at once\n• Wheel, mines and cards: a double tap no longer loses a forfeit, and the rule in force is always shown whole",
+      "date": "2026-12-23T11:48:43Z",
+      "appID": "app.soireecrew.mobile.preview",
+      "tintColor": "F4B33D",
+      "notify": false
+    },
+    {
       "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51319750328.1",
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• The Big Deck is redrawn: real cards that flip with your name on the back, tear when you refuse, and rules pinned to the top",
@@ -6008,18 +6017,17 @@
       "appID": "app.soireecrew.mobile.preview",
       "tintColor": "F4B33D",
       "notify": false
-    },
-    {
-      "identifier": "ota-v0.2.89-preview.60+build.414-ipad-51263012998.1",
-      "title": "Soirée Crew Preview 0.2.89 · OTA",
-      "caption": "• Tell the crew about polls and plans, and remind them before the start",
-      "date": "2026-12-23T06:17:03Z",
-      "appID": "app.soireecrew.mobile.preview",
-      "tintColor": "F4B33D",
-      "notify": false
     }
   ],
   "otaChangelog": [
+    {
+      "id": "ota-v0.2.89-preview.60+build.414-ipad-51322967348.1",
+      "channel": "preview",
+      "version": "0.2.89",
+      "build": 414,
+      "date": "2026-12-23T11:48:43Z",
+      "notes": "• The climbing game is a rocket now: jump out by parachute before it blows up, several fingers at once\n• Wheel, mines and cards: a double tap no longer loses a forfeit, and the rule in force is always shown whole"
+    },
     {
       "id": "ota-v0.2.89-preview.60+build.414-ipad-51319750328.1",
       "channel": "preview",
