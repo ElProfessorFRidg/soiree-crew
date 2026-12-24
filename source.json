@@ -996,6 +996,16 @@
       },
       "versions": [
         {
+          "version": "0.2.97",
+          "buildVersion": "471",
+          "marketingVersion": "0.2.97 Preview (471)",
+          "date": "2026-12-24T05:54:32Z",
+          "localizedDescription": "• Bump the expo-sdk group across 1 directory with 13 updates",
+          "downloadURL": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.97-preview.63%2Bbuild.471/soiree-crew-unsigned.ipa",
+          "size": 26837534,
+          "minOSVersion": "16.4"
+        },
+        {
           "version": "0.2.96",
           "buildVersion": "469",
           "marketingVersion": "0.2.96 Preview (469)",
@@ -2778,11 +2788,11 @@
           ]
         }
       ],
-      "version": "0.2.96",
-      "versionDate": "2026-12-23T16:05:07Z",
-      "versionDescription": "• Let the launch check have the Macs before the screenshots\n• Fix the CI failures that came back at random",
-      "downloadURL": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.96-preview.62%2Bbuild.469/soiree-crew-unsigned.ipa",
-      "size": 26824737,
+      "version": "0.2.97",
+      "versionDate": "2026-12-24T05:54:32Z",
+      "versionDescription": "• Bump the expo-sdk group across 1 directory with 13 updates",
+      "downloadURL": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.97-preview.63%2Bbuild.471/soiree-crew-unsigned.ipa",
+      "size": 26837534,
       "screenshotURLs": [
         "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.96-preview.62%2Bbuild.469/iphone/01-party.png",
         "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/screens/v0.2.96-preview.62%2Bbuild.469/iphone/08-add-drink.png",
@@ -2798,6 +2808,17 @@
     }
   ],
   "news": [
+    {
+      "identifier": "preview-0.2.97-471",
+      "title": "Soirée Crew Preview 0.2.97 (471)",
+      "caption": "• Bump the expo-sdk group across 1 directory with 13 updates",
+      "date": "2026-12-24T05:54:32Z",
+      "tintColor": "F4B33D",
+      "imageURL": "https://raw.githubusercontent.com/ElProfessorFRidg/soiree-crew/altstore/header.png",
+      "url": "https://github.com/ElProfessorFRidg/soiree-crew/releases/download/v0.2.97-preview.63%2Bbuild.471/soiree-crew-unsigned.ipa",
+      "appID": "app.soireecrew.mobile.preview",
+      "notify": false
+    },
     {
       "identifier": "ota-v0.2.96-preview.62+build.469-iphone-51439748528.1",
       "title": "Soirée Crew Preview 0.2.96 · OTA",
@@ -2971,15 +2992,6 @@
       "title": "Soirée Crew Preview 0.2.89 · OTA",
       "caption": "• The minefield is redrawn: blocks of earth to lift, a mine that blows the field open, and who takes is written down",
       "date": "2026-12-23T11:19:37Z",
-      "appID": "app.soireecrew.mobile.preview",
-      "tintColor": "F4B33D",
-      "notify": false
-    },
-    {
-      "identifier": "ota-v0.2.89-preview.60+build.414-iphone-51315564017.1",
-      "title": "Soirée Crew Preview 0.2.89 · OTA",
-      "caption": "• The wheel is redrawn: a real wheel that slows down on its pegs, and the chosen slice comes out",
-      "date": "2026-12-23T11:09:09Z",
       "appID": "app.soireecrew.mobile.preview",
       "tintColor": "F4B33D",
       "notify": false
@@ -3822,6 +3834,13 @@
       "buildVersion": "2",
       "date": "2026-10-27T00:43:05Z",
       "localizedDescription": ""
+    },
+    {
+      "bundleIdentifier": "app.soireecrew.mobile.preview",
+      "version": "0.2.97",
+      "buildVersion": "471",
+      "date": "2026-12-24T05:54:32Z",
+      "localizedDescription": "• Bump the expo-sdk group across 1 directory with 13 updates"
     },
     {
       "bundleIdentifier": "app.soireecrew.mobile.preview",
